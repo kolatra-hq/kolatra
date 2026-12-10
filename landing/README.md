@@ -13,31 +13,34 @@ From the repo root:
 
 ```bash
 just landing          # serves landing/ (python http.server on :4173)
-# or open landing/index.html directly
+just check-landing    # HTML / critical-link smoke (also used in CI)
 ```
 
 From this directory:
 
 ```bash
 just serve
-just check            # HTML / critical-link smoke (also used in CI)
+just check
 ```
 
 ## Cloudflare Pages
 
-Separate Pages project from the dApp (`frontend/` → **app.kolatra.com**).
+**Project:** marketing site at **https://kolatra.com** (apex + `www`)  
+**Not** the dApp (`frontend/` → **https://app.kolatra.com**).
 
 | Setting | Value |
 |---------|-------|
+| Framework preset | None |
 | Root directory | `landing` |
-| Build command | _(none / empty)_ |
-| Build output directory | `/` (or leave default when root is `landing`) |
-| Node version | n/a (static assets only) |
+| Build command | _(leave empty)_ |
+| Build output directory | `.` |
+| Node.js version | n/a (static assets only) |
 | Functions | none |
 
-Custom domain: `kolatra.com` (apex + `www` → this project). Keep
-`app.kolatra.com` on the **frontend** Pages project, which builds with
-`bash scripts/pages-build-frontend.sh` (see [`frontend/README.md`](../frontend/README.md)).
+No install or compile step. Deploy the files in this folder as-is.
+
+dApp Pages settings (Node 22 + `scripts/pages-build-frontend.sh`): see
+[`frontend/README.md`](../frontend/README.md).
 
 ## Check
 

@@ -74,25 +74,31 @@ request volume.
 
 ## Cloudflare Pages
 
-Separate Pages project from the marketing site (`landing/` → **kolatra.com**).
-This project serves **https://app.kolatra.com**.
-
-Use **Root directory `frontend`** so Pages picks up `functions/` automatically:
+**Project:** dApp at **https://app.kolatra.com**  
+**Not** the marketing site (`landing/` → **https://kolatra.com** — separate Pages project).
 
 | Setting | Value |
 |---------|-------|
+| Framework preset | None |
 | Root directory | `frontend` |
 | Build command | `cd .. && bash scripts/pages-build-frontend.sh` |
 | Build output directory | `dist` |
-| Node version | `22` (`NODE_VERSION=22` or the Pages Node 22 image) |
+| Node.js version | `22` |
 
-`scripts/pages-build-frontend.sh` (Linux + Node 22 only) installs **pinned Aiken
-v1.1.24** from the official musl tarball (checksum verified), builds on-chain →
-off-chain → `frontend/dist`, and does **not** use `just`. When `VITE_SETTINGS_*`
-/ network are unset, it seeds public values from `deployments/preprod.json`.
+Root directory `frontend` lets Pages discover `functions/` (Blockfrost proxy). The
+build command `cd ..` so the script can reach `on-chain/`, `off-chain/`, and
+`scripts/` in the full clone.
+
+[`scripts/pages-build-frontend.sh`](../scripts/pages-build-frontend.sh) is
+**Linux + Node 22 only** and does **not** use `just`. It:
+
+1. Installs pinned **Aiken v1.1.24** (official `x86_64-unknown-linux-musl` tarball + sha256)
+2. Builds on-chain → off-chain → `frontend/dist`
+3. If `VITE_SETTINGS_*` / `VITE_CARDANO_NETWORK` are unset, seeds them from
+   [`deployments/preprod.json`](../deployments/preprod.json) (public refs only)
 
 ```bash
-# CI / local Linux proof
+# CI / local Linux proof (from repo root)
 bash scripts/pages-build-frontend.sh
 node scripts/pages-build-frontend.test.mjs   # pin/contract smoke (any OS)
 ```
@@ -101,15 +107,17 @@ node scripts/pages-build-frontend.test.mjs   # pin/contract smoke (any OS)
 
 | Variable | Where | Required | Notes |
 |----------|-------|----------|-------|
-| `VITE_CARDANO_NETWORK` | Build | no (default `preprod`) | `preview` \| `preprod` \| `mainnet` |
-| `VITE_BLOCKFROST_API_URL` | Build | no (default `/api/blockfrost`) | Prefer proxy URL |
-| `VITE_SETTINGS_POLICY_ID` | Build | yes | Settings NFT policy id |
-| `VITE_SETTINGS_TOKEN_NAME` | Build | yes | Usually `73657474696e6773` |
-| `VITE_SETTINGS_ADDRESS` | Build | yes | Address holding the Settings NFT |
-| `DEMETER_API_KEY` | **Secret** | preferred | Pages Function / Vite proxy (Demeter host key) |
-| `BLOCKFROST_PROJECT_ID` | **Secret** | fallback | Pages Function / Vite proxy (blockfrost.io) |
+| `VITE_CARDANO_NETWORK` | Build | no | Default `preprod`; script can seed from `deployments/preprod.json` |
+| `VITE_BLOCKFROST_API_URL` | Build | no | Default `/api/blockfrost` |
+| `VITE_SETTINGS_POLICY_ID` | Build | yes\* | Settings NFT policy id |
+| `VITE_SETTINGS_TOKEN_NAME` | Build | yes\* | Usually `73657474696e6773` |
+| `VITE_SETTINGS_ADDRESS` | Build | yes\* | Address holding the Settings NFT |
+| `DEMETER_API_KEY` | **Secret** | preferred | Pages Function proxy (Demeter host key) |
+| `BLOCKFROST_PROJECT_ID` | **Secret** | fallback | Pages Function proxy (blockfrost.io) |
 | `BLOCKFROST_NETWORK` | Runtime | no | Override network slug if needed |
 
+\*Required at runtime in the bundle. The Pages build script fills these from
+`deployments/preprod.json` when unset; override in Pages env for other networks.
+
 Vite inlines `VITE_*` at build time. Keep `DEMETER_API_KEY` /
-`BLOCKFROST_PROJECT_ID` as Pages secrets / encrypted env — never as `VITE_`
-vars on Cloudflare.
+`BLOCKFROST_PROJECT_ID` as Pages **secrets** — never as `VITE_` vars.

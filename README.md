@@ -114,19 +114,24 @@ The library is pre-release and not audited: its behavior and script hashes may c
 The `frontend/` directory is a MeshJS CIP-30 dApp (preprod by default; any CIP-30
 wallet, Lace/Eternl recommended — tested with Lace). It depends on a built
 `off-chain` package and public `VITE_*` env vars (chain keys are **not**
-committed — see [`.env.example`](.env.example) and
-[`frontend/README.md`](frontend/README.md) for Cloudflare Pages).
+committed — see [`.env.example`](.env.example)).
+
+Cloudflare Pages (**https://app.kolatra.com**): Root `frontend`, build
+`cd .. && bash scripts/pages-build-frontend.sh`, output `dist`, Node **22**.
+Full settings + secrets: [`frontend/README.md`](frontend/README.md).
 
 ```bash
 just build-frontend
 just test-frontend
+# Linux + Node 22 (Pages / CI path, no just):
+#   bash scripts/pages-build-frontend.sh
 ```
 
 ## Landing: kolatra.com
 
 The `landing/` directory is the static marketing site for **https://kolatra.com**
 (English, no tracking, no build). Deploy it as a **separate** Cloudflare Pages
-project from the dApp at **https://app.kolatra.com**. See
+project from the dApp: Root `landing`, empty build command, output `.`. See
 [`landing/README.md`](landing/README.md).
 
 ```bash
