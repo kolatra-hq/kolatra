@@ -37,7 +37,7 @@ function offlineContract(settings: SettingsRef): GiftCardContract {
     // Pure derivation does not touch these; cast for the offline test.
     provider: undefined as never,
     wallet: undefined as never,
-    network: "preview",
+    network: "preprod",
     settings,
   });
 }
