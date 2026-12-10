@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Kolatra">
-  <rect width="64" height="64" fill="#101814"/>
-  <path d="M12 48V16h8.2l14.6 20.4V16H44v32h-8.2L21.2 27.6V48H12z" fill="#E8C17A"/>
-  <rect x="46" y="40" width="6" height="8" fill="#3D8B74"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><title>Kolatra</title><style>.p{fill:#0033AD}.a{fill:#C26A00}@media (prefers-color-scheme:dark){.p{fill:#7BA0FF}.a{fill:#FFB347}}</style><path class="p" fill-rule="evenodd" d="M57.58 20.61A28 28 0 1 1 40.65 5.37L38.18 12.98A20 20 0 1 0 50.27 23.87ZM44.27 12.35L28 24.44L28 16L20 16L20 48L28 48L28 39.7L39.07 48.18L43.93 41.82L31.17 32.05L49.04 18.78Z"/><path class="a" d="M41.66 14.16a6.4 6.4 0 1 0 12.8 0a6.4 6.4 0 1 0 -12.8 0Z"/></svg>

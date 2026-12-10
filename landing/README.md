@@ -4,7 +4,8 @@ Static marketing site for **https://kolatra.com** — separate Cloudflare Pages
 project from the dApp at **https://app.kolatra.com**.
 
 - English, no analytics / tracking pixels
-- No build step: plain HTML + CSS + SVG
+- No build step: plain HTML + CSS + self-hosted fonts/assets
+- No Google Fonts / third-party CDNs (brand kit Maturity)
 - Preprod references link to Cardanoscan
 
 ## Local
@@ -46,6 +47,8 @@ dApp Pages settings (Node 22 + `scripts/pages-build-frontend.sh`): see
 
 `just check` / `node ../scripts/check-landing.mjs` asserts:
 
-- `index.html`, `styles.css`, `favicon.svg`, `og.svg` exist
+- `index.html`, `styles.css`, `favicon.svg`, `og.png`, `assets/fonts/fonts.css`,
+  `assets/tokens.css` exist
+- OG/Twitter meta points at `og.png` (1200×630)
 - Critical hrefs (`app.kolatra.com`, GitHub, faucet, Cardanoscan smoke txs)
-- No obvious tracking snippets (`gtag`, `googletagmanager`, etc.)
+- No tracking snippets and no `fonts.googleapis` / `fonts.gstatic`
