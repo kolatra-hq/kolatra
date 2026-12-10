@@ -8,6 +8,9 @@ dist/
 blueprint/plutus.json
 on-chain/plutus.json
 
+# Cloudflare Pages build cache (pinned Aiken tarball + extract)
+.pages-build/
+
 # Dependencies
 node_modules/
 
