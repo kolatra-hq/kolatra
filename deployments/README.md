@@ -1,11 +1,13 @@
 # Deployments
 
-Public, network-specific Settings identifiers and smoke txs. Safe to commit.
+Public, network-specific Settings / loan identifiers and smoke txs. Safe to commit.
 Written by `just deploy-preprod` / `just smoke-preprod`.
 
 | File | Network |
 |------|---------|
 | [`preprod.json`](./preprod.json) / [`preprod.md`](./preprod.md) | Cardano preprod |
+
+Also mirrored in the root [`README.md`](../README.md) **Preprod deployment** table.
 
 ## Preprod summary
 
@@ -14,6 +16,9 @@ Written by `just deploy-preprod` / `just smoke-preprod`.
 | Settings policy id | `7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0` |
 | Settings token name | `73657474696e6773` (`settings`) |
 | Settings script address | `addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es` |
+| Loan script hash | `b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936` |
+| Loan script address | `addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0` |
+| Settings NFT UTxO | `3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536#0` |
 | Settings launch tx | [`3e320bbb…2536`](https://preprod.cardanoscan.io/transaction/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536) · [cexplorer](https://preprod.cexplorer.io/tx/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536) |
 | Seed UTxO | `d1144113a745a18b6c9f7f639e84c922fe556a5e404f923cf1d65fd3c65a1dc0#0` |
 
@@ -49,7 +54,7 @@ VITE_SETTINGS_TOKEN_NAME=73657474696e6773
 VITE_SETTINGS_ADDRESS=addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es
 ```
 
-### Runtime secrets (Pages encrypted env — never `VITE_`)
+### Runtime secrets (Pages encrypted env — never `VITE_`, never committed `.env`)
 
 | Secret | Notes |
 |--------|-------|

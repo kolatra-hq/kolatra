@@ -15,6 +15,7 @@ Prerequisites (versions used in CI):
 | [just](https://github.com/casey/just) | any recent |
 | [yaci-devkit](https://www.npmjs.com/package/@bloxbean/yaci-devkit) | for `just test-e2e` only (`npm i -g @bloxbean/yaci-devkit`; needs JDK 21) |
 | Docker | optional (alternate Yaci install; see `devnet/README.md`) |
+| Wallet | **Lace** or **Eternl** on **Preprod** (for signing in the dApp) |
 
 From a clean clone:
 
@@ -25,9 +26,9 @@ just test-unit
 # Yaci DevKit e2e (install yaci-devkit first; CI sets CARDANO_INIT_REQUIRE_DEVNET=1)
 just test-e2e
 
-# Frontend dApp against **preprod** (Lace / Eternl on Preprod)
+# Frontend dApp against **preprod**
 cp .env.example .env.local
-# Paste ONE server-side key into `.env.local` (never VITE_):
+# Paste ONE server-side key into gitignored `.env.local` (never into committed `.env`, never VITE_):
 #   DEMETER_API_KEY=…          # Demeter Blockfrost-compatible (preferred)
 #   BLOCKFROST_PROJECT_ID=…    # blockfrost.io alternative
 # MNEMONIC is only needed for off-chain deploy / pause — not for `just frontend`.
@@ -35,6 +36,9 @@ cp .env.example .env.local
 # (`just frontend` applies them automatically when that file exists).
 just frontend
 ```
+
+In the browser: connect **Lace** or **Eternl** switched to **Preprod**. Fund test
+addresses from the [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 
 Hosted `app.kolatra.com` (when available) is convenience only — judges can run the dApp locally with a free Demeter or Blockfrost key as above.
 
@@ -69,7 +73,7 @@ just clean      # Remove build artifacts
 
 `build`, `test`, and `clean` run from the top level. Some components also expose a long-running `dev` — a watch mode, a local devnet, or a REPL. Not every component has one (it's optional), so check with `just -f <dir>/Justfile --list` and run it directly, e.g. `just -f <dir>/Justfile dev`.
 
-When a component provisions a local devnet, its `dev` writes the connection details into `.env` and the off-chain component connects to it automatically; with no local devnet it falls back to Demeter's Blockfrost-compatible API (needs `DEMETER_API_KEY`). You never wire this by hand — it follows the presence of `INDEXER_URL` in `.env`.
+When a component provisions a local devnet, its `dev` writes the connection details into the committed root `.env` (no secrets — only `INDEXER_URL` / ports) and the off-chain component connects to it automatically; with no local devnet it falls back to Demeter's Blockfrost-compatible API (needs `DEMETER_API_KEY` in **gitignored** `.env.local` or `off-chain/.env`). You never wire this by hand — it follows the presence of `INDEXER_URL` in `.env`.
 
 ## On-chain: Aiken
 
@@ -108,8 +112,8 @@ The library is pre-release and not audited: its behavior and script hashes may c
 
 The `frontend/` directory is a MeshJS CIP-30 dApp (preprod by default; any CIP-30
 wallet, Lace/Eternl recommended — tested with Lace). It depends on a built
-`off-chain` package and public `VITE_*` env vars (Blockfrost project id is **not**
-committed — see [`frontend/.env.example`](frontend/.env.example) and
+`off-chain` package and public `VITE_*` env vars (chain keys are **not**
+committed — see [`.env.example`](.env.example) and
 [`frontend/README.md`](frontend/README.md) for Cloudflare Pages).
 
 ```bash
@@ -119,7 +123,7 @@ just test-frontend
 
 ## Devnet: Yaci DevKit
 
-The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test-integration` spins it up, runs an integration smoke test, and tears it down; `just -f devnet/Justfile dev` starts a persistent devnet that off-chain components connect to automatically (via `.env`).
+The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test-integration` spins it up, runs an integration smoke test, and tears it down; `just -f devnet/Justfile dev` starts a persistent devnet that off-chain components connect to automatically (via connection keys in root `.env`).
 
 ```bash
 just test-integration
@@ -127,27 +131,44 @@ just test-integration
 
 ## Network
 
-The active network is controlled by a single variable — `CARDANO_NETWORK` in [`.env`](.env) — which every component reads at runtime. This project defaults to **preprod**:
+The active network is controlled by a single variable — `CARDANO_NETWORK` in the committed [`.env`](.env) connection seam — which every component reads at runtime. This project defaults to **preprod**:
 
 ```bash
 CARDANO_NETWORK=preprod
 ```
-To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env` **or** in gitignored `off-chain/.env` with `MNEMONIC`. Local Yaci e2e (`just test-integration` / `just test`) is unaffected: the ephemeral devnet overrides the connection via `INDEXER_URL`.
+
+To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it in **gitignored** [`.env.local`](.env.example) (preferred) or `off-chain/.env`, never in the committed `.env`. `MNEMONIC` (deploy / pause only) goes in the same gitignored files. Local Yaci e2e (`just test-integration` / `just test`) is unaffected: the ephemeral devnet overrides the connection via `INDEXER_URL`.
+
+## Preprod deployment
+
+| Field | Value |
+|-------|-------|
+| Settings policy id | `7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0` |
+| Settings token name | `73657474696e6773` (`settings`) |
+| Settings script address | `addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es` |
+| Loan script hash | `b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936` |
+| Loan script address | `addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0` |
+| Settings NFT UTxO | `3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536#0` |
+| Settings launch tx | [`3e320bbb…2536`](https://preprod.cardanoscan.io/transaction/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536) |
+| Smoke offer | [`330faa26…565b`](https://preprod.cardanoscan.io/transaction/330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b) |
+| Smoke borrow | [`6655666b…e08f`](https://preprod.cardanoscan.io/transaction/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f) |
+| Smoke repay | [`b9320fc6…674b`](https://preprod.cardanoscan.io/transaction/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b) |
+
+Full machine-readable copy: [`deployments/preprod.json`](deployments/preprod.json). Pages build settings: [`deployments/README.md`](deployments/README.md).
 
 ## Preprod Settings deploy
 
 Launch the protocol Settings instance on preprod and record public identifiers
 under [`deployments/`](deployments/) (safe to commit). Secrets stay in
-`off-chain/.env` (gitignored) — never print or commit `MNEMONIC` / skeys.
+gitignored `.env.local` or `off-chain/.env` — never print or commit `MNEMONIC` /
+skeys, and never put them in the committed root `.env`.
 
 ```bash
 cp .env.example .env.local                 # or keep secrets in off-chain/.env (still supported)
 # set DEMETER_API_KEY (+ MNEMONIC, or let ensure brew one into off-chain/.env)
 just ensure-deploy-env                     # prints funding_address only; suggested ~50 tADA
-# fund that address on preprod, then:
+# fund that address on preprod (faucet: https://docs.cardano.org/cardano-testnets/tools/faucet), then:
 just deploy-preprod                        # settings-init + deployments/preprod.{json,md}
 ```
 
 If the wallet is underfunded, stop after funding; re-run `just deploy-preprod`.
-
-Public refs after a successful deploy: [`deployments/preprod.md`](deployments/preprod.md).
