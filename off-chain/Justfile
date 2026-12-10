@@ -70,5 +70,9 @@ deploy-preprod: _install
     npx tsx src/cli.ts settings-init
     @just record-preprod-deployment
 
+# offer → borrow → repay on preprod (prints tx hashes only; never secrets).
+smoke-preprod: build
+    node scripts/smoke-preprod.mjs
+
 clean:
     @rm -rf node_modules dist

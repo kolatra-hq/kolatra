@@ -11,20 +11,19 @@ on-chain/plutus.json
 # Dependencies
 node_modules/
 
-# Environment
-.env.local
-# The off-chain secrets file (MNEMONIC). The root .env is the shared
-# connection seam and is committed.
+# Environment — judges use root `.env.local` (from `.env.example`).
+# Committed root `.env` is the connection seam only (no secrets).
+.env.*
+!.env.example
+# Legacy / machine-local secret files (still supported by loaders)
 off-chain/.env
-# Frontend local Vite env (may contain Blockfrost project id)
 frontend/.env
-frontend/.env.local
-frontend/.env.*.local
 
 # Local/devnet noise
 *.log
 logs/
 yaci-cli.history
+off-chain/settings-launch.tx
 
 # IDE
 .idea/

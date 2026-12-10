@@ -1,0 +1,54 @@
+{
+  "network": "preprod",
+  "recordedAt": "2026-12-10T22:39:19.178Z",
+  "settings": {
+    "policyId": "7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0",
+    "tokenName": "73657474696e6773",
+    "address": "addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es"
+  },
+  "deployment": {
+    "seedUtxo": {
+      "txHash": "d1144113a745a18b6c9f7f639e84c922fe556a5e404f923cf1d65fd3c65a1dc0",
+      "outputIndex": 0
+    },
+    "authKeyHash": "8966589af168a533bbd5b66814afd67315f1884ee41c968331298aa6",
+    "applyDelay": 0,
+    "settingsScriptAddress": "addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es"
+  },
+  "txs": {
+    "settingsLaunch": "3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536"
+  },
+  "explorers": {
+    "settingsLaunch": {
+      "cardanoscan": "https://preprod.cardanoscan.io/transaction/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536",
+      "cexplorer": "https://preprod.cexplorer.io/tx/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536"
+    },
+    "settingsAddress": {
+      "cardanoscan": "https://preprod.cardanoscan.io/address/addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es",
+      "cexplorer": "https://preprod.cexplorer.io/address/addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es"
+    }
+  },
+  "smoke": {
+    "network": "preprod",
+    "at": "2026-12-10T22:43:32.826Z",
+    "txs": {
+      "offer": "330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b",
+      "borrow": "6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f",
+      "repay": "b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b"
+    },
+    "explorers": {
+      "offer": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b",
+        "cexplorer": "https://preprod.cexplorer.io/tx/330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b"
+      },
+      "borrow": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f",
+        "cexplorer": "https://preprod.cexplorer.io/tx/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f"
+      },
+      "repay": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b",
+        "cexplorer": "https://preprod.cexplorer.io/tx/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b"
+      }
+    }
+  }
+}

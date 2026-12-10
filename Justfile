@@ -85,6 +85,10 @@ record-preprod-deployment: build-off-chain
     @echo '{{BOLD + CYAN}}▶ preprod · record public deployment refs{{NORMAL}}'
     @just -f off-chain/Justfile record-preprod-deployment
 
+smoke-preprod: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ preprod · offer→borrow→repay smoke{{NORMAL}}'
+    @just -f off-chain/Justfile smoke-preprod
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
