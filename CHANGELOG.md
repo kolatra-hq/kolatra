@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `frontend/`: Vite + React + TypeScript dApp with MeshJS CIP-30 wallet connect
+  (any wallet; Lace/Eternl recommended, Lace first; tested with Lace; network-id
+  mismatch blocks txs), market (open Offers + Borrow), create Offer, and My loans
+  (Repay / Claim / Cancel), reusing `kolatra-off-chain` builders; Vitest + Testing
+  Library; CI `frontend` job required by `ci-ok`. Public config via `VITE_*`
+  (Blockfrost project id not committed).
 - This changelog.
 - `.gitattributes` to keep shell scripts and source files on LF line endings.
 - Committed `off-chain/package-lock.json` and `on-chain/aiken.lock`.
