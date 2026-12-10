@@ -39,12 +39,22 @@ just test-frontend
 | Layer | Variable | Notes |
 |-------|----------|-------|
 | Cloudflare Pages **secret** | `BLOCKFROST_PROJECT_ID` | Server-only. Never a `VITE_` var. |
-| Optional server env | `BLOCKFROST_NETWORK` | `preview` \| `preprod` \| `mainnet` if the project id prefix is ambiguous |
-| Public (default) | `VITE_BLOCKFROST_API_URL=/api/blockfrost` | Mesh base URL → Pages Function |
-| Local-dev fallback | `VITE_BLOCKFROST_PROJECT_ID` | Only when `VITE_BLOCKFROST_API_URL` is set empty; **do not commit** |
+| Local Vite (Demeter) | `DEMETER_API_KEY` | Server-only; preferred for judges / cardano-init |
+| Local Vite (Blockfrost) | `BLOCKFROST_PROJECT_ID` | Server-only alternative |
+| Optional server env | `BLOCKFROST_NETWORK` | `preview` \| `preprod` \| `mainnet` |
+| Public (default) | `VITE_BLOCKFROST_API_URL=/api/blockfrost` | Mesh base URL → proxy |
+| Local-dev fallback | `VITE_BLOCKFROST_PROJECT_ID` | Only when proxy URL is empty; **do not commit** |
 
-Local Vite can use the same `/api/blockfrost` path: put `BLOCKFROST_PROJECT_ID`
-in `.env.local` (no `VITE_` prefix) and `npm run dev` will proxy to Blockfrost.
+Local Vite can use the same `/api/blockfrost` path. In `.env.local` (no `VITE_`
+prefix) set **one** of:
+
+| Variable | Upstream |
+|----------|----------|
+| `DEMETER_API_KEY` | Demeter Blockfrost-compatible host (preferred; cardano-init) |
+| `BLOCKFROST_PROJECT_ID` | `cardano-<network>.blockfrost.io` |
+
+From the repo root, `just frontend` prepares `.env.local` (public Settings from
+`deployments/preprod.json` when present) and starts Vite.
 
 ### Same-origin CORS and quota
 

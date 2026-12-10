@@ -4,7 +4,7 @@
  * If missing, brew a throwaway Mesh wallet and append MNEMONIC only.
  * Never prints the mnemonic. Reports funding address + whether DEMETER_API_KEY is set.
  */
-import { existsSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MeshWallet } from "@meshsdk/core";
