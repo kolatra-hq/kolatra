@@ -38,10 +38,9 @@ just test-frontend
 
 | Layer | Variable | Notes |
 |-------|----------|-------|
-| Cloudflare Pages **secret** | `BLOCKFROST_PROJECT_ID` | Server-only. Never a `VITE_` var. |
-| Local Vite (Demeter) | `DEMETER_API_KEY` | Server-only; preferred for judges / cardano-init |
-| Local Vite (Blockfrost) | `BLOCKFROST_PROJECT_ID` | Server-only alternative |
-| Optional server env | `BLOCKFROST_NETWORK` | `preview` \| `preprod` \| `mainnet` |
+| Pages / Vite **secret** (preferred) | `DEMETER_API_KEY` | Server-only. Upstream `https://<key>.cardano-<network>.blockfrost-m1.demeter.run/api/v0`. Scrubbed from responses. |
+| Pages / Vite **secret** (fallback) | `BLOCKFROST_PROJECT_ID` | Server-only. `cardano-<network>.blockfrost.io` + `project_id` header. |
+| Optional server env | `BLOCKFROST_NETWORK` | `preview` \| `preprod` \| `mainnet` (required for Demeter if not defaulting via env) |
 | Public (default) | `VITE_BLOCKFROST_API_URL=/api/blockfrost` | Mesh base URL → proxy |
 | Local-dev fallback | `VITE_BLOCKFROST_PROJECT_ID` | Only when proxy URL is empty; **do not commit** |
 
@@ -87,8 +86,10 @@ just build-on-chain && just build-off-chain && cd frontend && npm ci && npm run 
 | `VITE_SETTINGS_POLICY_ID` | Build | yes | Settings NFT policy id |
 | `VITE_SETTINGS_TOKEN_NAME` | Build | yes | Usually `73657474696e6773` |
 | `VITE_SETTINGS_ADDRESS` | Build | yes | Address holding the Settings NFT |
-| `BLOCKFROST_PROJECT_ID` | **Secret** | yes (on CF) | Injected by the Pages Function only |
+| `DEMETER_API_KEY` | **Secret** | preferred | Pages Function / Vite proxy (Demeter host key) |
+| `BLOCKFROST_PROJECT_ID` | **Secret** | fallback | Pages Function / Vite proxy (blockfrost.io) |
 | `BLOCKFROST_NETWORK` | Runtime | no | Override network slug if needed |
 
-Vite inlines `VITE_*` at build time. Keep `BLOCKFROST_PROJECT_ID` as a Pages
-secret / encrypted env — never as `VITE_BLOCKFROST_PROJECT_ID` on Cloudflare.
+Vite inlines `VITE_*` at build time. Keep `DEMETER_API_KEY` /
+`BLOCKFROST_PROJECT_ID` as Pages secrets / encrypted env — never as `VITE_`
+vars on Cloudflare.
