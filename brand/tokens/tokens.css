@@ -1,0 +1,174 @@
+/* Kolatra design tokens: one set for the landing and the dApp.
+   Theme: follows the OS (prefers-color-scheme); force with <html data-theme="light|dark">.
+   All text/background pairs >= 4.5:1, graphics/UI >= 3:1 (see README contrast table). */
+
+:root {
+  --k-font-display: "Sora", "Segoe UI", system-ui, sans-serif;
+  --k-font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --k-font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
+  --k-text-xs: 0.75rem;
+  --k-text-sm: 0.875rem;
+  --k-text-base: 1rem;
+  --k-text-md: 1.0625rem;
+  --k-text-lg: 1.125rem;
+  --k-text-xl: 1.25rem;
+  --k-text-2xl: 1.5rem;
+  --k-text-3xl: 2rem;
+  --k-text-4xl: 2.75rem;
+  --k-text-5xl: 3.75rem;
+  --k-leading-tight: 1.15;
+  --k-leading-snug: 1.3;
+  --k-leading-normal: 1.6;
+  --k-radius-xs: 4px;
+  --k-radius-sm: 6px;
+  --k-radius-md: 10px;
+  --k-radius-lg: 14px;
+  --k-radius-xl: 20px;
+  --k-radius-full: 999px;
+  --k-space-1: 0.25rem;
+  --k-space-2: 0.5rem;
+  --k-space-3: 0.75rem;
+  --k-space-4: 1rem;
+  --k-space-5: 1.25rem;
+  --k-space-6: 1.5rem;
+  --k-space-8: 2rem;
+  --k-space-10: 2.5rem;
+  --k-space-12: 3rem;
+  --k-space-16: 4rem;
+  --k-space-20: 5rem;
+  --k-focus-width: 2px;
+  --k-focus-offset: 3px;
+  --k-max: 68rem;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --k-bg: #F7F9FD;
+  --k-surface: #FFFFFF;
+  --k-surface-2: #EDF1F9;
+  --k-border: #D3DBEA;
+  --k-border-strong: #6B7B9E;
+  --k-text: #0A1633;
+  --k-text-muted: #4A5878;
+  --k-primary: #0033AD;
+  --k-primary-hover: #002A8C;
+  --k-on-primary: #FFFFFF;
+  --k-primary-subtle: #E3EAFB;
+  --k-accent: #C26A00;
+  --k-accent-text: #8F4F00;
+  --k-accent-subtle: #FFF1DB;
+  --k-focus: #0033AD;
+  --k-success: #0A6B35;
+  --k-success-subtle: #E3F4EA;
+  --k-warning: #805800;
+  --k-warning-subtle: #FFF3D1;
+  --k-error: #B3261E;
+  --k-error-subtle: #FDE8E6;
+  --k-info: #0B5FA5;
+  --k-info-subtle: #E1EFFB;
+  --k-rate: #0033AD;
+  --k-term: #8F4F00;
+  --k-collateral: #0B6670;
+  --k-shadow: 0 1px 2px rgba(10,22,51,.06), 0 12px 32px rgba(10,22,51,.08);
+  --k-state-open: var(--k-info);
+  --k-state-open-bg: var(--k-info-subtle);
+  --k-state-active: var(--k-primary);
+  --k-state-active-bg: var(--k-primary-subtle);
+  --k-state-repaid: var(--k-success);
+  --k-state-repaid-bg: var(--k-success-subtle);
+  --k-state-overdue: var(--k-error);
+  --k-state-overdue-bg: var(--k-error-subtle);
+  --k-state-claimable: var(--k-accent-text);
+  --k-state-claimable-bg: var(--k-accent-subtle);
+  --k-state-cancelled: var(--k-text-muted);
+  --k-state-cancelled-bg: var(--k-surface-2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --k-bg: #070D1F;
+    --k-surface: #0E1630;
+    --k-surface-2: #16203F;
+    --k-border: #27345E;
+    --k-border-strong: #6F81B3;
+    --k-text: #EEF2FF;
+    --k-text-muted: #A7B3D1;
+    --k-primary: #7BA0FF;
+    --k-primary-hover: #9DB8FF;
+    --k-on-primary: #070D1F;
+    --k-primary-subtle: #16264F;
+    --k-accent: #FFB347;
+    --k-accent-text: #FFB347;
+    --k-accent-subtle: #33240E;
+    --k-focus: #B3C8FF;
+    --k-success: #4ADE80;
+    --k-success-subtle: #0F2B22;
+    --k-warning: #FBBF24;
+    --k-warning-subtle: #2E2410;
+    --k-error: #FF8A80;
+    --k-error-subtle: #35161B;
+    --k-info: #7CC4FF;
+    --k-info-subtle: #0F2740;
+    --k-rate: #7BA0FF;
+    --k-term: #FFB347;
+    --k-collateral: #5EEAD4;
+    --k-shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.35);
+    --k-state-open: var(--k-info);
+    --k-state-open-bg: var(--k-info-subtle);
+    --k-state-active: var(--k-primary);
+    --k-state-active-bg: var(--k-primary-subtle);
+    --k-state-repaid: var(--k-success);
+    --k-state-repaid-bg: var(--k-success-subtle);
+    --k-state-overdue: var(--k-error);
+    --k-state-overdue-bg: var(--k-error-subtle);
+    --k-state-claimable: var(--k-accent-text);
+    --k-state-claimable-bg: var(--k-accent-subtle);
+    --k-state-cancelled: var(--k-text-muted);
+    --k-state-cancelled-bg: var(--k-surface-2);
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --k-bg: #070D1F;
+  --k-surface: #0E1630;
+  --k-surface-2: #16203F;
+  --k-border: #27345E;
+  --k-border-strong: #6F81B3;
+  --k-text: #EEF2FF;
+  --k-text-muted: #A7B3D1;
+  --k-primary: #7BA0FF;
+  --k-primary-hover: #9DB8FF;
+  --k-on-primary: #070D1F;
+  --k-primary-subtle: #16264F;
+  --k-accent: #FFB347;
+  --k-accent-text: #FFB347;
+  --k-accent-subtle: #33240E;
+  --k-focus: #B3C8FF;
+  --k-success: #4ADE80;
+  --k-success-subtle: #0F2B22;
+  --k-warning: #FBBF24;
+  --k-warning-subtle: #2E2410;
+  --k-error: #FF8A80;
+  --k-error-subtle: #35161B;
+  --k-info: #7CC4FF;
+  --k-info-subtle: #0F2740;
+  --k-rate: #7BA0FF;
+  --k-term: #FFB347;
+  --k-collateral: #5EEAD4;
+  --k-shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.35);
+  --k-state-open: var(--k-info);
+  --k-state-open-bg: var(--k-info-subtle);
+  --k-state-active: var(--k-primary);
+  --k-state-active-bg: var(--k-primary-subtle);
+  --k-state-repaid: var(--k-success);
+  --k-state-repaid-bg: var(--k-success-subtle);
+  --k-state-overdue: var(--k-error);
+  --k-state-overdue-bg: var(--k-error-subtle);
+  --k-state-claimable: var(--k-accent-text);
+  --k-state-claimable-bg: var(--k-accent-subtle);
+  --k-state-cancelled: var(--k-text-muted);
+  --k-state-cancelled-bg: var(--k-surface-2);
+}

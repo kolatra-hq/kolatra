@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Landing / frontend brand integration: remove Google Fonts CDNs; `check-landing`
+  requires `og.png` and bans `fonts.googleapis` / `fonts.gstatic`; delete
+  `landing/og.svg`.
 - Root README rewritten for judges: pitch, Try it, hackathon checklist, mermaid
   architecture + loan lifecycle, Testing, Security, Prior work, Licence TBD
   (developer detail retained below the fold).
@@ -28,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Brand kit **Maturity**: repo `brand/` (tokens, logos, favicons, OG, OFL fonts);
+  landing + dApp use self-hosted Sora/Inter/JetBrains Mono (no Google Fonts);
+  `landing/og.png` 1200×630; dApp `public/brand/` theme mapping + favicons.
 - `scripts/pages-build-frontend.sh`: Cloudflare Pages / clean Linux dApp build
   on **Node 22 only** (no `just`). Pins Aiken **v1.1.24** from the official
   `x86_64-unknown-linux-musl` tarball with sha256 verify; builds on-chain →

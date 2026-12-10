@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Smoke-check the static landing/ site: required files, critical links,
- * and absence of common tracking snippets. No network calls.
+ * and absence of tracking / Google Fonts CDNs. No network calls.
  */
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -14,12 +14,21 @@ function fail(msg) {
   errors.push(msg);
 }
 
-const required = ["index.html", "styles.css", "favicon.svg", "og.svg", "README.md"];
+const required = [
+  "index.html",
+  "styles.css",
+  "favicon.svg",
+  "og.png",
+  "README.md",
+  "assets/fonts/fonts.css",
+  "assets/tokens.css",
+];
 for (const name of required) {
   if (!existsSync(join(root, name))) fail(`missing ${name}`);
 }
 
 const htmlPath = join(root, "index.html");
+const cssPath = join(root, "styles.css");
 if (!existsSync(htmlPath)) {
   console.error("landing check failed:");
   for (const e of errors) console.error(`  - ${e}`);
@@ -27,12 +36,19 @@ if (!existsSync(htmlPath)) {
 }
 
 const html = readFileSync(htmlPath, "utf8");
+const css = existsSync(cssPath) ? readFileSync(cssPath, "utf8") : "";
+const scanned = `${html}\n${css}`;
 
 const mustContain = [
   ["canonical", 'href="https://kolatra.com/"'],
   ["favicon", 'href="./favicon.svg"'],
   ["stylesheet", 'href="./styles.css"'],
-  ["og:image", 'content="https://kolatra.com/og.svg"'],
+  ["self-hosted fonts", 'href="./assets/fonts/fonts.css"'],
+  ["tokens", 'href="./assets/tokens.css"'],
+  ["og:image", 'content="https://kolatra.com/og.png"'],
+  ["og:image:width", 'content="1200"'],
+  ["og:image:height", 'content="630"'],
+  ["twitter:image", 'content="https://kolatra.com/og.png"'],
   ["CTA app", 'href="https://app.kolatra.com"'],
   ["GitHub", 'href="https://github.com/kolatra-hq/kolatra"'],
   ["faucet", "https://docs.cardano.org/cardano-testnets/tools/faucet"],
@@ -54,7 +70,7 @@ for (const [label, needle] of mustContain) {
   if (!html.includes(needle)) fail(`index.html missing ${label}: ${needle}`);
 }
 
-const tracking = [
+const banned = [
   "googletagmanager",
   "google-analytics",
   "gtag(",
@@ -64,10 +80,12 @@ const tracking = [
   "hotjar",
   "facebook.net",
   "doubleclick",
+  "fonts.googleapis",
+  "fonts.gstatic",
 ];
-const lower = html.toLowerCase();
-for (const t of tracking) {
-  if (lower.includes(t)) fail(`tracking snippet detected: ${t}`);
+const lower = scanned.toLowerCase();
+for (const t of banned) {
+  if (lower.includes(t)) fail(`banned third-party / tracking snippet: ${t}`);
 }
 
 if (errors.length) {

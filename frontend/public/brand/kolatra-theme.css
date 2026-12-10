@@ -1,0 +1,69 @@
+/* Kolatra dApp theme: maps the dApp's existing CSS variables and hard-coded colours to the shared brand tokens
+   (tokens.css). Load AFTER tokens.css. Selectors are prefixed with `html` so they win over src/index.css
+   whatever the stylesheet order is. Light and dark follow the OS (or <html data-theme="light|dark">). */
+
+html:root {
+  /* existing variable names -> brand tokens */
+  --ink: var(--k-text);
+  --ink-soft: var(--k-text-muted);
+  --paper: var(--k-bg);
+  --paper-elevated: var(--k-surface);
+  --line: var(--k-border);
+  --accent: var(--k-primary);
+  --accent-deep: var(--k-primary-hover);
+  --accent-soft: var(--k-primary-subtle);
+  --danger: var(--k-error);
+  --ok: var(--k-success);
+  --shadow: var(--k-shadow);
+  --radius: var(--k-radius-lg);
+  --font-display: var(--k-font-display);
+  --font-body: var(--k-font-body);
+  color: var(--k-text);
+  background: var(--k-bg);
+}
+
+/* background atmosphere (was teal + green gradients) */
+html .atmosphere {
+  background:
+    radial-gradient(900px 480px at 12% -10%, color-mix(in srgb, var(--k-primary) 16%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--k-bg) 0%, var(--k-bg) 100%);
+}
+
+/* hard-coded colours in index.css -> tokens */
+html .tab.active { background: var(--k-surface); }
+html .btn.primary { color: var(--k-on-primary); }
+html .btn.ghost { border-color: var(--k-border-strong); }
+html .btn.ghost:not(:disabled):hover { background: var(--k-surface-2); }
+html .btn.danger { border-color: var(--k-error); }
+html .input { background: var(--k-surface); border-color: var(--k-border-strong); }
+html .wallet-item { background: var(--k-surface); }
+html .wallet-item:hover { border-color: var(--k-primary); }
+html .pill { border-color: var(--k-border-strong); }
+html .banner.error { background: var(--k-error-subtle); border-color: var(--k-error); }
+html .banner.ok { background: var(--k-success-subtle); border-color: var(--k-success); }
+html .panel { backdrop-filter: none; }
+
+/* typography: numbers and addresses */
+html .data-table td,
+html .data-table th { font-variant-numeric: tabular-nums; }
+html .wallet-address,
+html code { font-family: var(--k-font-mono); font-size: 0.9em; }
+html .brand, html .hero-connect h1 { letter-spacing: -0.03em; }
+
+/* focus */
+html :focus-visible {
+  outline: var(--k-focus-width) solid var(--k-focus);
+  outline-offset: var(--k-focus-offset);
+}
+
+/* optional DeFi helpers (use in loan rows / pills) */
+.k-rate { color: var(--k-rate); font-family: var(--k-font-mono); font-variant-numeric: tabular-nums; }
+.k-term { color: var(--k-term); }
+.k-collateral { color: var(--k-collateral); }
+.k-state { display: inline-flex; align-items: center; padding: 0.15rem 0.6rem; border-radius: var(--k-radius-full); font-size: var(--k-text-xs); font-weight: 600; }
+.k-state--open { color: var(--k-state-open); background: var(--k-state-open-bg); }
+.k-state--active { color: var(--k-state-active); background: var(--k-state-active-bg); }
+.k-state--repaid { color: var(--k-state-repaid); background: var(--k-state-repaid-bg); }
+.k-state--overdue { color: var(--k-state-overdue); background: var(--k-state-overdue-bg); }
+.k-state--claimable { color: var(--k-state-claimable); background: var(--k-state-claimable-bg); }
+.k-state--cancelled { color: var(--k-state-cancelled); background: var(--k-state-cancelled-bg); }
