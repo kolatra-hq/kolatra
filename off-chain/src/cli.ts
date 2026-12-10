@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+
 import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
 import {
   createSettingsFromEnv,
@@ -110,6 +112,8 @@ async function settingsInit(applyDelay: number): Promise<void> {
   const { txHash } = built;
   await waitForTx(provider, txHash, address);
   saveDeployment(deployment);
+  // Public launch tx for deployments/preprod.* (no secrets).
+  writeFileSync("settings-launch.tx", `${txHash}\n`);
 
   console.log("Settings launched with pause_protocol = false.");
   console.log(`  tx: ${txHash}`);

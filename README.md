@@ -26,10 +26,11 @@ just test-unit
 just test-e2e
 
 # Frontend dApp against **preprod** (Lace / Eternl on Preprod)
-cp frontend/.env.example frontend/.env.local
-# Paste ONE server-side key into frontend/.env.local (never VITE_):
+cp .env.example .env.local
+# Paste ONE server-side key into `.env.local` (never VITE_):
 #   DEMETER_API_KEY=…          # Demeter Blockfrost-compatible (preferred)
 #   BLOCKFROST_PROJECT_ID=…    # blockfrost.io alternative
+# MNEMONIC is only needed for off-chain deploy / pause — not for `just frontend`.
 # After preprod Settings deploy, public VITE_SETTINGS_* come from deployments/preprod.json
 # (`just frontend` applies them automatically when that file exists).
 just frontend
@@ -37,7 +38,7 @@ just frontend
 
 Hosted `app.kolatra.com` (when available) is convenience only — judges can run the dApp locally with a free Demeter or Blockfrost key as above.
 
-Off-chain preprod deploy (Settings launch) needs `DEMETER_API_KEY` + funded `MNEMONIC` in gitignored `off-chain/.env` — see [Preprod Settings deploy](#preprod-settings-deploy).
+Off-chain preprod deploy (Settings launch) needs `DEMETER_API_KEY` + funded `MNEMONIC` in gitignored `.env.local` or `off-chain/.env` — see [Preprod Settings deploy](#preprod-settings-deploy).
 
 ## Architecture
 
@@ -60,7 +61,7 @@ just build      # Build all components (on-chain first, so the blueprint exists)
 just test-unit  # Format check, on-chain tests, off-chain typecheck + unit tests (no Yaci)
 just test-e2e   # Yaci DevKit integration (needs yaci-devkit)
 just test       # Unit path + e2e (same coverage as CI)
-just frontend   # Vite dApp vs preprod (needs Demeter or Blockfrost key in frontend/.env.local)
+just frontend   # Vite dApp vs preprod (needs Demeter or Blockfrost key in `.env.local`)
 just clean      # Remove build artifacts
 ```
 
@@ -140,10 +141,13 @@ under [`deployments/`](deployments/) (safe to commit). Secrets stay in
 `off-chain/.env` (gitignored) — never print or commit `MNEMONIC` / skeys.
 
 ```bash
-cp off-chain/.env.example off-chain/.env   # set DEMETER_API_KEY (+ MNEMONIC, or let ensure brew one)
+cp .env.example .env.local                 # or keep secrets in off-chain/.env (still supported)
+# set DEMETER_API_KEY (+ MNEMONIC, or let ensure brew one into off-chain/.env)
 just ensure-deploy-env                     # prints funding_address only; suggested ~50 tADA
 # fund that address on preprod, then:
 just deploy-preprod                        # settings-init + deployments/preprod.{json,md}
 ```
 
 If the wallet is underfunded, stop after funding; re-run `just deploy-preprod`.
+
+Public refs after a successful deploy: [`deployments/preprod.md`](deployments/preprod.md).

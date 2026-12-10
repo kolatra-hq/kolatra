@@ -24,6 +24,18 @@ if (!existsSync(deploymentPath)) {
 const deployment = JSON.parse(readFileSync(deploymentPath, "utf8"));
 const ref = settingsRefFor(deployment, 0);
 
+function readLaunchTx() {
+  const fromEnv = (process.env.SETTINGS_LAUNCH_TX ?? "").trim();
+  if (fromEnv) return fromEnv;
+  const launchFile = resolve(offChainRoot, "settings-launch.tx");
+  if (existsSync(launchFile)) {
+    return readFileSync(launchFile, "utf8").trim();
+  }
+  return "";
+}
+
+const launchTx = readLaunchTx();
+
 const record = {
   network: "preprod",
   recordedAt: new Date().toISOString(),
@@ -36,8 +48,36 @@ const record = {
     seedUtxo: deployment.seedUtxo,
     authKeyHash: deployment.authKeyHash,
     applyDelay: deployment.applyDelay,
+    // Settings NFT / script UTxO lives at `settings.address` after launch.
+    settingsScriptAddress: ref.address,
   },
+  txs: {
+    // Prefer explicit launch tx when provided by the deploy recipe.
+    settingsLaunch: launchTx || null,
+  },
+  explorers: launchTx
+    ? {
+        settingsLaunch: {
+          cardanoscan: `https://preprod.cardanoscan.io/transaction/${launchTx}`,
+          cexplorer: `https://preprod.cexplorer.io/tx/${launchTx}`,
+        },
+        settingsAddress: {
+          cardanoscan: `https://preprod.cardanoscan.io/address/${ref.address}`,
+          cexplorer: `https://preprod.cexplorer.io/address/${ref.address}`,
+        },
+      }
+    : undefined,
 };
+
+// Preserve smoke results from a prior `just smoke-preprod` run.
+if (existsSync(outJson)) {
+  try {
+    const prev = JSON.parse(readFileSync(outJson, "utf8"));
+    if (prev.smoke) record.smoke = prev.smoke;
+  } catch {
+    // ignore corrupt previous file
+  }
+}
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(outJson, `${JSON.stringify(record, null, 2)}\n`);

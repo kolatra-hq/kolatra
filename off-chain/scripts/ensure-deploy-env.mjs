@@ -1,37 +1,52 @@
 #!/usr/bin/env node
 /**
- * Ensure off-chain/.env has MNEMONIC for preprod deploy.
- * If missing, brew a throwaway Mesh wallet and append MNEMONIC only.
+ * Ensure a MNEMONIC exists for preprod deploy (off-chain/.env or root .env.local).
+ * If missing, brew a throwaway Mesh wallet into off-chain/.env only.
  * Never prints the mnemonic. Reports funding address + whether DEMETER_API_KEY is set.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MeshWallet } from "@meshsdk/core";
-import { config as loadDotenv } from "dotenv";
+import { parse as parseDotenv } from "dotenv";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const offChainRoot = resolve(here, "..");
-const rootEnv = resolve(offChainRoot, "../.env");
-const offChainEnv = resolve(offChainRoot, ".env");
+const repoRoot = resolve(offChainRoot, "..");
 
-for (const path of [rootEnv, resolve(offChainRoot, ".env.local"), offChainEnv]) {
-  if (existsSync(path)) loadDotenv({ path, override: false });
+const ENV_FILES = [
+  resolve(repoRoot, ".env"),
+  resolve(repoRoot, ".env.local"),
+  resolve(offChainRoot, ".env.local"),
+  resolve(offChainRoot, ".env"),
+];
+
+function loadNonEmpty() {
+  const preset = new Set(
+    Object.keys(process.env).filter((k) => (process.env[k] ?? "").trim().length > 0),
+  );
+  const touched = new Set();
+  for (const path of ENV_FILES) {
+    if (!existsSync(path)) continue;
+    const parsed = parseDotenv(readFileSync(path));
+    for (const [key, raw] of Object.entries(parsed)) {
+      const value = String(raw ?? "").trim();
+      if (!value) continue;
+      if (preset.has(key) && !touched.has(key)) continue;
+      process.env[key] = value;
+      touched.add(key);
+    }
+  }
 }
 
-function envFileHasKey(path, key) {
+function envFileHasNonEmpty(path, key) {
   if (!existsSync(path)) return false;
-  return readFileSync(path, "utf8")
-    .split(/\r?\n/)
-    .some((line) => {
-      const s = line.trim();
-      if (!s || s.startsWith("#")) return false;
-      return s.startsWith(`${key}=`) && s.slice(key.length + 1).trim().length > 0;
-    });
+  const parsed = parseDotenv(readFileSync(path));
+  return String(parsed[key] ?? "").trim().length > 0;
 }
 
 function upsertEnvKey(path, key, value) {
-  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const text = existsSync(path) ? readFileSync(path, "utf-8") : "";
   const lines = text.length > 0 ? text.split(/\r?\n/) : [];
   let found = false;
   const out = lines.map((line) => {
@@ -44,7 +59,7 @@ function upsertEnvKey(path, key, value) {
   });
   if (!found) {
     if (out.length > 0 && out[out.length - 1] !== "") out.push("");
-    out.push(`# Throwaway preprod deploy wallet (gitignored). Never commit.`);
+    out.push("# Throwaway preprod deploy wallet (gitignored). Never commit.");
     out.push(`${key}=${value}`);
   }
   let body = out.join("\n").replace(/\n+$/, "");
@@ -52,31 +67,19 @@ function upsertEnvKey(path, key, value) {
   writeFileSync(path, body, { mode: 0o600 });
 }
 
-const demeterSet = Boolean((process.env.DEMETER_API_KEY ?? "").trim()) ||
-  envFileHasKey(offChainEnv, "DEMETER_API_KEY") ||
-  envFileHasKey(resolve(offChainRoot, ".env.local"), "DEMETER_API_KEY");
+loadNonEmpty();
 
+const offChainEnv = resolve(offChainRoot, ".env");
+const demeterSet = Boolean((process.env.DEMETER_API_KEY ?? "").trim());
 let mnemonic = (process.env.MNEMONIC ?? "").trim();
-const mnemonicInFile =
-  envFileHasKey(offChainEnv, "MNEMONIC") ||
-  envFileHasKey(resolve(offChainRoot, ".env.local"), "MNEMONIC");
 
-if (!mnemonic && !mnemonicInFile) {
+if (!mnemonic) {
   const brewed = MeshWallet.brew();
   const words = Array.isArray(brewed) ? brewed : String(brewed).split(/\s+/);
   mnemonic = words.join(" ");
   upsertEnvKey(offChainEnv, "MNEMONIC", mnemonic);
   console.log(`Wrote throwaway MNEMONIC to ${offChainEnv} (gitignored; value not printed).`);
-} else if (!mnemonic && mnemonicInFile) {
-  // Reload after detecting file presence
-  loadDotenv({ path: offChainEnv, override: true });
-  loadDotenv({ path: resolve(offChainRoot, ".env.local"), override: false });
-  mnemonic = (process.env.MNEMONIC ?? "").trim();
-}
-
-if (!mnemonic) {
-  console.error("MNEMONIC is missing and could not be loaded.");
-  process.exit(1);
+  process.env.MNEMONIC = mnemonic;
 }
 
 const words = mnemonic.split(/\s+/).filter(Boolean);
@@ -89,5 +92,5 @@ const address = await wallet.getChangeAddress();
 
 console.log(`funding_address=${address}`);
 console.log(`demeter_api_key_set=${demeterSet}`);
-console.log(`off_chain_env=${offChainEnv}`);
+console.log(`mnemonic_in_off_chain_env=${envFileHasNonEmpty(offChainEnv, "MNEMONIC")}`);
 console.log(`suggested_tada=50`);

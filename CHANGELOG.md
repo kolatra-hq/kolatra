@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never `VITE_`).
 - Pages Function `/api/blockfrost` prefers `DEMETER_API_KEY` (Demeter host URL,
   key scrubbed from responses) with `BLOCKFROST_PROJECT_ID` fallback.
+- Root committed `.env.example` and gitignored `.env.local` for judges; loaders
+  read root then `frontend/.env.local` / `off-chain/.env` (later non-empty wins).
 - Root README **Run locally** section (prereqs + `just test-unit` / `test-e2e` /
   `frontend`).
 - This changelog.

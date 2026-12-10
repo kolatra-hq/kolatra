@@ -6,56 +6,38 @@ import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { mergeEnvRecords, resolveProxy } from "./src/lib/dev-proxy-env";
+
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
-
-/**
- * Local `/api/blockfrost` proxy target.
- * Prefer Demeter (cardano-init) when DEMETER_API_KEY is set; otherwise Blockfrost
- * project id. Keys stay server-side (never VITE_).
- */
-function resolveProxy(env: Record<string, string>) {
-  const networkRaw = (
-    env.BLOCKFROST_NETWORK ??
-    env.VITE_CARDANO_NETWORK ??
-    "preprod"
-  )
-    .trim()
-    .toLowerCase();
-  const network =
-    networkRaw === "preview" || networkRaw === "preprod" || networkRaw === "mainnet"
-      ? networkRaw
-      : "preprod";
-
-  const demeterKey = (env.DEMETER_API_KEY ?? "").trim();
-  if (demeterKey) {
-    return {
-      target: `https://${demeterKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`,
-      headers: {} as Record<string, string>,
-      kind: "demeter" as const,
-    };
-  }
-
-  const projectId = (env.BLOCKFROST_PROJECT_ID ?? "").trim();
-  if (projectId) {
-    return {
-      target: `https://cardano-${network}.blockfrost.io/api/v0`,
-      headers: { project_id: projectId },
-      kind: "blockfrost" as const,
-    };
-  }
-
-  return null;
-}
+const repoRoot = path.resolve(rootDir, "..");
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, rootDir, "");
+  // Root `.env.local` (judges) → frontend/.env.local → off-chain/.env (Jowy-LP).
+  // loadEnv only reads a directory's `.env*`; merge so later layers win.
+  const env = mergeEnvRecords(
+    mergeEnvRecords(
+      loadEnv(mode, repoRoot, ""),
+      loadEnv(mode, rootDir, ""),
+    ),
+    loadEnv(mode, path.resolve(repoRoot, "off-chain"), ""),
+  );
   const proxy = resolveProxy(env);
 
+  // Ensure import.meta.env sees merged VITE_* (root .env.local + frontend/.env.local).
+  const viteDefines = Object.fromEntries(
+    Object.entries(env)
+      .filter(([key, value]) => key.startsWith("VITE_") && value !== undefined)
+      .map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)]),
+  );
+
   return {
+    // Prefer root `.env.local` for judges; frontend/.env* still merged above.
+    envDir: repoRoot,
     plugins: [react()],
     define: {
       global: "globalThis",
+      ...viteDefines,
     },
     resolve: {
       alias: {

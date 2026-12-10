@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
   customNetwork,
@@ -9,6 +8,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
+import { loadEnvFiles, OFF_CHAIN_ENV_FILES } from "./env-files.js";
 import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
@@ -51,10 +51,10 @@ export type EnvResult =
   | { ok: false; missing: string[] };
 
 /**
- * Load configuration from the environment. Reads the given dotenv files (the
- * shared `../.env` for CARDANO_NETWORK + the infrastructure connection details,
- * and the gitignored `.env.local` for secrets) without overriding anything
- * already set in `process.env`.
+ * Load configuration from the environment. Reads dotenv files via
+ * {@link loadEnvFiles} (root `.env` → root `.env.local` → `off-chain/.env.local`
+ * → `off-chain/.env`). Empty example placeholders are ignored; later non-empty
+ * file values win; pre-set `process.env` wins over files.
  *
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
  * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
@@ -62,11 +62,9 @@ export type EnvResult =
  * default preprod).
  */
 export function loadEnv(
-  envFiles = ["../.env", ".env.local", ".env"],
+  envFiles: readonly string[] = OFF_CHAIN_ENV_FILES,
 ): EnvResult {
-  for (const path of envFiles) {
-    if (existsSync(path)) loadDotenv({ path, override: false });
-  }
+  loadEnvFiles(envFiles);
 
   const network = (process.env.CARDANO_NETWORK ?? "preprod") as Network;
   const mnemonicRaw = process.env.MNEMONIC ?? "";
