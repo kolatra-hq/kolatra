@@ -12,7 +12,7 @@ import {
   waitForTx,
   waitUntil,
 } from "./node.js";
-import { launchSettings } from "./settings.js";
+import { launchSettings, VALIDITY_FROM_SKEW_MS } from "./settings.js";
 
 // Runnable entry point for `just dev` / `npm start` and the Settings and gift
 // card commands. It submits real transactions when the blueprint is bundled and
@@ -150,8 +150,9 @@ async function setPaused(paused: boolean): Promise<void> {
     applyAfter = proposal.applyAfter;
   }
 
-  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
-  await waitUntil(provider, applyAfter);
+  const applyAt = applyAfter + VALIDITY_FROM_SKEW_MS;
+  console.log(`Waiting until ${new Date(applyAt).toISOString()} to apply it…`);
+  await waitUntil(provider, applyAt);
 
   const apply = await settings.apply();
   await apply.sign();

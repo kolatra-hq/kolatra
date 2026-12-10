@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI runs parallel `unit` and `e2e` jobs with a `ci-ok` aggregate check (was a single `build and test` job).
 - Ephemeral Yaci DevKit uses 200 ms block/slot times (`--block-time 0.2 --slot-length 0.2`) for faster e2e.
 - Settings `PROPOSE_TTL_MS` is 30 s (was 180 s), matching `@contracts-library/meshjs` defaults so e2e does not wait minutes between propose and apply.
-- Off-chain Yaci `resolveNetwork` measures slot length from tip vs genesis `system_start` (Yaci Store often mis-reports `slot_length` for sub-second nodes).
+- Off-chain Yaci `resolveNetwork` prefers `YACI_SLOT_LENGTH_MS` (pinned to 200 by the ephemeral harness), snaps tip/genesis measurements to 100 ms when unpinned, and uses genesis `system_start` with that length (tip-fitted starts were putting Mesh `invalidBefore` ahead of the tip so Settings apply was `REJECTED`).
+- Settings propose/apply backdate `validFrom` by 2 s; e2e uses a 5 s propose TTL (`SETTINGS_PROPOSE_TTL_MS`, must exceed the skew) so pause/unpause stays fast on 200 ms slots.
 
 ### Added
 
