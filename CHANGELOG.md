@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `deployments/preprod.json` when present, run Vite against preprod via a
   server-side `/api/blockfrost` proxy (`DEMETER_API_KEY` or `BLOCKFROST_PROJECT_ID`,
   never `VITE_`).
+- Pages Function `/api/blockfrost` prefers `DEMETER_API_KEY` (Demeter host URL,
+  key scrubbed from responses) with `BLOCKFROST_PROJECT_ID` fallback.
 - Root README **Run locally** section (prereqs + `just test-unit` / `test-e2e` /
   `frontend`).
 - This changelog.

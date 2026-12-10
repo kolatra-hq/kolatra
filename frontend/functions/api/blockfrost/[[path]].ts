@@ -2,10 +2,9 @@
 import { proxyBlockfrostRequest, type ProxyEnv } from "./proxy-logic";
 
 /**
- * Cloudflare Pages Function: same-origin Blockfrost proxy.
- * Secret: `BLOCKFROST_PROJECT_ID` (never expose via VITE_).
- * Optional: `BLOCKFROST_NETWORK` or `VITE_CARDANO_NETWORK` when the project id
- * prefix is not preview/preprod/mainnet.
+ * Cloudflare Pages Function: same-origin Blockfrost-compatible proxy.
+ * Secrets (never VITE_): prefer `DEMETER_API_KEY`, else `BLOCKFROST_PROJECT_ID`.
+ * Optional: `BLOCKFROST_NETWORK` or `VITE_CARDANO_NETWORK`.
  */
 type Env = ProxyEnv;
 

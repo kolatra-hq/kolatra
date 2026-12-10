@@ -1,6 +1,10 @@
 /**
- * Pure Blockfrost proxy helpers for the Cloudflare Pages Function.
+ * Pure Blockfrost-compatible proxy helpers for the Cloudflare Pages Function.
  * Kept free of CF runtime types so Vitest can cover allowlisting and headers.
+ *
+ * Upstream preference:
+ *   1. DEMETER_API_KEY → https://<key>.cardano-<network>.blockfrost-m1.demeter.run/api/v0
+ *   2. BLOCKFROST_PROJECT_ID → https://cardano-<network>.blockfrost.io/api/v0 (+ project_id header)
  */
 
 export type CardanoNetwork = "preview" | "preprod" | "mainnet";
@@ -47,6 +51,18 @@ const SENSITIVE_HEADER_NAMES = new Set([
   "authorization",
 ]);
 
+export type UpstreamKind = "demeter" | "blockfrost";
+
+export type UpstreamConfig = {
+  kind: UpstreamKind;
+  network: CardanoNetwork;
+  /** Secret to scrub from responses (Demeter key or Blockfrost project id). */
+  secret: string;
+  baseUrl: string;
+  /** Extra upstream request headers (Blockfrost project_id). */
+  headers: Record<string, string>;
+};
+
 export function normalizeProxyPath(pathSegments: string | string[] | undefined): string {
   const parts = Array.isArray(pathSegments)
     ? pathSegments
@@ -82,8 +98,8 @@ export function isPathAllowed(
 }
 
 /**
- * Derive Blockfrost network slug from a project id (Mesh convention: first 7 chars
- * for preview/preprod/mainnet) or an explicit network override.
+ * Resolve network from explicit env, else from a Blockfrost project id prefix
+ * (Mesh convention: first 7 chars for preview/preprod/mainnet).
  */
 export function resolveBlockfrostNetwork(
   projectId: string,
@@ -98,24 +114,71 @@ export function resolveBlockfrostNetwork(
     return prefix;
   }
   throw new Error(
-    "Cannot resolve Blockfrost network from BLOCKFROST_PROJECT_ID; set BLOCKFROST_NETWORK or VITE_CARDANO_NETWORK.",
+    "Cannot resolve Cardano network; set BLOCKFROST_NETWORK or VITE_CARDANO_NETWORK (or use a Blockfrost project id prefixed with preview|preprod|mainnet).",
   );
 }
 
+/** Demeter Blockfrost-compatible base URL (key in hostname). */
+export function demeterBaseUrl(network: CardanoNetwork, apiKey: string): string {
+  return `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
+}
+
+/** Public blockfrost.io base URL (auth via project_id header). */
+export function blockfrostBaseUrl(network: CardanoNetwork): string {
+  return `https://cardano-${network}.blockfrost.io/api/v0`;
+}
+
+/**
+ * Prefer DEMETER_API_KEY; fall back to BLOCKFROST_PROJECT_ID.
+ * Returns null when neither secret is configured.
+ */
+export function resolveUpstream(env: ProxyEnv): UpstreamConfig | null {
+  const explicit = env.BLOCKFROST_NETWORK ?? env.VITE_CARDANO_NETWORK;
+  const demeterKey = (env.DEMETER_API_KEY ?? "").trim();
+  if (demeterKey) {
+    // Demeter keys have no network prefix; default preprod when unset.
+    const network = resolveBlockfrostNetwork(
+      "",
+      (explicit ?? "").trim() || "preprod",
+    );
+    return {
+      kind: "demeter",
+      network,
+      secret: demeterKey,
+      baseUrl: demeterBaseUrl(network, demeterKey),
+      headers: {},
+    };
+  }
+
+  const projectId = (env.BLOCKFROST_PROJECT_ID ?? "").trim();
+  if (projectId) {
+    const network = resolveBlockfrostNetwork(projectId, explicit);
+    return {
+      kind: "blockfrost",
+      network,
+      secret: projectId,
+      baseUrl: blockfrostBaseUrl(network),
+      headers: { project_id: projectId },
+    };
+  }
+
+  return null;
+}
+
 export function buildUpstreamUrl(
-  network: CardanoNetwork,
+  baseUrl: string,
   path: string,
   search: string,
 ): string {
   const cleaned = path.replace(/^\/+/, "");
-  const base = `https://cardano-${network}.blockfrost.io/api/v0/${cleaned}`;
+  const base = `${baseUrl.replace(/\/+$/, "")}/${cleaned}`;
   return search ? `${base}${search}` : base;
 }
 
-/** Inject project_id; drop any client-supplied project_id / Authorization. */
+/** Forward safe headers; inject upstream auth headers; drop client secrets. */
 export function buildUpstreamHeaders(
   requestHeaders: Headers,
-  projectId: string,
+  extra: Record<string, string> = {},
 ): Headers {
   const out = new Headers();
   requestHeaders.forEach((value, key) => {
@@ -123,18 +186,24 @@ export function buildUpstreamHeaders(
     if (HOP_BY_HOP.has(lower) || SENSITIVE_HEADER_NAMES.has(lower)) return;
     out.set(key, value);
   });
-  out.set("project_id", projectId);
+  for (const [key, value] of Object.entries(extra)) {
+    out.set(key, value);
+  }
   if (!out.has("accept")) out.set("accept", "application/json");
   return out;
 }
 
-/** Copy upstream response headers, never leaking the project id. */
-export function buildClientResponseHeaders(upstream: Headers): Headers {
+/** Copy upstream response headers, never leaking secrets. */
+export function buildClientResponseHeaders(
+  upstream: Headers,
+  secret = "",
+): Headers {
   const out = new Headers();
   upstream.forEach((value, key) => {
     const lower = key.toLowerCase();
     if (HOP_BY_HOP.has(lower) || SENSITIVE_HEADER_NAMES.has(lower)) return;
     if (value.toLowerCase().includes("project_id")) return;
+    if (secret && value.includes(secret)) return;
     out.set(key, value);
   });
   return out;
@@ -169,13 +238,14 @@ export function sameOriginCorsHeaders(request: Request): Headers {
   return headers;
 }
 
-/** Ensure error bodies never echo the project id. */
-export function sanitizeErrorBody(body: string, projectId: string): string {
-  if (!projectId) return body;
-  return body.split(projectId).join("[redacted]");
+/** Ensure error bodies never echo secrets (Demeter key or Blockfrost project id). */
+export function sanitizeErrorBody(body: string, secret: string): string {
+  if (!secret) return body;
+  return body.split(secret).join("[redacted]");
 }
 
 export type ProxyEnv = {
+  DEMETER_API_KEY?: string;
   BLOCKFROST_PROJECT_ID?: string;
   BLOCKFROST_NETWORK?: string;
   VITE_CARDANO_NETWORK?: string;
@@ -191,9 +261,21 @@ export async function proxyBlockfrostRequest(
     return new Response("Cross-origin requests are not allowed", { status: 403 });
   }
 
-  const projectId = (env.BLOCKFROST_PROJECT_ID ?? "").trim();
-  if (!projectId) {
-    return new Response("Blockfrost is not configured", { status: 500 });
+  let upstreamConfig: UpstreamConfig;
+  try {
+    const resolved = resolveUpstream(env);
+    if (!resolved) {
+      return new Response(
+        "Blockfrost proxy is not configured (set DEMETER_API_KEY or BLOCKFROST_PROJECT_ID)",
+        { status: 500 },
+      );
+    }
+    upstreamConfig = resolved;
+  } catch (err) {
+    return new Response(
+      err instanceof Error ? err.message : "Invalid Cardano network",
+      { status: 500 },
+    );
   }
 
   const method = request.method.toUpperCase();
@@ -209,22 +291,16 @@ export async function proxyBlockfrostRequest(
     return new Response("Path not allowed", { status: 403 });
   }
 
-  let network: CardanoNetwork;
-  try {
-    network = resolveBlockfrostNetwork(
-      projectId,
-      env.BLOCKFROST_NETWORK ?? env.VITE_CARDANO_NETWORK,
-    );
-  } catch (err) {
-    return new Response(
-      err instanceof Error ? err.message : "Invalid Blockfrost network",
-      { status: 500 },
-    );
-  }
-
   const incoming = new URL(request.url);
-  const upstreamUrl = buildUpstreamUrl(network, path, incoming.search);
-  const upstreamHeaders = buildUpstreamHeaders(request.headers, projectId);
+  const upstreamUrl = buildUpstreamUrl(
+    upstreamConfig.baseUrl,
+    path,
+    incoming.search,
+  );
+  const upstreamHeaders = buildUpstreamHeaders(
+    request.headers,
+    upstreamConfig.headers,
+  );
 
   const init: RequestInit = {
     method,
@@ -236,17 +312,19 @@ export async function proxyBlockfrostRequest(
   }
 
   const upstream = await fetchImpl(upstreamUrl, init);
-  const clientHeaders = buildClientResponseHeaders(upstream.headers);
+  const clientHeaders = buildClientResponseHeaders(
+    upstream.headers,
+    upstreamConfig.secret,
+  );
   sameOriginCorsHeaders(request).forEach((value, key) => {
     clientHeaders.set(key, value);
   });
 
   const raw = await upstream.arrayBuffer();
-  // If upstream returned text errors, scrub any accidental key echo.
   const contentType = upstream.headers.get("content-type") ?? "";
   if (contentType.includes("application/json") || contentType.includes("text/")) {
     const text = new TextDecoder().decode(raw);
-    const scrubbed = sanitizeErrorBody(text, projectId);
+    const scrubbed = sanitizeErrorBody(text, upstreamConfig.secret);
     return new Response(scrubbed, {
       status: upstream.status,
       statusText: upstream.statusText,
