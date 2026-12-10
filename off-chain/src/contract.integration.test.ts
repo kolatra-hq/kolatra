@@ -100,7 +100,7 @@ async function poll<T>(
 
     const network = await resolveNetwork(
       {
-        network: "preview",
+        network: "preprod",
         networkId: 0,
         provider: { kind: "yaci", url: indexerUrl, adminUrl },
         mnemonic: words,
