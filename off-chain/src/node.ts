@@ -134,11 +134,15 @@ export async function resolveNetwork(
   let slotLengthMs = 1000;
   let epochLength = 432000;
   let magic: number | undefined;
+  let systemStartSec: number | undefined;
   try {
     const genesis = await provider.get("genesis");
     if (Number(genesis?.slot_length) > 0) slotLengthMs = Number(genesis.slot_length) * 1000;
     if (Number(genesis?.epoch_length) > 0) epochLength = Number(genesis.epoch_length);
     if (Number.isSafeInteger(genesis?.network_magic)) magic = genesis.network_magic;
+    if (Number.isFinite(Number(genesis?.system_start))) {
+      systemStartSec = Number(genesis.system_start);
+    }
   } catch {
     // No genesis endpoint (Yaci Store): keep the devnet default of 1 s slots.
   }
@@ -147,6 +151,17 @@ export async function resolveNetwork(
   const time = Number(block?.time);
   if (!Number.isFinite(slot) || !Number.isFinite(time)) {
     throw new Error("The devnet returned no latest block to derive its slot timing");
+  }
+  // Yaci Store's /genesis often advertises slot_length=1 even when create-node
+  // used a sub-second --slot-length. Prefer the tip clock vs system_start so
+  // Mesh validity ranges match the forging node (else txs are REJECTED).
+  if (
+    systemStartSec !== undefined &&
+    slot > 0 &&
+    time > systemStartSec
+  ) {
+    const measuredSec = (time - systemStartSec) / slot;
+    if (measuredSec > 0) slotLengthMs = measuredSec * 1000;
   }
   return customNetwork({
     name: "devnet",
