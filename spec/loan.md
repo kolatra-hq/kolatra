@@ -41,10 +41,10 @@ simple interest, the lender may **Claim** after the deadline, or the lender may
 
 | Redeemer | Input datum | Rules (summary) |
 |----------|-------------|-----------------|
-| `Borrow` | `Offer` | Protocol not paused; borrower signs; **exactly one** script input; continuing `Active` with matching terms, `start_time = invalid_before`, `collateral >= min_collateral`; borrower receives ≥ principal; validity has Finite upper bound with width ≤ `max_validity_width_ms` (1 h). |
-| `Repay` | `Active` | Borrower signs; exactly one script input; no continuing loan; lender receives ≥ principal + interest accrued to the Finite **upper** bound; borrower receives ≥ collateral; validity width ≤ 1 h. |
-| `Claim` | `Active` | Validity range entirely after `deadline`; lender signs; exactly one script input; lender receives ≥ collateral. |
-| `Cancel` | `Offer` | Lender signs; exactly one script input; lender receives ≥ principal; no continuing offer. |
+| `Borrow` | `Offer` | Protocol not paused; borrower signs; **exactly one** input whose payment credential is this script (stake ignored); exactly one continuing output at that payment credential with **full address equal to the spent Offer** (staking preserved); matching `Active` terms; `start_time = invalid_before`; borrower receives ≥ principal; Finite validity upper bound with width ≤ 1 h. |
+| `Repay` | `Active` | Borrower signs; exactly one script payment-credential input; no continuing output at that payment credential; lender receives ≥ principal + interest accrued to the Finite **upper** bound; borrower receives ≥ collateral; validity width ≤ 1 h. |
+| `Claim` | `Active` | Validity range entirely after `deadline`; lender signs; exactly one script payment-credential input; no continuing at that payment credential; lender receives ≥ collateral. |
+| `Cancel` | `Offer` | Lender signs; exactly one script payment-credential input; lender receives ≥ principal; no continuing at that payment credential. |
 
 ## Interest
 
@@ -60,10 +60,12 @@ The year base is `31_536_000_000` ms (365 days). Borrow and Repay also require
 
 ## Double satisfaction
 
-Every spend requires **exactly one input** at this script address. Aggregate
-payout / continuing-output checks would otherwise let several spent Offers or
-Actives share one continuing Active or one lender payment in the same
-transaction.
+Every spend requires **exactly one input** whose `payment_credential` is this
+script (`Script(own_script_hash)`), **regardless of stake credential**. Comparing
+full addresses would miss stake-variant UTxOs of the same script and allow two
+Repays to share one lender payment. Continuing outputs are likewise matched by
+payment credential; on **Borrow**, the continuing Active must also equal the
+spent Offer's full address so staking delegation is preserved.
 
 ## Settings
 
