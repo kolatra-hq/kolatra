@@ -54,6 +54,15 @@ test-frontend: build-off-chain
     @echo '{{BOLD + CYAN}}▶ frontend · testing · Vitest{{NORMAL}}'
     @just -f frontend/Justfile test
 
+# Local dApp against preprod: build blueprint/off-chain, sync public Settings
+# from deployments/preprod.json when present, then Vite dev. Paste a server-side
+# DEMETER_API_KEY or BLOCKFROST_PROJECT_ID into frontend/.env.local (never VITE_).
+# Use Lace or Eternl on Preprod.
+frontend: build-on-chain build-off-chain
+    @echo '{{BOLD + CYAN}}▶ frontend · prepare env + Vite dev (preprod){{NORMAL}}'
+    node scripts/prepare-frontend-env.mjs
+    @just -f frontend/Justfile dev
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'

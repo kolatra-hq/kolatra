@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preprod deploy recipes (`just ensure-deploy-env`, `just deploy-preprod`,
   `just record-preprod-deployment`) and `deployments/preprod.*` for public
   Settings policy id / address after `settings-init`.
+- `just frontend`: build on/off-chain, sync public Settings from
+  `deployments/preprod.json` when present, run Vite against preprod via a
+  server-side `/api/blockfrost` proxy (`DEMETER_API_KEY` or `BLOCKFROST_PROJECT_ID`,
+  never `VITE_`).
+- Root README **Run locally** section (prereqs + `just test-unit` / `test-e2e` /
+  `frontend`).
 - This changelog.
 
 ### Fixed

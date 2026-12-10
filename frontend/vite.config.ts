@@ -8,17 +8,49 @@ import { defineConfig } from "vitest/config";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Local `/api/blockfrost` proxy target.
+ * Prefer Demeter (cardano-init) when DEMETER_API_KEY is set; otherwise Blockfrost
+ * project id. Keys stay server-side (never VITE_).
+ */
+function resolveProxy(env: Record<string, string>) {
+  const networkRaw = (
+    env.BLOCKFROST_NETWORK ??
+    env.VITE_CARDANO_NETWORK ??
+    "preprod"
+  )
+    .trim()
+    .toLowerCase();
+  const network =
+    networkRaw === "preview" || networkRaw === "preprod" || networkRaw === "mainnet"
+      ? networkRaw
+      : "preprod";
+
+  const demeterKey = (env.DEMETER_API_KEY ?? "").trim();
+  if (demeterKey) {
+    return {
+      target: `https://${demeterKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`,
+      headers: {} as Record<string, string>,
+      kind: "demeter" as const,
+    };
+  }
+
+  const projectId = (env.BLOCKFROST_PROJECT_ID ?? "").trim();
+  if (projectId) {
+    return {
+      target: `https://cardano-${network}.blockfrost.io/api/v0`,
+      headers: { project_id: projectId },
+      kind: "blockfrost" as const,
+    };
+  }
+
+  return null;
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, rootDir, "");
-  const projectId = (env.BLOCKFROST_PROJECT_ID ?? "").trim();
-  const network = (env.BLOCKFROST_NETWORK ?? env.VITE_CARDANO_NETWORK ?? "preprod")
-    .trim()
-    .toLowerCase();
-  const bfNetwork =
-    network === "preview" || network === "preprod" || network === "mainnet"
-      ? network
-      : "preprod";
+  const proxy = resolveProxy(env);
 
   return {
     plugins: [react()],
@@ -56,15 +88,16 @@ export default defineConfig(({ mode }) => {
       },
     },
     // Local `npm run dev`: same-origin /api/blockfrost without Pages Functions.
-    // Uses server-side BLOCKFROST_PROJECT_ID from .env.local (not VITE_).
-    server: projectId
+    server: proxy
       ? {
           proxy: {
             "/api/blockfrost": {
-              target: `https://cardano-${bfNetwork}.blockfrost.io/api/v0`,
+              target: proxy.target,
               changeOrigin: true,
               rewrite: (p: string) => p.replace(/^\/api\/blockfrost/, ""),
-              headers: { project_id: projectId },
+              ...(Object.keys(proxy.headers).length > 0
+                ? { headers: proxy.headers }
+                : {}),
             },
           },
         }
