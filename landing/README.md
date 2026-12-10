@@ -25,15 +25,19 @@ just check            # HTML / critical-link smoke (also used in CI)
 
 ## Cloudflare Pages
 
+Separate Pages project from the dApp (`frontend/` → **app.kolatra.com**).
+
 | Setting | Value |
 |---------|-------|
 | Root directory | `landing` |
 | Build command | _(none / empty)_ |
-| Output directory | `/` (or leave default when root is `landing`) |
-| Node version | n/a |
+| Build output directory | `/` (or leave default when root is `landing`) |
+| Node version | n/a (static assets only) |
+| Functions | none |
 
 Custom domain: `kolatra.com` (apex + `www` → this project). Keep
-`app.kolatra.com` on the **frontend** Pages project.
+`app.kolatra.com` on the **frontend** Pages project, which builds with
+`bash scripts/pages-build-frontend.sh` (see [`frontend/README.md`](../frontend/README.md)).
 
 ## Check
 

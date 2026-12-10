@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Default target network is now `preprod` (root `.env` `CARDANO_NETWORK` and off-chain defaults).
 - Removed scaffold-generated contributor note files.
-- CI runs parallel `unit`, `e2e`, `frontend`, and `landing` jobs with a `ci-ok` aggregate check (was a single `build and test` job).
+- CI runs parallel `unit`, `e2e`, `frontend`, `landing`, and `pages-build` jobs with a `ci-ok` aggregate check (was a single `build and test` job).
 - Ephemeral Yaci DevKit uses 200 ms block/slot times (`--block-time 0.2 --slot-length 0.2`) for faster e2e.
 - Settings `PROPOSE_TTL_MS` is 30 s (was 180 s), matching `@contracts-library/meshjs` defaults so e2e does not wait minutes between propose and apply.
 - Off-chain Yaci `resolveNetwork` prefers `YACI_SLOT_LENGTH_MS` (pinned to 200 by the ephemeral harness), snaps tip/genesis measurements to 100 ms when unpinned, and uses genesis `system_start` with that length (tip-fitted starts were putting Mesh `invalidBefore` ahead of the tip so Settings apply was `REJECTED`).
@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `scripts/pages-build-frontend.sh`: Cloudflare Pages / clean Linux dApp build
+  on **Node 22 only** (no `just`). Pins Aiken **v1.1.24** from the official
+  `x86_64-unknown-linux-musl` tarball with sha256 verify; builds on-chain →
+  off-chain → `frontend/dist` + Functions. CI `pages-build` job runs in
+  `container: node:22`. Docs: `frontend/README.md` + `landing/README.md` Pages
+  settings. Contract test: `scripts/pages-build-frontend.test.mjs`.
 - `landing/`: static English marketing site for **kolatra.com** (separate
   Cloudflare Pages project from the dApp). No build/tracking; CTA to
   `https://app.kolatra.com` + GitHub; preprod refs → Cardanoscan; `just landing`

@@ -74,16 +74,28 @@ request volume.
 
 ## Cloudflare Pages
 
-Build command (from repo root, after secrets/env are configured):
+Separate Pages project from the marketing site (`landing/` → **kolatra.com**).
+This project serves **https://app.kolatra.com**.
+
+Use **Root directory `frontend`** so Pages picks up `functions/` automatically:
+
+| Setting | Value |
+|---------|-------|
+| Root directory | `frontend` |
+| Build command | `cd .. && bash scripts/pages-build-frontend.sh` |
+| Build output directory | `dist` |
+| Node version | `22` (`NODE_VERSION=22` or the Pages Node 22 image) |
+
+`scripts/pages-build-frontend.sh` (Linux + Node 22 only) installs **pinned Aiken
+v1.1.24** from the official musl tarball (checksum verified), builds on-chain →
+off-chain → `frontend/dist`, and does **not** use `just`. When `VITE_SETTINGS_*`
+/ network are unset, it seeds public values from `deployments/preprod.json`.
 
 ```bash
-just build-on-chain && just build-off-chain && cd frontend && npm ci && npm run build
+# CI / local Linux proof
+bash scripts/pages-build-frontend.sh
+node scripts/pages-build-frontend.test.mjs   # pin/contract smoke (any OS)
 ```
-
-**Output directory:** `frontend/dist`  
-**Root directory / Functions:** `frontend` (so `functions/` is deployed)
-
-**Node version:** `22`
 
 ### Build / runtime environment
 
