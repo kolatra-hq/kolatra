@@ -1,0 +1,13 @@
+# Shell scripts must stay LF so they run under WSL/Linux and GitHub Actions.
+*.sh text eol=lf
+Justfile text eol=lf
+**/Justfile text eol=lf
+*.ak text eol=lf
+*.mjs text eol=lf
+*.ts text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+.env text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
