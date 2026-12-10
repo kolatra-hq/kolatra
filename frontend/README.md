@@ -7,8 +7,8 @@ in the picker. Tested with Lace. After connect, the app checks
 `getNetworkId()` against `VITE_CARDANO_NETWORK` and blocks transactions on
 mismatch (e.g. “Switch your wallet to Preprod”).
 
-Transaction building reuses [`kolatra-off-chain`](../off-chain) (`LoanContract`)
-— no duplicated tx logic.
+Chain reads/submits go through a **same-origin Blockfrost proxy**
+(`functions/api/blockfrost/[[path]].ts`) so the project id stays server-side.
 
 ## Requirements
 
@@ -20,11 +20,11 @@ Transaction building reuses [`kolatra-off-chain`](../off-chain) (`LoanContract`)
 ## Scripts
 
 ```bash
-cp .env.example .env.local   # then fill Blockfrost + Settings fields
+cp .env.example .env.local   # then fill Settings fields (+ local Blockfrost)
 npm ci
-npm run dev                  # local Vite
-npm run build                # → dist/
-npm test                     # Vitest + Testing Library
+npm run dev                  # local Vite (proxy if BLOCKFROST_PROJECT_ID set)
+npm run build                # → dist/ (+ Pages Functions under functions/)
+npm test                     # Vitest + Testing Library (includes proxy logic)
 ```
 
 Root helpers:
@@ -34,6 +34,18 @@ just build-frontend
 just test-frontend
 ```
 
+## Blockfrost proxy
+
+| Layer | Variable | Notes |
+|-------|----------|-------|
+| Cloudflare Pages **secret** | `BLOCKFROST_PROJECT_ID` | Server-only. Never a `VITE_` var. |
+| Optional server env | `BLOCKFROST_NETWORK` | `preview` \| `preprod` \| `mainnet` if the project id prefix is ambiguous |
+| Public (default) | `VITE_BLOCKFROST_API_URL=/api/blockfrost` | Mesh base URL → Pages Function |
+| Local-dev fallback | `VITE_BLOCKFROST_PROJECT_ID` | Only when `VITE_BLOCKFROST_API_URL` is set empty; **do not commit** |
+
+Local Vite can use the same `/api/blockfrost` path: put `BLOCKFROST_PROJECT_ID`
+in `.env.local` (no `VITE_` prefix) and `npm run dev` will proxy to Blockfrost.
+
 ## Cloudflare Pages
 
 Build command (from repo root, after secrets/env are configured):
@@ -42,20 +54,22 @@ Build command (from repo root, after secrets/env are configured):
 just build-on-chain && just build-off-chain && cd frontend && npm ci && npm run build
 ```
 
-**Output directory:** `frontend/dist`
+**Output directory:** `frontend/dist`  
+**Root directory / Functions:** `frontend` (so `functions/` is deployed)
 
 **Node version:** `22`
 
-### Build environment variables (Cloudflare)
+### Build / runtime environment
 
-| Variable | Required | Notes |
-|----------|----------|-------|
-| `VITE_CARDANO_NETWORK` | no (default `preprod`) | `preview` \| `preprod` \| `mainnet` |
-| `VITE_BLOCKFROST_PROJECT_ID` | one of id/url | Blockfrost project id — **do not commit** |
-| `VITE_BLOCKFROST_API_URL` | one of id/url | Full Blockfrost-compatible API base URL |
-| `VITE_SETTINGS_POLICY_ID` | yes | Settings NFT policy id |
-| `VITE_SETTINGS_TOKEN_NAME` | yes | Usually `73657474696e6773` (`settings`) |
-| `VITE_SETTINGS_ADDRESS` | yes | Address holding the Settings NFT |
+| Variable | Where | Required | Notes |
+|----------|-------|----------|-------|
+| `VITE_CARDANO_NETWORK` | Build | no (default `preprod`) | `preview` \| `preprod` \| `mainnet` |
+| `VITE_BLOCKFROST_API_URL` | Build | no (default `/api/blockfrost`) | Prefer proxy URL |
+| `VITE_SETTINGS_POLICY_ID` | Build | yes | Settings NFT policy id |
+| `VITE_SETTINGS_TOKEN_NAME` | Build | yes | Usually `73657474696e6773` |
+| `VITE_SETTINGS_ADDRESS` | Build | yes | Address holding the Settings NFT |
+| `BLOCKFROST_PROJECT_ID` | **Secret** | yes (on CF) | Injected by the Pages Function only |
+| `BLOCKFROST_NETWORK` | Runtime | no | Override network slug if needed |
 
-Vite inlines `VITE_*` at build time; set them on the Cloudflare build, not only
-as runtime secrets.
+Vite inlines `VITE_*` at build time. Keep `BLOCKFROST_PROJECT_ID` as a Pages
+secret / encrypted env — never as `VITE_BLOCKFROST_PROJECT_ID` on Cloudflare.

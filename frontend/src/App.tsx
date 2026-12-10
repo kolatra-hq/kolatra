@@ -44,9 +44,8 @@ export default function App() {
               ))}
             </ul>
             <p className="muted">
-              Copy <code>frontend/.env.example</code> to{" "}
-              <code>frontend/.env.local</code> or set Cloudflare Pages build
-              variables. Never commit <code>VITE_BLOCKFROST_PROJECT_ID</code>.
+              This deployment is missing public chain settings. Ask the site
+              operator to finish configuration.
             </p>
           </div>
         ) : null}
@@ -95,7 +94,10 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <span>Builders from <code>kolatra-off-chain</code> — no duplicated tx logic.</span>
+        <span>
+          Fixed-rate loans for lenders and borrowers on Cardano{" "}
+          {config?.network ?? "preprod"}.
+        </span>
       </footer>
     </div>
   );

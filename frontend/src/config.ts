@@ -5,8 +5,12 @@ export type CardanoNetwork = "preview" | "preprod" | "mainnet";
 export type AppConfig = {
   network: CardanoNetwork;
   networkId: 0 | 1;
+  /**
+   * Local-dev fallback only. Prefer the same-origin `/api/blockfrost` proxy so
+   * the Blockfrost project id stays server-side (`BLOCKFROST_PROJECT_ID`).
+   */
   blockfrostProjectId: string;
-  /** Full Blockfrost-compatible base URL, when not using project-id mode. */
+  /** Blockfrost-compatible base URL (default `/api/blockfrost` proxy). */
   blockfrostApiUrl: string | null;
   settings: SettingsRef;
 };
@@ -28,8 +32,11 @@ function required(name: keyof ImportMetaEnv, value: string | undefined): string 
 }
 
 /**
- * Public runtime config from `VITE_*` env. Defaults network to preprod.
- * Blockfrost project id is never committed — supply via local env or CF secrets.
+ * Public runtime config from `VITE_*` env. Defaults network to preprod and
+ * Blockfrost access to the same-origin Pages Function proxy at `/api/blockfrost`.
+ *
+ * Set `VITE_BLOCKFROST_API_URL=` (empty) plus `VITE_BLOCKFROST_PROJECT_ID` only
+ * for local-dev without the proxy. Never commit a project id.
  */
 export function loadConfig(
   env: ImportMetaEnv | Record<string, string | undefined> = import.meta.env,
@@ -42,17 +49,21 @@ export function loadConfig(
   }
   const network = networkRaw as CardanoNetwork;
   const projectId = (env.VITE_BLOCKFROST_PROJECT_ID ?? "").trim();
-  const apiUrl = (env.VITE_BLOCKFROST_API_URL ?? "").trim();
-  if (!projectId && !apiUrl) {
+  // undefined → default proxy; explicit "" → local project-id fallback.
+  const apiUrlEnv = env.VITE_BLOCKFROST_API_URL;
+  const apiUrl =
+    apiUrlEnv === undefined ? "/api/blockfrost" : apiUrlEnv.trim();
+
+  if (!apiUrl && !projectId) {
     throw new Error(
-      "Set VITE_BLOCKFROST_PROJECT_ID or VITE_BLOCKFROST_API_URL for chain reads.",
+      "Set VITE_BLOCKFROST_API_URL (default /api/blockfrost) or, for local-dev only, VITE_BLOCKFROST_PROJECT_ID.",
     );
   }
 
   return {
     network,
     networkId: NETWORKS[network],
-    blockfrostProjectId: projectId,
+    blockfrostProjectId: apiUrl ? "" : projectId,
     blockfrostApiUrl: apiUrl || null,
     settings: {
       policyId: required("VITE_SETTINGS_POLICY_ID", env.VITE_SETTINGS_POLICY_ID),
