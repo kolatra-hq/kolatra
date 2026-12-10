@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Off-chain Yaci `resolveNetwork` prefers `YACI_SLOT_LENGTH_MS` (pinned to 200 by the ephemeral harness), snaps tip/genesis measurements to 100 ms when unpinned, and uses genesis `system_start` with that length (tip-fitted starts were putting Mesh `invalidBefore` ahead of the tip so Settings apply was `REJECTED`).
 - Settings propose/apply backdate `validFrom` by 2 s; e2e uses a 5 s propose TTL (`SETTINGS_PROPOSE_TTL_MS`, must exceed the skew) so pause/unpause stays fast on 200 ms slots.
 - Replaced the gift-card example with the Kolatra loan spending validator (`loan.ak`); off-chain Mesh loan builders are deferred (e2e covers Settings pause/unpause).
+- Loan spends require exactly one script input per transaction (double-satisfaction guard).
+- Loan Borrow/Repay require a Finite validity upper bound with width ≤ 1 h; Repay accrues interest to the upper bound (not the lower).
 
 ### Added
 
@@ -26,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Root `just test-unit` and `just test-e2e` recipes (shared by local runs and CI); `just test` still runs both.
 - `loan.ak`: Offer/Active datum; Borrow, Repay, Claim, Cancel redeemers; simple interest
   `ceil(principal * rate_bps * elapsed / (10_000 * 31_536_000_000))`; Settings `pause_protocol` gates Borrow only; unit tests per redeemer and interest property tests.
-- Spec `spec/loan.md` (replaces `spec/giftcard.md`).
+- Spec `spec/loan.md` (replaces `spec/giftcard.md`), including known limitations (no thread token).
 - On-chain dependency `aiken-lang/fuzz` v3 for property tests.
 
 ## [0.1.0] - 2026-12-10
