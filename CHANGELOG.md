@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Clarified Cloudflare Pages settings in root, `frontend/`, and `landing/` READMEs
+  (two projects: `app.kolatra.com` vs `kolatra.com`; build/output/Node; Settings seeding).
 - Default target network is now `preprod` (root `.env` `CARDANO_NETWORK` and off-chain defaults).
 - Removed scaffold-generated contributor note files.
 - CI runs parallel `unit`, `e2e`, `frontend`, `landing`, and `pages-build` jobs with a `ci-ok` aggregate check (was a single `build and test` job).
