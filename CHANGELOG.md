@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - This changelog.
+- `.gitattributes` to keep shell scripts and source files on LF line endings.
+- Committed `off-chain/package-lock.json` and `on-chain/aiken.lock`.
 
 ## [0.1.0] - 2026-12-10
 
