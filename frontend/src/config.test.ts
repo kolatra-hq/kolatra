@@ -2,34 +2,48 @@ import { describe, expect, it } from "vitest";
 
 import { configIssues, loadConfig } from "./config";
 
-const valid = {
-  VITE_CARDANO_NETWORK: "preprod",
-  VITE_BLOCKFROST_PROJECT_ID: "preprodTestProjectId",
+const settings = {
   VITE_SETTINGS_POLICY_ID: "a".repeat(56),
   VITE_SETTINGS_TOKEN_NAME: "73657474696e6773",
   VITE_SETTINGS_ADDRESS: "addr_test1qzsettings",
 };
 
 describe("loadConfig", () => {
-  it("defaults network to preprod and reads settings", () => {
-    const cfg = loadConfig({ ...valid, VITE_CARDANO_NETWORK: undefined });
+  it("defaults network to preprod and Blockfrost URL to the proxy", () => {
+    const cfg = loadConfig({
+      ...settings,
+      VITE_CARDANO_NETWORK: undefined,
+      VITE_BLOCKFROST_API_URL: undefined,
+      VITE_BLOCKFROST_PROJECT_ID: undefined,
+    });
     expect(cfg.network).toBe("preprod");
     expect(cfg.networkId).toBe(0);
-    expect(cfg.settings.policyId).toHaveLength(56);
+    expect(cfg.blockfrostApiUrl).toBe("/api/blockfrost");
+    expect(cfg.blockfrostProjectId).toBe("");
   });
 
-  it("accepts a Blockfrost-compatible API URL instead of project id", () => {
+  it("accepts an explicit Blockfrost-compatible API URL", () => {
     const cfg = loadConfig({
-      ...valid,
+      ...settings,
       VITE_BLOCKFROST_PROJECT_ID: "",
       VITE_BLOCKFROST_API_URL: "https://example.test/api/v0",
     });
     expect(cfg.blockfrostApiUrl).toContain("example.test");
   });
 
-  it("reports missing Blockfrost credentials", () => {
+  it("allows local-dev project id when API URL is explicitly empty", () => {
+    const cfg = loadConfig({
+      ...settings,
+      VITE_BLOCKFROST_API_URL: "",
+      VITE_BLOCKFROST_PROJECT_ID: "preprodTestProjectId",
+    });
+    expect(cfg.blockfrostApiUrl).toBeNull();
+    expect(cfg.blockfrostProjectId).toBe("preprodTestProjectId");
+  });
+
+  it("reports missing Blockfrost access when proxy disabled and no project id", () => {
     const issues = configIssues({
-      ...valid,
+      ...settings,
       VITE_BLOCKFROST_PROJECT_ID: "",
       VITE_BLOCKFROST_API_URL: "",
     });

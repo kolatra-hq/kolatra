@@ -27,8 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (any wallet; Lace/Eternl recommended, Lace first; tested with Lace; network-id
   mismatch blocks txs), market (open Offers + Borrow), create Offer, and My loans
   (Repay / Claim / Cancel), reusing `kolatra-off-chain` builders; Vitest + Testing
-  Library; CI `frontend` job required by `ci-ok`. Public config via `VITE_*`
-  (Blockfrost project id not committed).
+  Library; CI `frontend` job required by `ci-ok`. Public config via `VITE_*`.
+- Same-origin Cloudflare Pages Function proxy at `/api/blockfrost` injects
+  server secret `BLOCKFROST_PROJECT_ID` (never `VITE_`); Mesh endpoint allowlist;
+  `VITE_BLOCKFROST_PROJECT_ID` kept only as documented local-dev fallback.
 - This changelog.
 - `.gitattributes` to keep shell scripts and source files on LF line endings.
 - Committed `off-chain/package-lock.json` and `on-chain/aiken.lock`.
