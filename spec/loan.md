@@ -33,7 +33,7 @@ simple interest, the lender may **Claim** after the deadline, or the lender may
 |-------|---------|
 | `lender` / `borrower` | Party key hashes. |
 | `principal` / `rate_bps` | Copied from the offer. |
-| `start_time` | POSIX ms when borrowed (`invalid_before`). |
+| `start_time` | POSIX ms when borrowed (validity lower bound). |
 | `deadline` | `start_time + duration_ms`. |
 | `collateral` | Lovelace locked as collateral. |
 
@@ -41,10 +41,10 @@ simple interest, the lender may **Claim** after the deadline, or the lender may
 
 | Redeemer | Input datum | Rules (summary) |
 |----------|-------------|-----------------|
-| `Borrow` | `Offer` | Protocol not paused; borrower signs; continuing `Active` at the script with matching terms, `start_time = invalid_before`, `collateral >= min_collateral`; borrower receives ≥ principal. |
-| `Repay` | `Active` | Borrower signs; no continuing loan; lender receives ≥ principal + interest; borrower receives ≥ collateral. |
-| `Claim` | `Active` | Validity range entirely after `deadline`; lender signs; lender receives ≥ collateral. |
-| `Cancel` | `Offer` | Lender signs; lender receives ≥ principal; no continuing offer. |
+| `Borrow` | `Offer` | Protocol not paused; borrower signs; **exactly one** script input; continuing `Active` with matching terms, `start_time = invalid_before`, `collateral >= min_collateral`; borrower receives ≥ principal; validity has Finite upper bound with width ≤ `max_validity_width_ms` (1 h). |
+| `Repay` | `Active` | Borrower signs; exactly one script input; no continuing loan; lender receives ≥ principal + interest accrued to the Finite **upper** bound; borrower receives ≥ collateral; validity width ≤ 1 h. |
+| `Claim` | `Active` | Validity range entirely after `deadline`; lender signs; exactly one script input; lender receives ≥ collateral. |
+| `Cancel` | `Offer` | Lender signs; exactly one script input; lender receives ≥ principal; no continuing offer. |
 
 ## Interest
 
@@ -52,8 +52,18 @@ simple interest, the lender may **Claim** after the deadline, or the lender may
 ceil(principal * rate_bps * elapsed_ms / (10_000 * 31_536_000_000))
 ```
 
-`elapsed_ms` is `invalid_before - start_time`. The year base is
-`31_536_000_000` ms (365 days).
+`elapsed_ms` is `invalid_hereafter - start_time` (the Finite upper bound of the
+validity range). Using the upper bound prevents a borrower from zeroing interest
+by setting `invalid_before == start_time` while the transaction lands much later.
+The year base is `31_536_000_000` ms (365 days). Borrow and Repay also require
+`0 < upper - lower ≤ 3_600_000` ms.
+
+## Double satisfaction
+
+Every spend requires **exactly one input** at this script address. Aggregate
+payout / continuing-output checks would otherwise let several spent Offers or
+Actives share one continuing Active or one lender payment in the same
+transaction.
 
 ## Settings
 
@@ -62,8 +72,15 @@ The `loan` validator is parameterised by the settings NFT
 `ProtocolSettings { pause_protocol }` from a reference input and requires
 `pause_protocol == False`. Repay, Claim, and Cancel are not gated by pause.
 
-## Out of scope
+## Known limitations
 
+- **No state / auth token.** Anyone can lock an arbitrary `Active` (or `Offer`)
+  datum at the script address with any lovelace. The on-chain rules only
+  constrain *spending* those UTxOs. Off-chain wallets and indexers must treat a
+  loan as authentic only if it was created by a successful **Borrow** that spent
+  a prior valid **Offer** (and, for production, preferably mint a unique thread
+  NFT in that Borrow — deferred). Do not trust a lone Active UTxO found by
+  address scan.
 - Native-asset principal or collateral (lovelace only in this version).
 - Partial repayments or rate changes after borrow.
 - Off-chain Mesh bindings (separate PR).
