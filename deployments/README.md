@@ -32,15 +32,12 @@ Also mirrored in the root [`README.md`](../README.md) **Preprod deployment** tab
 
 ## Cloudflare Pages (`app.kolatra.com`)
 
-**Build command** (repo root):
-
-```bash
-just build-on-chain && just build-off-chain && cd frontend && npm ci && npm run build
-```
+Canonical settings: [`frontend/README.md`](../frontend/README.md).
 
 | Setting | Value |
 |---------|-------|
 | Root directory | `frontend` |
+| Build command | `cd .. && bash scripts/pages-build-frontend.sh` |
 | Output directory | `dist` |
 | Node version | `22` |
 

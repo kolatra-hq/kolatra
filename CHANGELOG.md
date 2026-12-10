@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Root README rewritten for judges: pitch, Try it, hackathon checklist, mermaid
+  architecture + loan lifecycle, Testing, Security, Prior work, Licence TBD
+  (developer detail retained below the fold).
 - Clarified Cloudflare Pages settings in root, `frontend/`, and `landing/` READMEs
   (two projects: `app.kolatra.com` vs `kolatra.com`; build/output/Node; Settings seeding).
 - Default target network is now `preprod` (root `.env` `CARDANO_NETWORK` and off-chain defaults).
