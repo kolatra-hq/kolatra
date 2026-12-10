@@ -33,12 +33,10 @@ import { findSettingsUtxo, type GiftCardProvider, type SettingsRef } from "./con
 // (../on-chain/aiken.toml). Bump the two together.
 //
 // The protocol's Settings instance, driven through @contracts-library/meshjs
-// (beta). It holds one value, `{ pause_protocol: Bool }`, that the gift card's
-// `redeem` validator reads. Changing it takes two transactions: `propose` writes
-// the new value as pending, and `apply` makes it current once `applyDelay` ms
-// have passed since the proposal's validity window closed. The library gives
-// each transaction as Mesh `TxBuilder` parts; this module builds them, the same
-// way ./contract.ts builds the gift-card transactions.
+// (beta). It holds one value, `{ pause_protocol: Bool }`, that the loan
+// validator reads on Borrow. Changing it takes two transactions: `propose`
+// writes the new value as pending, and `apply` makes it current once
+// `applyDelay` ms have passed since the proposal's validity window closed.
 //
 // Like ./contract.ts, this module has no Node-only dependencies.
 
