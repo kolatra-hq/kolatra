@@ -59,6 +59,23 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- Preprod deploy (Demeter + funded mnemonic; never prints secrets) ---
+# Writes public Settings refs to deployments/preprod.{json,md} and
+# off-chain/settings.json. Requires DEMETER_API_KEY and a funded MNEMONIC in
+# off-chain/.env (gitignored). If the wallet needs tADA, the recipe stops after
+# printing funding_address + suggested amount only.
+ensure-deploy-env:
+    @echo '{{BOLD + CYAN}}▶ preprod · ensure deploy env{{NORMAL}}'
+    @just -f off-chain/Justfile ensure-deploy-env
+
+deploy-preprod: build-on-chain build-off-chain
+    @echo '{{BOLD + CYAN}}▶ preprod · settings-init + record deployment{{NORMAL}}'
+    @just -f off-chain/Justfile deploy-preprod
+
+record-preprod-deployment: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ preprod · record public deployment refs{{NORMAL}}'
+    @just -f off-chain/Justfile record-preprod-deployment
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'

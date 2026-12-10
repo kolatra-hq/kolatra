@@ -24,8 +24,14 @@ describe("blockfrost proxy allowlist", () => {
 
   it("allows Mesh POST evaluate/submit only", () => {
     expect(isPathAllowed("POST", "tx/submit")).toBe(true);
+    expect(isPathAllowed("POST", "utils/txs/evaluate")).toBe(true);
     expect(isPathAllowed("POST", "utils/txs/evaluate/utxos")).toBe(true);
     expect(isPathAllowed("POST", "addresses/addr1/utxos")).toBe(false);
+  });
+
+  it("rejects POST paths that only share a prefix string", () => {
+    expect(isPathAllowed("POST", "tx/submitfoo")).toBe(false);
+    expect(isPathAllowed("POST", "utils/txs/evaluatex")).toBe(false);
   });
 });
 

@@ -54,5 +54,21 @@ pause: _install
 unpause: _install
     npx tsx src/cli.ts unpause
 
+# Ensure off-chain/.env has a (throwaway) MNEMONIC; print funding address only.
+# Never prints the mnemonic. Reports whether DEMETER_API_KEY is set.
+ensure-deploy-env: _install
+    node scripts/ensure-deploy-env.mjs
+
+# After settings-init on preprod: write public refs under ../deployments/.
+record-preprod-deployment: build
+    node scripts/record-preprod-deployment.mjs
+
+# Launch Settings on preprod (needs DEMETER_API_KEY + funded MNEMONIC wallet),
+# then record public policy id / address under ../deployments/.
+deploy-preprod: _install
+    node scripts/ensure-deploy-env.mjs
+    npx tsx src/cli.ts settings-init
+    @just record-preprod-deployment
+
 clean:
     @rm -rf node_modules dist
