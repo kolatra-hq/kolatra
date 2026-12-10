@@ -45,8 +45,9 @@ import { findSettingsUtxo, type GiftCardProvider, type SettingsRef } from "./con
 /**
  * How long a propose transaction stays valid. It must outlast block production
  * (about 20 s on public networks) plus submission; apply waits for it to end.
+ * Matches @contracts-library/meshjs `DEFAULT_PROPOSE_TTL_MS` (30 s).
  */
-export const PROPOSE_TTL_MS = 180_000;
+export const PROPOSE_TTL_MS = 30_000;
 
 /**
  * The chain's "now": the latest block's time (POSIX ms). Validity ranges built

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed `AGENTS.md` and `CLAUDE.md` from the repository.
 - CI runs parallel `unit` and `e2e` jobs with a `ci-ok` aggregate check (was a single `build and test` job).
 - Ephemeral Yaci DevKit uses 200 ms block/slot times (`--block-time 0.2 --slot-length 0.2`) for faster e2e.
+- Settings `PROPOSE_TTL_MS` is 30 s (was 180 s), matching `@contracts-library/meshjs` defaults so e2e does not wait minutes between propose and apply.
+- Off-chain Yaci `resolveNetwork` measures slot length from tip vs genesis `system_start` (Yaci Store often mis-reports `slot_length` for sub-second nodes).
 
 ### Added
 
