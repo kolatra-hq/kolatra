@@ -11,12 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Default target network is now `preprod` (root `.env` `CARDANO_NETWORK` and off-chain defaults).
 - Removed `AGENTS.md` and `CLAUDE.md` from the repository.
+- CI runs parallel `unit` and `e2e` jobs with a `ci-ok` aggregate check (was a single `build and test` job).
+- Ephemeral Yaci DevKit uses 200 ms block/slot times (`--block-time 0.2 --slot-length 0.2`) for faster e2e.
 
 ### Added
 
 - This changelog.
 - `.gitattributes` to keep shell scripts and source files on LF line endings.
 - Committed `off-chain/package-lock.json` and `on-chain/aiken.lock`.
+- Root `just test-unit` and `just test-e2e` recipes (shared by local runs and CI); `just test` still runs both.
 
 ## [0.1.0] - 2026-12-10
 

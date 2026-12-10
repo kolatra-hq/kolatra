@@ -13,10 +13,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-test:
-    name: build and test
+  unit:
+    name: unit
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: extractions/setup-just@v3
+
+      - name: Install Aiken
+        uses: aiken-lang/setup-aiken@v1
+        with:
+          version: v1.1.24
+
+      - name: Cache Aiken packages
+        uses: actions/cache@v4
+        with:
+          path: on-chain/build/packages
+          key: aiken-packages-${{ runner.os }}-${{ hashFiles('on-chain/aiken.toml', 'on-chain/aiken.lock') }}
+          restore-keys: |
+            aiken-packages-${{ runner.os }}-
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache npm
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('off-chain/package-lock.json', 'off-chain/package.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
+
+      - name: Unit checks
+        run: just test-unit
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
@@ -75,13 +116,10 @@ jobs:
             ~/.yaci-cli/components
           key: yaci-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.yaci.outputs.version }}
 
-      - name: Build
-        run: just build
-
-      - name: Test (require Yaci e2e)
+      - name: E2E (require Yaci)
         env:
           CARDANO_INIT_REQUIRE_DEVNET: "1"
-        run: just test
+        run: just test-e2e
 
       - name: Preserve Yaci diagnostics
         if: failure()
@@ -93,3 +131,19 @@ jobs:
             devnet/.yaci-devnet.log
           if-no-files-found: ignore
           retention-days: 14
+
+  ci-ok:
+    name: ci-ok
+    runs-on: ubuntu-latest
+    needs: [unit, e2e]
+    if: always()
+    steps:
+      - name: Aggregate required checks
+        run: |
+          unit="${{ needs.unit.result }}"
+          e2e="${{ needs.e2e.result }}"
+          echo "unit=${unit} e2e=${e2e}"
+          if [ "$unit" = "success" ] && [ "$e2e" = "success" ]; then
+            exit 0
+          fi
+          exit 1

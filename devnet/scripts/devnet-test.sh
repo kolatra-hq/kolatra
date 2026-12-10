@@ -113,14 +113,21 @@ echo "Starting ephemeral Yaci devnet (logs: $LOG) ..."
 # stop_devnet can stop all of it at once. `setsid` does this on Linux; job
 # control does it elsewhere (macOS), but dash turns job control off when
 # there is no terminal, as in CI.
+# Sub-second blocks (200 ms) cut e2e wall time vs the 1 s default while keeping
+# slot_length == block_time so the clock stays consistent for Mesh validity
+# ranges. See https://devkit.yaci.xyz/getting-started/npm
+YACI_UP_ARGS="up --enable-yaci-store --block-time 0.2 --slot-length 0.2"
 if command -v setsid >/dev/null 2>&1; then
-  nohup setsid yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  # shellcheck disable=SC2086 # intentional word-split of YACI_UP_ARGS
+  nohup setsid yaci-devkit $YACI_UP_ARGS >"$LOG" 2>&1 &
 else
   set -m 2>/dev/null
-  nohup yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  # shellcheck disable=SC2086
+  nohup yaci-devkit $YACI_UP_ARGS >"$LOG" 2>&1 &
   set +m
 fi
 DEVNET_PID=$!
+
 
 echo "Waiting for the devnet node, indexer and faucet (up to 300s) ..."
 node -e "
@@ -185,12 +192,17 @@ probe();
 # standalone smoke test.
 INDEXER_URL="$API_URL" node integration.test.mjs
 
-# Run any off-chain or fullstack component's suite against this devnet too. Its
-# integration tests pick up INDEXER_URL and self-skip when no devnet is set.
+# Run each component's e2e suite against this live devnet (not the full unit
+# suite — CI's unit job already covers that). Prefer `test-e2e` when present.
 for component in off-chain protocol; do
   if [ -f "../$component/Justfile" ]; then
-    echo "Running $component integration tests against the devnet ..."
-    INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
-      just -f "../$component/Justfile" test
+    echo "Running $component e2e tests against the devnet ..."
+    if just -f "../$component/Justfile" --show test-e2e >/dev/null 2>&1; then
+      INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
+        just -f "../$component/Justfile" test-e2e
+    else
+      INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
+        just -f "../$component/Justfile" test
+    fi
   fi
 done

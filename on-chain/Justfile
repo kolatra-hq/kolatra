@@ -12,6 +12,10 @@ build:
     @aiken build
     @cp -f plutus.json ../blueprint/plutus.json
 
+# Fail if sources are not aiken-fmt clean (same check CI's unit job runs).
+fmt-check:
+    @aiken fmt --check
+
 test:
     @aiken check
 

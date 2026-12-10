@@ -15,6 +15,10 @@ build-on-chain:
     @echo '{{BOLD + CYAN}}▶ on-chain · building · Aiken{{NORMAL}}'
     @just -f on-chain/Justfile build
 
+fmt-check-on-chain:
+    @echo '{{BOLD + CYAN}}▶ on-chain · fmt check · Aiken{{NORMAL}}'
+    @just -f on-chain/Justfile fmt-check
+
 test-on-chain:
     @echo '{{BOLD + CYAN}}▶ on-chain · testing · Aiken{{NORMAL}}'
     @just -f on-chain/Justfile test
@@ -24,9 +28,17 @@ build-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · building · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile build
 
+typecheck-off-chain:
+    @echo '{{BOLD + CYAN}}▶ off-chain · typecheck · MeshJS{{NORMAL}}'
+    @just -f off-chain/Justfile typecheck
+
 test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test
+
+test-off-chain-unit:
+    @echo '{{BOLD + CYAN}}▶ off-chain · unit tests · MeshJS{{NORMAL}}'
+    @just -f off-chain/Justfile test-unit
 
 # --- Devnet (Yaci DevKit) ---
 test-integration:
@@ -37,10 +49,18 @@ test-integration:
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
+# Fast path: format, on-chain checks, off-chain typecheck + unit tests. No Yaci.
+# Builds the blueprint first so off-chain can bundle validators.
+test-unit: build-on-chain fmt-check-on-chain test-on-chain typecheck-off-chain test-off-chain-unit
+    @echo '{{BOLD + GREEN}}✓ Unit tests passed{{NORMAL}}'
+
+# Yaci DevKit e2e (devnet smoke + off-chain integration). Needs the blueprint.
+test-e2e: build-on-chain test-integration
+    @echo '{{BOLD + GREEN}}✓ E2E tests passed{{NORMAL}}'
+
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
-# each component's tests in role order. A fullstack `protocol` component is the
-# blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration
+# every check: unit path plus Yaci e2e. Same coverage as CI's unit + e2e jobs.
+test: test-unit test-e2e
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
