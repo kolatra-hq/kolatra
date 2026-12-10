@@ -8,7 +8,17 @@ import { GiftCardContract, hasBundledBlueprint } from "./contract.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 import type { BuiltTx } from "@meshsdk/core";
 
-import { launchSettings, ProtocolSettings } from "./settings.js";
+import {
+  launchSettings,
+  ProtocolSettings,
+  VALIDITY_FROM_SKEW_MS,
+} from "./settings.js";
+
+/**
+ * Short propose window on Yaci (200 ms slots). Must exceed VALIDITY_FROM_SKEW_MS
+ * so the validity upper bound stays after "now" (skew backdates validFrom).
+ */
+const E2E_PROPOSE_TTL_MS = Number(process.env.SETTINGS_PROPOSE_TTL_MS ?? 5_000);
 
 // End-to-end integration test against a real local devnet (Yaci DevKit):
 // launch a Settings instance, lock a gift card, pause the protocol (redeeming
@@ -149,9 +159,12 @@ async function topupWithRetry(
     });
 
     const setPaused = async (paused: boolean) => {
-      const proposal = await settings.proposePaused(paused);
+      const proposal = await settings.proposePaused(paused, {
+        ttlMs: E2E_PROPOSE_TTL_MS,
+      });
       await waitForTx(provider, await signAndSubmit(proposal.built));
-      await waitUntil(provider, proposal.applyAfter);
+      // Apply builds validFrom ≈ tip - skew; wait until that floor clears next_apply.
+      await waitUntil(provider, proposal.applyAfter + VALIDITY_FROM_SKEW_MS);
       await waitForTx(provider, await signAndSubmit(await settings.apply()));
       expect(await settings.read()).toEqual({ paused, pending: null });
     };

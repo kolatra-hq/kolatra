@@ -46,8 +46,17 @@ import { findSettingsUtxo, type GiftCardProvider, type SettingsRef } from "./con
  * How long a propose transaction stays valid. It must outlast block production
  * (about 20 s on public networks) plus submission; apply waits for it to end.
  * Matches @contracts-library/meshjs `DEFAULT_PROPOSE_TTL_MS` (30 s).
+ * Yaci e2e may pass a shorter `ttlMs` into `proposePaused` so apply is not a
+ * multi-minute wait on a 200 ms slot clock.
  */
 export const PROPOSE_TTL_MS = 30_000;
+
+/**
+ * Backdate propose/apply `validFrom` so Mesh's time→slot conversion stays at
+ * or behind the tip. Tip times are whole seconds; with sub-second slots that
+ * truncation alone can put invalidBefore a slot ahead of the forging tip.
+ */
+export const VALIDITY_FROM_SKEW_MS = 2_000;
 
 /**
  * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
@@ -264,19 +273,25 @@ export class ProtocolSettings {
 
   /**
    * Build the transaction that proposes `{ pause_protocol: paused }`, valid
-   * from `now` (default: the chain's). Returns the built, UNSIGNED transaction
-   * and the earliest time (POSIX ms) it can be applied.
+   * from `now` (default: the chain's, skewed slightly into the past). Returns
+   * the built, UNSIGNED transaction and the earliest time (POSIX ms) it can be
+   * applied. Pass `ttlMs` on fast local nets to keep propose→apply short.
    */
   async proposePaused(
     paused: boolean,
-    now?: number,
+    nowOrOpts?: number | { now?: number; ttlMs?: number },
   ): Promise<{ built: BuiltTx; applyAfter: number }> {
-    const validFrom = now ?? (await chainTime(this.input.provider));
+    const opts =
+      typeof nowOrOpts === "number" || nowOrOpts === undefined
+        ? { now: nowOrOpts }
+        : nowOrOpts;
+    const tip = opts.now ?? (await chainTime(this.input.provider));
+    const validFrom = tip - VALIDITY_FROM_SKEW_MS;
     const { utxo, datum } = await this.fetch();
     const timing = {
       validFrom,
       applyDelay: this.deployment.applyDelay,
-      ttlMs: PROPOSE_TTL_MS,
+      ttlMs: opts.ttlMs ?? PROPOSE_TTL_MS,
     };
     const parts = proposeParts({
       ...timing,
@@ -292,12 +307,21 @@ export class ProtocolSettings {
 
   /**
    * Build the transaction that makes the pending proposal current, valid from
-   * `now` (default: the chain's). Fails if there is none, or if that time has
-   * not reached its `applyAfter`. Returns the built, UNSIGNED transaction.
+   * `now` (default: the chain's, skewed slightly into the past). Fails if there
+   * is none, or if that time has not reached its `applyAfter`. Returns the
+   * built, UNSIGNED transaction.
    */
   async apply(now?: number): Promise<BuiltTx> {
-    const validFrom = now ?? (await chainTime(this.input.provider));
+    const tip = now ?? (await chainTime(this.input.provider));
     const { utxo, datum } = await this.fetch();
+    const validFrom = tip - VALIDITY_FROM_SKEW_MS;
+    if (datum.nextApply !== null && validFrom < datum.nextApply) {
+      throw new Error(
+        `Cannot apply before next_apply (${datum.nextApply}); wait until chain ` +
+          `time is at least next_apply + ${VALIDITY_FROM_SKEW_MS}ms ` +
+          `(validFrom would be ${validFrom})`,
+      );
+    }
     const parts = applyParts({
       script: settingsScriptFor(this.deployment),
       settingsUtxo: utxo,

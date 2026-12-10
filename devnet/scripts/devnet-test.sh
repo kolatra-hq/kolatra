@@ -116,6 +116,15 @@ echo "Starting ephemeral Yaci devnet (logs: $LOG) ..."
 # Sub-second blocks (200 ms) cut e2e wall time vs the 1 s default while keeping
 # slot_length == block_time so the clock stays consistent for Mesh validity
 # ranges. See https://devkit.yaci.xyz/getting-started/npm
+#
+# Pin the slot length for Mesh: Yaci Store's /genesis often reports 1 s, and
+# tip times are whole seconds, so measuring from the tip drifts validity ranges
+# until Settings propose/apply is REJECTED.
+YACI_SLOT_LENGTH_MS=200
+# Short propose TTL for e2e only (production CLI keeps the 30 s library default).
+# Must exceed Settings VALIDITY_FROM_SKEW_MS (2 s) so untilMs stays after tip.
+SETTINGS_PROPOSE_TTL_MS="${SETTINGS_PROPOSE_TTL_MS:-5000}"
+export YACI_SLOT_LENGTH_MS SETTINGS_PROPOSE_TTL_MS
 YACI_UP_ARGS="up --enable-yaci-store --block-time 0.2 --slot-length 0.2"
 if command -v setsid >/dev/null 2>&1; then
   # shellcheck disable=SC2086 # intentional word-split of YACI_UP_ARGS
@@ -199,9 +208,13 @@ for component in off-chain protocol; do
     echo "Running $component e2e tests against the devnet ..."
     if just -f "../$component/Justfile" --show test-e2e >/dev/null 2>&1; then
       INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
+        YACI_SLOT_LENGTH_MS="$YACI_SLOT_LENGTH_MS" \
+        SETTINGS_PROPOSE_TTL_MS="$SETTINGS_PROPOSE_TTL_MS" \
         just -f "../$component/Justfile" test-e2e
     else
       INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
+        YACI_SLOT_LENGTH_MS="$YACI_SLOT_LENGTH_MS" \
+        SETTINGS_PROPOSE_TTL_MS="$SETTINGS_PROPOSE_TTL_MS" \
         just -f "../$component/Justfile" test
     fi
   fi

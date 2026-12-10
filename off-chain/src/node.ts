@@ -119,6 +119,53 @@ export function createProvider(config: ProviderConfig): ChainProvider {
 }
 
 /**
+ * Slot length (ms) for a Yaci `customNetwork`. Prefer an explicit env pin
+ * (`YACI_SLOT_LENGTH_MS`) from the harness that started the node: Yaci Store's
+ * `/genesis` often lies with `slot_length: 1`, and tip times are whole seconds,
+ * so a raw tip/genesis quotient jitters on sub-second nodes and drifts Mesh
+ * validity ranges until propose/apply is REJECTED.
+ */
+export function resolveYaciSlotLengthMs(input: {
+  envMs?: number;
+  genesisSlotLengthSec?: number;
+  systemStartSec?: number;
+  tipTimeSec?: number;
+  tipSlot?: number;
+}): number {
+  const envMs = input.envMs;
+  if (envMs !== undefined && Number.isFinite(envMs) && envMs > 0) {
+    return Math.max(1, Math.round(envMs));
+  }
+
+  let slotLengthMs = 1000;
+  if (
+    input.genesisSlotLengthSec !== undefined &&
+    Number.isFinite(input.genesisSlotLengthSec) &&
+    input.genesisSlotLengthSec > 0
+  ) {
+    slotLengthMs = input.genesisSlotLengthSec * 1000;
+  }
+
+  const { systemStartSec, tipTimeSec, tipSlot } = input;
+  if (
+    systemStartSec !== undefined &&
+    tipTimeSec !== undefined &&
+    tipSlot !== undefined &&
+    tipSlot > 0 &&
+    tipTimeSec > systemStartSec
+  ) {
+    const measuredSec = (tipTimeSec - systemStartSec) / tipSlot;
+    if (measuredSec > 0) {
+      // Snap to 100 ms so whole-second tip timestamps cannot leave Mesh a few
+      // ms/slot short of the forging clock (which puts invalidBefore in the future).
+      slotLengthMs = Math.round(measuredSec * 10) / 10 * 1000;
+    }
+  }
+
+  return Math.max(1, Math.round(slotLengthMs));
+}
+
+/**
  * The network to build for. A public network is known by name. A local
  * devnet is described as a `customNetwork` with its own slot clock (it
  * restarts with a new genesis): its slot length and epoch length from the
@@ -131,13 +178,13 @@ export async function resolveNetwork(
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
 
-  let slotLengthMs = 1000;
+  let genesisSlotLengthSec: number | undefined;
   let epochLength = 432000;
   let magic: number | undefined;
   let systemStartSec: number | undefined;
   try {
     const genesis = await provider.get("genesis");
-    if (Number(genesis?.slot_length) > 0) slotLengthMs = Number(genesis.slot_length) * 1000;
+    if (Number(genesis?.slot_length) > 0) genesisSlotLengthSec = Number(genesis.slot_length);
     if (Number(genesis?.epoch_length) > 0) epochLength = Number(genesis.epoch_length);
     if (Number.isSafeInteger(genesis?.network_magic)) magic = genesis.network_magic;
     if (Number.isFinite(Number(genesis?.system_start))) {
@@ -147,27 +194,31 @@ export async function resolveNetwork(
     // No genesis endpoint (Yaci Store): keep the devnet default of 1 s slots.
   }
   const block = await provider.get("blocks/latest");
-  const slot = Number(block?.slot);
-  const time = Number(block?.time);
-  if (!Number.isFinite(slot) || !Number.isFinite(time)) {
+  const tipSlot = Number(block?.slot);
+  const tipTimeSec = Number(block?.time);
+  if (!Number.isFinite(tipSlot) || !Number.isFinite(tipTimeSec)) {
     throw new Error("The devnet returned no latest block to derive its slot timing");
   }
-  // Yaci Store's /genesis often advertises slot_length=1 even when create-node
-  // used a sub-second --slot-length. Prefer the tip clock vs system_start so
-  // Mesh validity ranges match the forging node (else txs are REJECTED).
-  if (
-    systemStartSec !== undefined &&
-    slot > 0 &&
-    time > systemStartSec
-  ) {
-    const measuredSec = (time - systemStartSec) / slot;
-    // Mesh requires a positive integer of milliseconds.
-    if (measuredSec > 0) slotLengthMs = Math.max(1, Math.round(measuredSec * 1000));
-  }
+  const envMs = Number(process.env.YACI_SLOT_LENGTH_MS);
+  const slotLengthMs = resolveYaciSlotLengthMs({
+    envMs: Number.isFinite(envMs) && envMs > 0 ? envMs : undefined,
+    genesisSlotLengthSec,
+    systemStartSec,
+    tipTimeSec,
+    tipSlot,
+  });
+  // Prefer genesis system_start when the slot length is known/pinned. Fitting
+  // systemStart from a whole-second tip time makes Mesh map "now" onto a slot
+  // ahead of the forging tip, so validity-bounded txs (Settings apply) are
+  // REJECTED. Tip-fitting remains the fallback when genesis has no start.
+  const systemStart =
+    systemStartSec !== undefined
+      ? systemStartSec * 1000
+      : tipTimeSec * 1000 - tipSlot * slotLengthMs;
   return customNetwork({
     name: "devnet",
     magic,
-    systemStart: time * 1000 - slot * slotLengthMs,
+    systemStart,
     slotLengthMs,
     epochLength,
   });
