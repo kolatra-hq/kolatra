@@ -54,6 +54,54 @@ jobs:
       - name: Unit checks
         run: just test-unit
 
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: extractions/setup-just@v3
+
+      - name: Install Aiken
+        uses: aiken-lang/setup-aiken@v1
+        with:
+          version: v1.1.24
+
+      - name: Cache Aiken packages
+        uses: actions/cache@v4
+        with:
+          path: on-chain/build/packages
+          key: aiken-packages-${{ runner.os }}-${{ hashFiles('on-chain/aiken.toml', 'on-chain/aiken.lock') }}
+          restore-keys: |
+            aiken-packages-${{ runner.os }}-
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache npm
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('off-chain/package-lock.json', 'off-chain/package.json', 'frontend/package-lock.json', 'frontend/package.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
+
+      - name: Build blueprint + off-chain library
+        run: just build-on-chain && just build-off-chain
+
+      - name: Frontend install, test, and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+
   e2e:
     name: e2e
     runs-on: ubuntu-latest
@@ -135,15 +183,16 @@ jobs:
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
-    needs: [unit, e2e]
+    needs: [unit, e2e, frontend]
     if: always()
     steps:
       - name: Aggregate required checks
         run: |
           unit="${{ needs.unit.result }}"
           e2e="${{ needs.e2e.result }}"
-          echo "unit=${unit} e2e=${e2e}"
-          if [ "$unit" = "success" ] && [ "$e2e" = "success" ]; then
+          frontend="${{ needs.frontend.result }}"
+          echo "unit=${unit} e2e=${e2e} frontend=${frontend}"
+          if [ "$unit" = "success" ] && [ "$e2e" = "success" ] && [ "$frontend" = "success" ]; then
             exit 0
           fi
           exit 1

@@ -1,0 +1,21 @@
+# Frontend dApp (Vite + React + MeshJS CIP-30)
+# Part of kolatra — depends on a built ../off-chain package.
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Production build → dist/
+build: _install
+    @npm run --silent build
+
+typecheck: _install
+    @npm run --silent typecheck
+
+test: _install
+    @npm run --silent test
+
+dev: _install
+    npm run dev
+
+clean:
+    @rm -rf node_modules dist

@@ -40,13 +40,27 @@ test-off-chain-unit:
     @echo '{{BOLD + CYAN}}▶ off-chain · unit tests · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test-unit
 
+# --- Frontend (Vite + React + MeshJS CIP-30) ---
+# Needs a built off-chain package (and therefore the on-chain blueprint).
+build-frontend: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ frontend · building · Vite{{NORMAL}}'
+    @just -f frontend/Justfile build
+
+typecheck-frontend: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ frontend · typecheck · Vite{{NORMAL}}'
+    @just -f frontend/Justfile typecheck
+
+test-frontend: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ frontend · testing · Vitest{{NORMAL}}'
+    @just -f frontend/Justfile test
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Fast path: format, on-chain checks, off-chain typecheck + unit tests. No Yaci.
@@ -66,6 +80,7 @@ test: test-unit test-e2e
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
+    just -f frontend/Justfile clean
     just -f devnet/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'

@@ -11,6 +11,7 @@ kolatra/
 ├── Justfile                    # Task orchestration
 ├── on-chain/                   # Aiken
 ├── off-chain/                  # MeshJS (TypeScript)
+├── frontend/                   # Vite + React dApp (MeshJS CIP-30)
 ├── devnet/                     # Yaci DevKit (TypeScript)
 ├── blueprint/                  # CIP-57 Plutus blueprint (drop or build plutus.json here)
 ├── spec/                       # Protocol specification (plain Markdown)
@@ -61,9 +62,23 @@ just -f off-chain/Justfile pause
 just -f off-chain/Justfile unpause
 ```
 
-See [`spec/loan.md`](spec/loan.md) for Offer/Active datums and redeemers. Mesh loan builders land in a follow-up.
+See [`spec/loan.md`](spec/loan.md) for Offer/Active datums and redeemers. Off-chain
+`LoanContract` builders and the [`frontend/`](frontend/) dApp consume the same Settings instance.
 
 The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.
+
+## Frontend: Vite + React
+
+The `frontend/` directory is a MeshJS CIP-30 dApp (preprod by default; any CIP-30
+wallet, Lace/Eternl recommended — tested with Lace). It depends on a built
+`off-chain` package and public `VITE_*` env vars (Blockfrost project id is **not**
+committed — see [`frontend/.env.example`](frontend/.env.example) and
+[`frontend/README.md`](frontend/README.md) for Cloudflare Pages).
+
+```bash
+just build-frontend
+just test-frontend
+```
 
 ## Devnet: Yaci DevKit
 
