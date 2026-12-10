@@ -161,7 +161,8 @@ export async function resolveNetwork(
     time > systemStartSec
   ) {
     const measuredSec = (time - systemStartSec) / slot;
-    if (measuredSec > 0) slotLengthMs = measuredSec * 1000;
+    // Mesh requires a positive integer of milliseconds.
+    if (measuredSec > 0) slotLengthMs = Math.max(1, Math.round(measuredSec * 1000));
   }
   return customNetwork({
     name: "devnet",
