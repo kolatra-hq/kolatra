@@ -72,8 +72,10 @@ export function isPathAllowed(
     );
   }
   if (upper === "POST") {
+    // Exact match or a true subpath (`prefix/…`). Do not use bare
+    // startsWith(prefix): that would allow `tx/submitfoo`.
     return ALLOWED_POST_PREFIXES.some(
-      (prefix) => cleaned === prefix || cleaned.startsWith(`${prefix}/`) || cleaned.startsWith(prefix),
+      (prefix) => cleaned === prefix || cleaned.startsWith(`${prefix}/`),
     );
   }
   return false;

@@ -31,7 +31,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Same-origin Cloudflare Pages Function proxy at `/api/blockfrost` injects
   server secret `BLOCKFROST_PROJECT_ID` (never `VITE_`); Mesh endpoint allowlist;
   `VITE_BLOCKFROST_PROJECT_ID` kept only as documented local-dev fallback.
+- Preprod deploy recipes (`just ensure-deploy-env`, `just deploy-preprod`,
+  `just record-preprod-deployment`) and `deployments/preprod.*` for public
+  Settings policy id / address after `settings-init`.
 - This changelog.
+
+### Fixed
+
+- Blockfrost proxy POST allowlist matches exact paths or `${prefix}/` only
+  (rejects prefix collisions such as `tx/submitfoo`).
+
+### Security
+
+- Documented that Origin-less requests pass the proxy same-origin check and can
+  consume Blockfrost quota; recommend a Cloudflare rate-limit on `/api/blockfrost*`.
+
 - `.gitattributes` to keep shell scripts and source files on LF line endings.
 - Committed `off-chain/package-lock.json` and `on-chain/aiken.lock`.
 - Root `just test-unit` and `just test-e2e` recipes (shared by local runs and CI); `just test` still runs both.

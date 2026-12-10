@@ -46,6 +46,15 @@ just test-frontend
 Local Vite can use the same `/api/blockfrost` path: put `BLOCKFROST_PROJECT_ID`
 in `.env.local` (no `VITE_` prefix) and `npm run dev` will proxy to Blockfrost.
 
+### Same-origin CORS and quota
+
+Requests **without** an `Origin` header pass the same-origin check (non-CORS
+clients such as `curl`, server-to-server tools, or some health probes). That
+means anyone who can reach the deployment URL can hit `/api/blockfrost` and
+consume the Blockfrost project quota. Prefer a Cloudflare rate-limit rule (or
+WAF) on `/api/blockfrost*` in production; the allowlist alone does not cap
+request volume.
+
 ## Cloudflare Pages
 
 Build command (from repo root, after secrets/env are configured):

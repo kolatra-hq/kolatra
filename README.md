@@ -95,4 +95,19 @@ The active network is controlled by a single variable — `CARDANO_NETWORK` in [
 ```bash
 CARDANO_NETWORK=preprod
 ```
-To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`. Local Yaci e2e (`just test-integration` / `just test`) is unaffected: the ephemeral devnet overrides the connection via `INDEXER_URL`.
+To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env` **or** in gitignored `off-chain/.env` with `MNEMONIC`. Local Yaci e2e (`just test-integration` / `just test`) is unaffected: the ephemeral devnet overrides the connection via `INDEXER_URL`.
+
+## Preprod Settings deploy
+
+Launch the protocol Settings instance on preprod and record public identifiers
+under [`deployments/`](deployments/) (safe to commit). Secrets stay in
+`off-chain/.env` (gitignored) — never print or commit `MNEMONIC` / skeys.
+
+```bash
+cp off-chain/.env.example off-chain/.env   # set DEMETER_API_KEY (+ MNEMONIC, or let ensure brew one)
+just ensure-deploy-env                     # prints funding_address only; suggested ~50 tADA
+# fund that address on preprod, then:
+just deploy-preprod                        # settings-init + deployments/preprod.{json,md}
+```
+
+If the wallet is underfunded, stop after funding; re-run `just deploy-preprod`.
