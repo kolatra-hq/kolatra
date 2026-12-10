@@ -20,9 +20,11 @@ kolatra/
 ## Quick Start
 
 ```bash
-just build    # Build all components (on-chain first, so the blueprint exists)
-just test     # Build the blueprint, then run every component's tests in order
-just clean    # Remove build artifacts
+just build      # Build all components (on-chain first, so the blueprint exists)
+just test-unit  # Format check, on-chain tests, off-chain typecheck + unit tests (no Yaci)
+just test-e2e   # Yaci DevKit integration (needs yaci-devkit)
+just test       # Unit path + e2e (same coverage as CI)
+just clean      # Remove build artifacts
 ```
 
 ## Development

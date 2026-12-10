@@ -23,6 +23,19 @@ _install:
 build: _install
     @npm run --silent build
 
+# Typecheck only (tsc --noEmit). Needs the on-chain blueprint for the pretest hook.
+typecheck: _install
+    @npm run --silent typecheck
+
+# Offline unit tests (vitest, excluding *.integration.test.ts).
+test-unit: _install
+    @npm run --silent test:unit
+
+# Yaci / INDEXER_URL integration suite only.
+test-e2e: _install
+    @npm run --silent test:e2e
+
+# Full off-chain suite: unit + integration (integration self-skips without a devnet).
 test: _install
     @npm run --silent test
 

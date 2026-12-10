@@ -31,8 +31,13 @@
     "prestart": "npm run bundle-blueprint",
     "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "pretest:unit": "npm run bundle-blueprint",
+    "test:unit": "vitest run --passWithNoTests --exclude '**/*.integration.test.ts'",
+    "pretest:e2e": "npm run bundle-blueprint",
+    "test:e2e": "vitest run --passWithNoTests src/contract.integration.test.ts"
   },
+
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
