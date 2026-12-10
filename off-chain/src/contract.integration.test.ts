@@ -71,6 +71,32 @@ async function poll<T>(
   throw new Error("timed out waiting for the devnet to reach the expected state");
 }
 
+/**
+ * Yaci's faucet occasionally returns HTTP 500 right after the chain becomes
+ * ready ("Topup failed"). Retry with backoff so a single flaky response does
+ * not fail the e2e suite.
+ */
+async function topupWithRetry(
+  provider: YaciProvider,
+  address: string,
+  ada: string,
+  tries = 8,
+): Promise<void> {
+  let lastError: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      await provider.addressTopup(address, ada);
+      return;
+    } catch (err) {
+      lastError = err;
+      await wait(1000 * (i + 1));
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(`Yaci faucet topup failed after ${tries} tries: ${String(lastError)}`);
+}
+
 (canRun ? describe : describe.skip)("GiftCard + Settings on a Yaci devnet", () => {
   it("redeems only while the protocol is not paused", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
@@ -90,9 +116,9 @@ async function poll<T>(
 
     // Fund from the faucet: a small UTxO usable as collateral + large ones to
     // spend. NOTE: Yaci's topup amount is in ADA, not lovelace.
-    await provider.addressTopup(address, "10"); // collateral
-    await provider.addressTopup(address, "10000");
-    await provider.addressTopup(address, "10000");
+    await topupWithRetry(provider, address, "10"); // collateral
+    await topupWithRetry(provider, address, "10000");
+    await topupWithRetry(provider, address, "10000");
     await poll(
       () => provider.fetchAddressUTxOs(address),
       (utxos) => utxos.length >= 3,
