@@ -1,11 +1,20 @@
 #!/usr/bin/env node
 /**
- * Read off-chain/settings.json and write public preprod deployment refs.
+ * Read off-chain/settings.json and write public preprod deployment refs,
+ * including the parameterised loan script hash/address and Settings NFT UTxO.
  * Never touches MNEMONIC / skeys.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  applyParamsToScript,
+  resolveScriptHash,
+  serializePlutusScript,
+} from "@meshsdk/core";
+
+import { getBundledValidators } from "../dist/contract.js";
 import { settingsRefFor } from "../dist/settings.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +45,21 @@ function readLaunchTx() {
 
 const launchTx = readLaunchTx();
 
+const { loan } = getBundledValidators();
+const parameterized = applyParamsToScript(loan, [ref.policyId, ref.tokenName]);
+const loanScriptHash = resolveScriptHash(parameterized, "V3");
+const loanAddress = serializePlutusScript(
+  { code: parameterized, version: "V3" },
+  undefined,
+  0,
+  false,
+).address;
+
+/** Settings NFT UTxO after launch (loan Borrow reads pause from this). */
+const settingsNftUtxo = launchTx
+  ? { txHash: launchTx, outputIndex: 0, address: ref.address }
+  : null;
+
 const record = {
   network: "preprod",
   recordedAt: new Date().toISOString(),
@@ -44,29 +68,40 @@ const record = {
     tokenName: ref.tokenName,
     address: ref.address,
   },
+  loan: {
+    scriptHash: loanScriptHash,
+    address: loanAddress,
+  },
   deployment: {
     seedUtxo: deployment.seedUtxo,
     authKeyHash: deployment.authKeyHash,
     applyDelay: deployment.applyDelay,
-    // Settings NFT / script UTxO lives at `settings.address` after launch.
     settingsScriptAddress: ref.address,
   },
+  referenceScriptUtxos: {
+    // Not a Plutus reference-script input; the Settings NFT UTxO the loan
+    // validator reads on Borrow for pause_protocol.
+    settingsNft: settingsNftUtxo,
+  },
   txs: {
-    // Prefer explicit launch tx when provided by the deploy recipe.
     settingsLaunch: launchTx || null,
   },
-  explorers: launchTx
-    ? {
-        settingsLaunch: {
+  explorers: {
+    settingsLaunch: launchTx
+      ? {
           cardanoscan: `https://preprod.cardanoscan.io/transaction/${launchTx}`,
           cexplorer: `https://preprod.cexplorer.io/tx/${launchTx}`,
-        },
-        settingsAddress: {
-          cardanoscan: `https://preprod.cardanoscan.io/address/${ref.address}`,
-          cexplorer: `https://preprod.cexplorer.io/address/${ref.address}`,
-        },
-      }
-    : undefined,
+        }
+      : undefined,
+    settingsAddress: {
+      cardanoscan: `https://preprod.cardanoscan.io/address/${ref.address}`,
+      cexplorer: `https://preprod.cexplorer.io/address/${ref.address}`,
+    },
+    loanAddress: {
+      cardanoscan: `https://preprod.cardanoscan.io/address/${loanAddress}`,
+      cexplorer: `https://preprod.cexplorer.io/address/${loanAddress}`,
+    },
+  },
 };
 
 // Preserve smoke results from a prior `just smoke-preprod` run.
@@ -82,28 +117,46 @@ if (existsSync(outJson)) {
 mkdirSync(outDir, { recursive: true });
 writeFileSync(outJson, `${JSON.stringify(record, null, 2)}\n`);
 
+const smokeRows = record.smoke?.txs
+  ? `| Offer | [\`${record.smoke.txs.offer}\`](https://preprod.cardanoscan.io/transaction/${record.smoke.txs.offer}) |
+| Borrow | [\`${record.smoke.txs.borrow}\`](https://preprod.cardanoscan.io/transaction/${record.smoke.txs.borrow}) |
+| Repay | [\`${record.smoke.txs.repay}\`](https://preprod.cardanoscan.io/transaction/${record.smoke.txs.repay}) |`
+  : "| _(run `just smoke-preprod`)_ | |";
+
 const md = `# Preprod deployment
 
-Public Settings identifiers for Cardano **preprod**. Safe to commit.
+Public identifiers for Cardano **preprod**. Safe to commit.
 
 | Field | Value |
 |-------|-------|
 | Network | \`preprod\` |
 | Settings policy id | \`${ref.policyId}\` |
 | Settings token name | \`${ref.tokenName}\` |
-| Settings address | \`${ref.address}\` |
+| Settings script address | \`${ref.address}\` |
+| Loan script hash | \`${loanScriptHash}\` |
+| Loan script address | \`${loanAddress}\` |
+| Settings NFT UTxO | \`${settingsNftUtxo ? `${settingsNftUtxo.txHash}#${settingsNftUtxo.outputIndex}` : "(pending launch)"}\` |
 | Auth payment key hash | \`${deployment.authKeyHash}\` |
 | Apply delay (ms) | \`${deployment.applyDelay}\` |
 | Seed UTxO | \`${deployment.seedUtxo.txHash}#${deployment.seedUtxo.outputIndex}\` |
+| Settings launch tx | ${launchTx ? `[\`${launchTx}\`](https://preprod.cardanoscan.io/transaction/${launchTx})` : "_(pending)_"} |
 | Recorded at (UTC) | ${record.recordedAt} |
 
-Machine-readable copy: [\`preprod.json\`](./preprod.json).
-Off-chain persistence used by the CLI: [\`../off-chain/settings.json\`](../off-chain/settings.json).
+## Smoke
+
+| Step | Tx |
+|------|-----|
+${smokeRows}
+
+Machine-readable copy: [\`preprod.json\`](./preprod.json).  
+Off-chain persistence: [\`../off-chain/settings.json\`](../off-chain/settings.json).  
+Summary + Pages settings: [\`README.md\`](./README.md).
 
 Frontend public env (build-time):
 
 \`\`\`bash
 VITE_CARDANO_NETWORK=preprod
+VITE_BLOCKFROST_API_URL=/api/blockfrost
 VITE_SETTINGS_POLICY_ID=${ref.policyId}
 VITE_SETTINGS_TOKEN_NAME=${ref.tokenName}
 VITE_SETTINGS_ADDRESS=${ref.address}
@@ -116,3 +169,5 @@ console.log(`Wrote ${outMd}`);
 console.log(`settings_policy_id=${ref.policyId}`);
 console.log(`settings_token_name=${ref.tokenName}`);
 console.log(`settings_address=${ref.address}`);
+console.log(`loan_script_hash=${loanScriptHash}`);
+console.log(`loan_address=${loanAddress}`);

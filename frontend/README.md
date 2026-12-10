@@ -15,14 +15,19 @@ Chain reads/submits go through a **same-origin Blockfrost proxy**
 - **Node.js 22+**
 - Built off-chain package (`just build-off-chain` from the repo root, after the
   on-chain blueprint exists)
-- Public env vars (see [`.env.example`](.env.example))
+- Public env vars — prefer repo-root [`.env.example`](../.env.example) →
+  gitignored `.env.local` (never committed `.env` for secrets). See also
+  [`.env.example`](.env.example) for frontend-only overrides.
 
 ## Scripts
 
 ```bash
-cp .env.example .env.local   # then fill Settings fields (+ local Blockfrost)
+# From repo root (preferred for judges):
+#   cp .env.example .env.local   # paste DEMETER_API_KEY or BLOCKFROST_PROJECT_ID
+#   just frontend
+cp .env.example .env.local   # frontend-only override; or use root `.env.local`
 npm ci
-npm run dev                  # local Vite (proxy if BLOCKFROST_PROJECT_ID set)
+npm run dev                  # local Vite (proxy if Demeter/Blockfrost secret set)
 npm run build                # → dist/ (+ Pages Functions under functions/)
 npm test                     # Vitest + Testing Library (includes proxy logic)
 ```
@@ -44,16 +49,19 @@ just test-frontend
 | Public (default) | `VITE_BLOCKFROST_API_URL=/api/blockfrost` | Mesh base URL → proxy |
 | Local-dev fallback | `VITE_BLOCKFROST_PROJECT_ID` | Only when proxy URL is empty; **do not commit** |
 
-Local Vite can use the same `/api/blockfrost` path. In `.env.local` (no `VITE_`
-prefix) set **one** of:
+Local Vite can use the same `/api/blockfrost` path. In **gitignored** root
+`.env.local` or `frontend/.env.local` (never the committed root `.env`, never
+`VITE_`) set **one** of:
 
 | Variable | Upstream |
 |----------|----------|
 | `DEMETER_API_KEY` | Demeter Blockfrost-compatible host (preferred; cardano-init) |
 | `BLOCKFROST_PROJECT_ID` | `cardano-<network>.blockfrost.io` |
 
-From the repo root, `just frontend` prepares `.env.local` (public Settings from
-`deployments/preprod.json` when present) and starts Vite.
+From the repo root, `just frontend` prepares root `.env.local` (public Settings
+from `deployments/preprod.json` when present) and starts Vite. Use **Lace** or
+**Eternl** on Preprod; faucet:
+https://docs.cardano.org/cardano-testnets/tools/faucet
 
 ### Same-origin CORS and quota
 
