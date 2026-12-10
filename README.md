@@ -66,6 +66,7 @@ just test-unit  # Format check, on-chain tests, off-chain typecheck + unit tests
 just test-e2e   # Yaci DevKit integration (needs yaci-devkit)
 just test       # Unit path + e2e (same coverage as CI)
 just frontend   # Vite dApp vs preprod (needs Demeter or Blockfrost key in `.env.local`)
+just landing    # Static kolatra.com marketing site (no build; :4173)
 just clean      # Remove build artifacts
 ```
 
@@ -119,6 +120,18 @@ committed — see [`.env.example`](.env.example) and
 ```bash
 just build-frontend
 just test-frontend
+```
+
+## Landing: kolatra.com
+
+The `landing/` directory is the static marketing site for **https://kolatra.com**
+(English, no tracking, no build). Deploy it as a **separate** Cloudflare Pages
+project from the dApp at **https://app.kolatra.com**. See
+[`landing/README.md`](landing/README.md).
+
+```bash
+just landing         # python http.server on :4173
+just check-landing   # HTML / critical-link smoke (CI)
 ```
 
 ## Devnet: Yaci DevKit

@@ -102,6 +102,26 @@ jobs:
           npm test
           npm run build
 
+  landing:
+    name: landing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: extractions/setup-just@v3
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Landing HTML / link check
+        run: just check-landing
+
   e2e:
     name: e2e
     runs-on: ubuntu-latest
@@ -183,7 +203,7 @@ jobs:
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
-    needs: [unit, e2e, frontend]
+    needs: [unit, e2e, frontend, landing]
     if: always()
     steps:
       - name: Aggregate required checks
@@ -191,8 +211,9 @@ jobs:
           unit="${{ needs.unit.result }}"
           e2e="${{ needs.e2e.result }}"
           frontend="${{ needs.frontend.result }}"
-          echo "unit=${unit} e2e=${e2e} frontend=${frontend}"
-          if [ "$unit" = "success" ] && [ "$e2e" = "success" ] && [ "$frontend" = "success" ]; then
+          landing="${{ needs.landing.result }}"
+          echo "unit=${unit} e2e=${e2e} frontend=${frontend} landing=${landing}"
+          if [ "$unit" = "success" ] && [ "$e2e" = "success" ] && [ "$frontend" = "success" ] && [ "$landing" = "success" ]; then
             exit 0
           fi
           exit 1

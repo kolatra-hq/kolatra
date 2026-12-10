@@ -63,6 +63,15 @@ frontend: build-on-chain build-off-chain
     node scripts/prepare-frontend-env.mjs
     @just -f frontend/Justfile dev
 
+# Static marketing site for kolatra.com (separate CF Pages project from the dApp).
+landing:
+    @echo '{{BOLD + CYAN}}▶ landing · static site · http://127.0.0.1:4173/{{NORMAL}}'
+    @just -f landing/Justfile serve
+
+check-landing:
+    @echo '{{BOLD + CYAN}}▶ landing · HTML / link check{{NORMAL}}'
+    @just -f landing/Justfile check
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'

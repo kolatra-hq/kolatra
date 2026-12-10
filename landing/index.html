@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kolatra — Fixed-rate loans on Cardano</title>
+    <meta
+      name="description"
+      content="Kolatra is fixed-rate, fixed-term collateralised lending on Cardano. Lenders post offers; borrowers lock collateral, repay or face claim."
+    />
+    <link rel="canonical" href="https://kolatra.com/" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Kolatra" />
+    <meta property="og:url" content="https://kolatra.com/" />
+    <meta property="og:title" content="Kolatra — Fixed-rate loans on Cardano" />
+    <meta
+      property="og:description"
+      content="Fixed-rate, fixed-term collateralised lending on Cardano. Offer, borrow, repay — or claim."
+    />
+    <meta property="og:image" content="https://kolatra.com/og.svg" />
+    <meta property="og:image:alt" content="Kolatra — Fixed-rate loans on Cardano" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Kolatra — Fixed-rate loans on Cardano" />
+    <meta
+      name="twitter:description"
+      content="Fixed-rate, fixed-term collateralised lending on Cardano."
+    />
+    <meta name="twitter:image" content="https://kolatra.com/og.svg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Syne:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="hero">
+      <div class="hero__plane" aria-hidden="true"></div>
+      <div class="wrap hero__inner">
+        <p class="brand">Kolatra</p>
+        <h1>Fixed-rate, fixed-term lending on Cardano</h1>
+        <p class="hero__lede">
+          Collateralised loans with a rate and deadline set at offer — no floating
+          surprises while the loan is live.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn--primary" href="https://app.kolatra.com">Launch app</a>
+          <a
+            class="btn btn--ghost"
+            href="https://github.com/kolatra-hq/kolatra"
+            >GitHub</a
+          >
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="how wrap" aria-labelledby="how-title">
+        <h2 id="how-title">How it works</h2>
+        <p class="section__intro">
+          One scripted loan path on preprod today: lock terms as an Offer, borrow
+          against collateral, then settle.
+        </p>
+        <ol class="steps">
+          <li>
+            <span class="steps__n">01</span>
+            <div>
+              <strong>Offer</strong>
+              <p>
+                A lender locks principal at a fixed rate (bps), duration, and
+                minimum collateral.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="steps__n">02</span>
+            <div>
+              <strong>Borrow</strong>
+              <p>
+                A borrower deposits collateral (≥ minimum), takes the principal, and
+                starts the clock on a fixed deadline.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="steps__n">03</span>
+            <div>
+              <strong>Repay · Claim · Cancel</strong>
+              <p>
+                Repay before the deadline (interest to the validity upper bound), let
+                the lender claim after expiry, or cancel an unfilled Offer.
+              </p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="why wrap" aria-labelledby="why-title">
+        <h2 id="why-title">Why fixed-rate</h2>
+        <p class="section__intro">
+          Both sides agree the cost of money when the Offer is posted.
+        </p>
+        <p>
+          Floating markets shift mid-loan. Kolatra keeps the rate and term in the
+          Offer datum so repayments stay predictable for the borrower and returns
+          stay bounded for the lender — until claim after the deadline.
+        </p>
+      </section>
+
+      <section class="safety wrap" aria-labelledby="safety-title">
+        <h2 id="safety-title">Safety notes</h2>
+        <p class="section__intro">
+          On-chain guards from the loan validator and IOG contracts-library Settings.
+        </p>
+        <ul>
+          <li>
+            Exactly <strong>one</strong> input with this loan script’s payment
+            credential per spend (double-satisfaction guard; stake ignored).
+          </li>
+          <li>
+            Borrow and Repay require a <strong>Finite</strong> validity upper bound
+            with width ≤ 1 hour; Repay accrues interest to that upper bound.
+          </li>
+          <li>
+            Protocol <strong>pause</strong> (Settings <code>pause_protocol</code>)
+            gates <strong>Borrow</strong> only — Repay, Claim, and Cancel still work.
+          </li>
+          <li>
+            Settings come from IOG’s
+            <a href="https://github.com/input-output-hk/contracts-library"
+              >contracts-library</a
+            >
+            (beta, not audited). Script hashes may change across v0.x releases.
+          </li>
+        </ul>
+      </section>
+
+      <section class="refs wrap" aria-labelledby="refs-title">
+        <h2 id="refs-title">Preprod references</h2>
+        <p class="section__intro">
+          Live Cardano preprod deployment. Explorers open on Cardanoscan.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Item</th>
+              <th scope="col">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Settings policy</th>
+              <td>
+                <a
+                  href="https://preprod.cardanoscan.io/tokenPolicy?policyId=7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0"
+                  ><code>7c9c9d3f…eee0</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Settings address</th>
+              <td>
+                <a
+                  href="https://preprod.cardanoscan.io/address/addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es"
+                  ><code>addr_test1wp7fe…84es</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Loan script</th>
+              <td>
+                <a
+                  href="https://preprod.cardanoscan.io/address/addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0"
+                  ><code>addr_test1wz6az…5w0</code></a
+                >
+                · hash <code>b5d14d10…0936</code>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Settings launch</th>
+              <td>
+                <a
+                  href="https://preprod.cardanoscan.io/transaction/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536"
+                  ><code>3e320bbb…2536</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Smoke offer</th>
+              <td>
+                <a
+                  href="https://preprod.cardanoscan.io/transaction/330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b"
+                  ><code>330faa26…565b</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Smoke borrow</th>
+              <td>
+                <a
+                  href="https://preprod.cardanoscan.io/transaction/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f"
+                  ><code>6655666b…e08f</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Smoke repay</th>
+              <td>
+                <a
+                  href="https://preprod.cardanoscan.io/transaction/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b"
+                  ><code>b9320fc6…674b</code></a
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="final wrap" aria-labelledby="final-title">
+        <h2 id="final-title">Try it on preprod</h2>
+        <p class="section__intro">
+          Use Lace or Eternl on Preprod. Fund from the
+          <a href="https://docs.cardano.org/cardano-testnets/tools/faucet"
+            >Cardano testnet faucet</a
+          >.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn--primary" href="https://app.kolatra.com">Launch app</a>
+          <a
+            class="btn btn--ghost"
+            href="https://github.com/kolatra-hq/kolatra"
+            >View source</a
+          >
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <span>Kolatra · Cardano preprod</span>
+        <nav aria-label="Footer">
+          <a href="https://app.kolatra.com">App</a>
+          ·
+          <a href="https://github.com/kolatra-hq/kolatra">GitHub</a>
+          ·
+          <a href="https://github.com/kolatra-hq/kolatra/blob/main/deployments/preprod.md"
+            >Deployments</a
+          >
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

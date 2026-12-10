@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Kolatra">
+  <rect width="64" height="64" fill="#101814"/>
+  <path d="M12 48V16h8.2l14.6 20.4V16H44v32h-8.2L21.2 27.6V48H12z" fill="#E8C17A"/>
+  <rect x="46" y="40" width="6" height="8" fill="#3D8B74"/>
+</svg>

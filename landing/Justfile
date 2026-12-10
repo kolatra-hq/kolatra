@@ -1,0 +1,11 @@
+# Kolatra landing — static site helpers
+
+serve:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{justfile_directory()}}"
+    echo "Serving landing/ at http://127.0.0.1:4173/"
+    python3 -m http.server 4173
+
+check:
+    node "{{justfile_directory()}}/../scripts/check-landing.mjs"
