@@ -15,7 +15,7 @@ import {
 import { launchSettings, VALIDITY_FROM_SKEW_MS } from "./settings.js";
 
 // Runnable entry point for `just dev` / `npm start` and Settings commands.
-// Loan Mesh builders land in a follow-up PR.
+// Loan Mesh builders live in ./contract.ts (`LoanContract`).
 //
 //   npm start                                  # status: blueprint + env + settings
 //   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
