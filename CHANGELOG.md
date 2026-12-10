@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Off-chain Yaci `resolveNetwork` prefers `YACI_SLOT_LENGTH_MS` (pinned to 200 by the ephemeral harness), snaps tip/genesis measurements to 100 ms when unpinned, and uses genesis `system_start` with that length (tip-fitted starts were putting Mesh `invalidBefore` ahead of the tip so Settings apply was `REJECTED`).
 - Settings propose/apply backdate `validFrom` by 2 s; e2e uses a 5 s propose TTL (`SETTINGS_PROPOSE_TTL_MS`, must exceed the skew) so pause/unpause stays fast on 200 ms slots.
 - Replaced the gift-card example with the Kolatra loan spending validator (`loan.ak`); off-chain Mesh loan builders are deferred (e2e covers Settings pause/unpause).
-- Loan spends require exactly one script input per transaction (double-satisfaction guard).
+- Loan spends require exactly one input whose payment credential is this script per transaction (double-satisfaction guard; stake credential ignored).
+- Loan Borrow continuing Active must keep the spent Offer's full address (staking preserved); continuing outputs are matched by script payment credential.
 - Loan Borrow/Repay require a Finite validity upper bound with width ≤ 1 h; Repay accrues interest to the upper bound (not the lower).
 
 ### Added
