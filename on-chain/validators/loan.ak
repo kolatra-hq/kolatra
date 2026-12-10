@@ -3,7 +3,8 @@ use aiken/fuzz
 use aiken/interval.{Finite, after, between, is_entirely_after}
 use aiken/math/rational
 use cardano/address.{
-  Address, VerificationKey, from_script, from_verification_key,
+  Address, Script, VerificationKey, from_script, from_verification_key,
+  with_delegation_key,
 }
 use cardano/assets.{AssetName, PolicyId, from_lovelace, lovelace_of}
 use cardano/transaction.{
@@ -92,23 +93,42 @@ fn lovelace_to(tx: Transaction, payment_vkh: ByteArray) -> Int {
   )
 }
 
-fn continuing_at(tx: Transaction, script_address: Address) -> List<Output> {
-  list.filter(tx.outputs, fn(output) { output.address == script_address })
+fn pays_to_script(address: Address, script_hash: ByteArray) -> Bool {
+  when address.payment_credential is {
+    Script(hash) -> hash == script_hash
+    _ -> False
+  }
 }
 
-fn script_inputs_at(tx: Transaction, script_address: Address) -> List<Input> {
-  list.filter(tx.inputs, fn(input) { input.output.address == script_address })
+fn own_script_hash(own_input: Input) -> ByteArray {
+  expect Script(hash) = own_input.output.address.payment_credential
+  hash
 }
 
-/// Anti double-satisfaction: this script may appear as an input at most once
-/// per transaction. Aggregate `lovelace_to` / continuing-output checks would
-/// otherwise let several spent loans share one payout or one Active UTxO.
+/// Continuing outputs locked at this script's payment credential (any stake).
+fn continuing_to_script(tx: Transaction, script_hash: ByteArray) -> List<Output> {
+  list.filter(
+    tx.outputs,
+    fn(output) { pays_to_script(output.address, script_hash) },
+  )
+}
+
+fn script_inputs_for(tx: Transaction, script_hash: ByteArray) -> List<Input> {
+  list.filter(
+    tx.inputs,
+    fn(input) { pays_to_script(input.output.address, script_hash) },
+  )
+}
+
+/// Anti double-satisfaction: at most one input whose payment credential is
+/// this script, regardless of stake credential. Full-address equality would
+/// miss stake-variant UTxOs of the same script.
 fn sole_script_input(
   tx: Transaction,
-  script_address: Address,
+  script_hash: ByteArray,
   own_ref: OutputReference,
 ) -> Bool {
-  when script_inputs_at(tx, script_address) is {
+  when script_inputs_for(tx, script_hash) is {
     [only] -> only.output_reference == own_ref
     _ -> False
   }
@@ -136,6 +156,7 @@ fn bounded_validity(tx: Transaction, max_width: Int) -> (Int, Int) {
 fn check_borrow(
   offer: LoanDatum,
   own_input: Input,
+  script_hash: ByteArray,
   tx: Transaction,
   settings_policy: PolicyId,
   settings_token_name: AssetName,
@@ -146,7 +167,9 @@ fn check_borrow(
     settings_policy,
     settings_token_name,
   )
-  expect [continuing] = continuing_at(tx, own_input.output.address)
+  // Match continuing outputs by payment credential (any stake), then require
+  // the full address equals the spent Offer so staking delegation is preserved.
+  expect [continuing] = continuing_to_script(tx, script_hash)
   expect  
       Some(Active {
         lender: out_lender,
@@ -161,6 +184,7 @@ fn check_borrow(
   let (lower, _upper) = bounded_validity(tx, max_validity_width_ms)
   and {
     !settings.pause_protocol,
+    continuing.address == own_input.output.address,
     lovelace_of(own_input.output.value) >= principal,
     out_lender == lender,
     out_principal == principal,
@@ -174,7 +198,11 @@ fn check_borrow(
   }
 }
 
-fn check_repay(active: LoanDatum, own_input: Input, tx: Transaction) -> Bool {
+fn check_repay(
+  active: LoanDatum,
+  script_hash: ByteArray,
+  tx: Transaction,
+) -> Bool {
   expect  
       Active {
         lender,
@@ -192,27 +220,35 @@ fn check_repay(active: LoanDatum, own_input: Input, tx: Transaction) -> Bool {
   let owed = principal + interest(principal, rate_bps, upper - start_time)
   and {
     upper >= start_time,
-    continuing_at(tx, own_input.output.address) == [],
+    continuing_to_script(tx, script_hash) == [],
     lovelace_to(tx, lender) >= owed,
     lovelace_to(tx, borrower) >= collateral,
     signed_by(tx, borrower),
   }
 }
 
-fn check_claim(active: LoanDatum, own_input: Input, tx: Transaction) -> Bool {
+fn check_claim(
+  active: LoanDatum,
+  script_hash: ByteArray,
+  tx: Transaction,
+) -> Bool {
   expect Active { lender, collateral, deadline, .. } = active
   and {
     is_entirely_after(tx.validity_range, deadline),
-    continuing_at(tx, own_input.output.address) == [],
+    continuing_to_script(tx, script_hash) == [],
     lovelace_to(tx, lender) >= collateral,
     signed_by(tx, lender),
   }
 }
 
-fn check_cancel(offer: LoanDatum, own_input: Input, tx: Transaction) -> Bool {
+fn check_cancel(
+  offer: LoanDatum,
+  script_hash: ByteArray,
+  tx: Transaction,
+) -> Bool {
   expect Offer { lender, principal, .. } = offer
   and {
-    continuing_at(tx, own_input.output.address) == [],
+    continuing_to_script(tx, script_hash) == [],
     lovelace_to(tx, lender) >= principal,
     signed_by(tx, lender),
   }
@@ -220,8 +256,8 @@ fn check_cancel(offer: LoanDatum, own_input: Input, tx: Transaction) -> Bool {
 
 /// Spending validator for Kolatra fixed-rate collateralised loans.
 /// Parameterised by the Settings NFT that gates `Borrow` while paused.
-/// Exactly one input from this script address is allowed per transaction
-/// (double-satisfaction guard).
+/// Exactly one input whose payment credential is this script is allowed per
+/// transaction (double-satisfaction guard; stake credential ignored).
 validator loan(settings_policy: PolicyId, settings_token_name: AssetName) {
   spend(
     datum: Option<Data>,
@@ -232,20 +268,22 @@ validator loan(settings_policy: PolicyId, settings_token_name: AssetName) {
     expect Some(raw) = datum
     expect loan_datum: LoanDatum = raw
     expect Some(own_input) = find_input(tx.inputs, own_ref)
+    let script_hash = own_script_hash(own_input)
     and {
-      sole_script_input(tx, own_input.output.address, own_ref),
+      sole_script_input(tx, script_hash, own_ref),
       when redeemer is {
         Borrow ->
           check_borrow(
             loan_datum,
             own_input,
+            script_hash,
             tx,
             settings_policy,
             settings_token_name,
           )
-        Repay -> check_repay(loan_datum, own_input, tx)
-        Claim -> check_claim(loan_datum, own_input, tx)
-        Cancel -> check_cancel(loan_datum, own_input, tx)
+        Repay -> check_repay(loan_datum, script_hash, tx)
+        Claim -> check_claim(loan_datum, script_hash, tx)
+        Cancel -> check_cancel(loan_datum, script_hash, tx)
       },
     }
   }
@@ -265,6 +303,10 @@ const script_hash = #"cccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 
 fn script_address() -> Address {
   from_script(script_hash)
+}
+
+fn script_address_staked(stake_vkh: ByteArray) -> Address {
+  from_script(script_hash) |> with_delegation_key(stake_vkh)
 }
 
 fn vk_address(vkh: ByteArray) -> Address {
@@ -298,16 +340,25 @@ fn active_datum(
   }
 }
 
-fn loan_input(ref: OutputReference, datum: LoanDatum, lovelace: Int) -> Input {
+fn loan_input_at(
+  address: Address,
+  ref: OutputReference,
+  datum: LoanDatum,
+  lovelace: Int,
+) -> Input {
   Input {
     output_reference: ref,
     output: Output {
-      address: script_address(),
+      address,
       value: from_lovelace(lovelace),
       datum: InlineDatum(datum),
       reference_script: None,
     },
   }
+}
+
+fn loan_input(ref: OutputReference, datum: LoanDatum, lovelace: Int) -> Input {
+  loan_input_at(script_address(), ref, datum, lovelace)
 }
 
 fn pay(vkh: ByteArray, lovelace: Int) -> Output {
@@ -686,6 +737,66 @@ test fail_repay_double_satisfaction_two_actives() fail {
     validity_range: between(lower, upper),
   }
   run_spend_at(0, active, Repay, tx)
+}
+
+test fail_repay_double_satisfaction_stake_variants() fail {
+  // Same script payment credential, different stake credentials → different
+  // full addresses. Full-address sole-input would miss the second; payment
+  // credential counting must reject this.
+  let start = 1_700_000_000_000
+  let principal = 10_000_000
+  let rate = 1_000
+  let lower = start + 1_000
+  let upper = lower + max_validity_width_ms
+  let active = active_datum(principal, rate, start, 86_400_000, 15_000_000)
+  let owed_one = principal + interest(principal, rate, upper - start)
+  let stake_a = #"11111111111111111111111111111111111111111111111111111111"
+  let stake_b = #"22222222222222222222222222222222222222222222222222222222"
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      loan_input_at(
+        script_address_staked(stake_a),
+        mock_output_reference(0),
+        active,
+        15_000_000,
+      ),
+      loan_input_at(
+        script_address_staked(stake_b),
+        mock_output_reference(1),
+        active,
+        15_000_000,
+      ),
+    ],
+    outputs: [pay(lender_vkh, owed_one), pay(borrower_vkh, 30_000_000)],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(lower, upper),
+  }
+  run_spend_at(0, active, Repay, tx)
+}
+
+test fail_borrow_continuing_changes_stake() fail {
+  // Continuing Active must keep the Offer's full address (staking preserved).
+  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 8_000_000)
+  let stake = #"11111111111111111111111111111111111111111111111111111111"
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      loan_input_at(script_address_staked(stake), own_ref, offer, 5_000_000),
+    ],
+    outputs: [
+      // Same script payment credential, different (no) stake → rejected.
+      lock(active, 8_000_000),
+      pay(borrower_vkh, 5_000_000),
+    ],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow, tx)
 }
 
 // ----- Claim ------------------------------------------------------------------
