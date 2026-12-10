@@ -1,7 +1,7 @@
 {
   "name": "kolatra-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for kolatra — importable as a library",
+  "description": "Off-chain Kolatra loan + contracts-library Settings bindings — importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

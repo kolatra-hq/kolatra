@@ -267,7 +267,6 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
 
 /**
  * Wire up the provider, the wallet, and the Settings instance in `deployment`.
- * Loan Mesh builders land in a follow-up PR.
  */
 export async function createSettingsFromEnv(options: {
   env: GiftCardEnv;

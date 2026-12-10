@@ -85,4 +85,3 @@ The `loan` validator is parameterised by the settings NFT
   address scan.
 - Native-asset principal or collateral (lovelace only in this version).
 - Partial repayments or rate changes after borrow.
-- Off-chain Mesh bindings (separate PR).
