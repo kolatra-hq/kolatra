@@ -125,5 +125,59 @@ describe("MyLoans", () => {
     expect(confirm).toHaveTextContent(/deadline/i);
     expect(confirm).toHaveTextContent(/sign in wallet/i);
   });
+
+  it("keeps Claim disabled for the lender before the deadline", async () => {
+    fetchLoanUtxos.mockResolvedValue([activeLoan]);
+    render(<MyLoans />);
+    const row = await screen.findByTestId("lender-active");
+    expect(screen.getByTestId("lender-claim-tip")).toHaveTextContent(
+      /claim unlocks here/i,
+    );
+    const claim = within(row).getByRole("button", { name: /^claim$/i });
+    expect(claim).toBeDisabled();
+    expect(claim).toHaveAttribute("title", "Available after deadline");
+    expect(within(row).getByTestId("loan-state-active")).toBeInTheDocument();
+  });
+
+  it("enables Claim for the lender only after the deadline", async () => {
+    const user = userEvent.setup();
+    const overdue = {
+      ...activeLoan,
+      datum: {
+        ...activeLoan.datum,
+        startTime: tip - 7_200_000,
+        deadline: tip - 60_000,
+      },
+    };
+    fetchLoanUtxos.mockResolvedValue([overdue]);
+    render(<MyLoans />);
+    const row = await screen.findByTestId("lender-active");
+    expect(within(row).getByTestId("loan-state-claimable")).toBeInTheDocument();
+    const claim = within(row).getByRole("button", { name: /^claim$/i });
+    expect(claim).toBeEnabled();
+    await user.click(claim);
+    const confirm = screen.getByTestId("loan-confirm");
+    expect(confirm).toHaveTextContent(/claim collateral/i);
+    expect(confirm).toHaveTextContent(/after deadline/i);
+  });
+
+  it("does not show a Claim button to the borrower", async () => {
+    appState.keyHash = "borrowerpkh";
+    const overdue = {
+      ...activeLoan,
+      datum: {
+        ...activeLoan.datum,
+        startTime: tip - 7_200_000,
+        deadline: tip - 60_000,
+      },
+    };
+    fetchLoanUtxos.mockResolvedValue([overdue]);
+    render(<MyLoans />);
+    const panel = await screen.findByTestId("my-loans");
+    expect(within(panel).queryByTestId("lender-active")).toBeNull();
+    const loan = await within(panel).findByTestId("borrower-loan");
+    expect(within(loan).getByTestId("loan-state-overdue")).toBeInTheDocument();
+    expect(within(loan).queryByRole("button", { name: /^claim$/i })).toBeNull();
+  });
 });
 
