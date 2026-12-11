@@ -37,3 +37,6 @@ off-chain/settings-launch.tx
 # OS
 .DS_Store
 Thumbs.db
+
+# Local scratch (judge clones, temporary audits)
+.tmp/

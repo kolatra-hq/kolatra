@@ -4,12 +4,13 @@ import { AnalyticsConsentBanner } from "./components/AnalyticsConsentBanner";
 import { ConnectWallet } from "./components/ConnectWallet";
 import { CreateOffer } from "./components/CreateOffer";
 import { GetTestCollateral } from "./components/GetTestCollateral";
+import { HistoryList } from "./components/HistoryList";
 import { MarketList } from "./components/MarketList";
 import { MyLoans } from "./components/MyLoans";
 import { NetworkMismatchBanner } from "./components/NetworkMismatchBanner";
 import { useApp } from "./hooks/useAppContext";
 
-type Tab = "market" | "create" | "mine";
+type Tab = "market" | "history" | "create" | "mine";
 
 export default function App() {
   const { config, configErrors, address, networkMismatchMessage } = useApp();
@@ -18,6 +19,15 @@ export default function App() {
 
   const bump = () => setRefreshKey((n) => n + 1);
   const network = config?.network ?? "preprod";
+
+  const publicTabs = [
+    ["market", "Market"],
+    ["history", "History"],
+  ] as const;
+  const walletTabs = [
+    ["create", "Create offer"],
+    ["mine", "My loans"],
+  ] as const;
 
   return (
     <div className="app-shell">
@@ -76,8 +86,9 @@ export default function App() {
                 Fixed-rate loans on Cardano
               </h1>
               <p className="hero-lede">
-                Browse open offers, lock principal as a lender, or manage your
-                active loans on Cardano {network}.
+                Browse the public Market and History without a wallet. Connect
+                Lace on Cardano {network} to create offers, borrow, repay, or
+                claim.
               </p>
             </div>
             <ConnectWallet />
@@ -88,16 +99,10 @@ export default function App() {
           <NetworkMismatchBanner message={networkMismatchMessage} />
         ) : null}
 
-        {config && address ? (
+        {config ? (
           <>
             <nav className="tabs" aria-label="Primary">
-              {(
-                [
-                  ["market", "Market"],
-                  ["create", "Create offer"],
-                  ["mine", "My loans"],
-                ] as const
-              ).map(([id, label]) => (
+              {publicTabs.map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
@@ -107,11 +112,28 @@ export default function App() {
                   {label}
                 </button>
               ))}
+              {address
+                ? walletTabs.map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={tab === id ? "tab active" : "tab"}
+                      onClick={() => setTab(id)}
+                    >
+                      {label}
+                    </button>
+                  ))
+                : null}
             </nav>
 
             {tab === "market" ? <MarketList onBorrowed={bump} /> : null}
-            {tab === "create" ? <CreateOffer onCreated={bump} /> : null}
-            {tab === "mine" ? <MyLoans refreshKey={refreshKey} /> : null}
+            {tab === "history" ? <HistoryList /> : null}
+            {address && tab === "create" ? (
+              <CreateOffer onCreated={bump} />
+            ) : null}
+            {address && tab === "mine" ? (
+              <MyLoans refreshKey={refreshKey} />
+            ) : null}
             <GetTestCollateral />
           </>
         ) : null}

@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GetTestCollateral } from "./GetTestCollateral";
 
@@ -14,12 +14,17 @@ describe("GetTestCollateral", () => {
     useAppMock.mockReset();
   });
 
+  afterEach(() => {
+    cleanup();
+  });
+
   it("renders Get test collateral on preprod", () => {
     useAppMock.mockReturnValue({
       config: { network: "preprod" },
       wallet: {},
       provider: {},
       canTransact: true,
+      address: "addr_test1…",
     });
     render(<GetTestCollateral />);
     expect(screen.getByTestId("get-test-collateral")).toBeInTheDocument();
@@ -30,12 +35,26 @@ describe("GetTestCollateral", () => {
     expect(screen.queryByText(/Mesh/i)).toBeNull();
   });
 
+  it("hints to connect when disconnected on preprod", () => {
+    useAppMock.mockReturnValue({
+      config: { network: "preprod" },
+      wallet: null,
+      provider: {},
+      canTransact: false,
+      address: null,
+    });
+    render(<GetTestCollateral />);
+    expect(screen.getByTestId("mint-connect-hint")).toBeInTheDocument();
+    expect(screen.getByTestId("mint-test-collateral")).toBeDisabled();
+  });
+
   it("hides on mainnet", () => {
     useAppMock.mockReturnValue({
       config: { network: "mainnet" },
       wallet: {},
       provider: {},
       canTransact: true,
+      address: "addr1…",
     });
     const { container } = render(<GetTestCollateral />);
     expect(container).toBeEmptyDOMElement();
@@ -47,6 +66,7 @@ describe("GetTestCollateral", () => {
       wallet: {},
       provider: {},
       canTransact: true,
+      address: "addr_test1…",
     });
     const { container } = render(<GetTestCollateral />);
     expect(container).toBeEmptyDOMElement();

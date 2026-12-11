@@ -20,6 +20,11 @@ On-chain: Aiken · Off-chain: MeshJS · dApp: Vite + React (CIP-30) · Network d
 | **https://kolatra.com** | Marketing site (static), when deployed |
 | Local dApp | `just frontend` after a Demeter or Blockfrost key (below) |
 
+**Public (no wallet):** open https://app.kolatra.com and use tabs **Market**
+(open offers) and **History** (Offer / Borrowed / Repaid / Claimed / Cancelled
+from the loan script address via `/api/blockfrost`). Connect a wallet only to
+act (create, borrow, repay, claim, cancel, mint test collateral).
+
 **Wallet:** any CIP-30 wallet on **Preprod** (Lace recommended and tested). Fund
 from the
 [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).

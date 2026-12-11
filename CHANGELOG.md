@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Public **Market** + **History** without wallet (2026-12-11): tabs readable via
+  `/api/blockfrost`; wallet only to act. History classifies loan-script txs
+  (Offer / Borrowed / Repaid / Claimed / Cancelled) from datum + redeemer Constr
+  index; newest first with Cardanoscan links. Unit tests cover decode against
+  live lifecycle CBOR samples. Disconnected preprod hint for **Get test
+  collateral**. QA.md / README updated. `.gitignore` includes `.tmp/`.
 - Root [`LICENSE`](LICENSE) (2026-12-11): Business Source License 1.1
   (mariadb.com/bsl11). Licensor Joel Domenech; Licensed Work Kolatra (c) 2026;
   Additional Use Grant for non-production (evaluation, testing, education,
