@@ -13,7 +13,7 @@ import { formatWalletError } from "../lib/wallet-errors";
  * (Lace recommended). Hidden on mainnet / preview.
  */
 export function GetTestCollateral() {
-  const { config, wallet, provider, canTransact } = useApp();
+  const { config, wallet, provider, canTransact, address } = useApp();
   const network = config?.network ?? "preprod";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +59,11 @@ export function GetTestCollateral() {
           </p>
         </div>
       </header>
+      {!address ? (
+        <p className="muted tip" data-testid="mint-connect-hint">
+          Connect Lace on Preprod to enable <strong>Get test collateral</strong>.
+        </p>
+      ) : null}
       <div className="form-actions">
         <button
           type="button"

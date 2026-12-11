@@ -83,16 +83,16 @@ Do cases in this order so the 90s claim wait overlaps other work:
 
 ## Cases
 
-### QA-01 — Load dApp (disconnected)
+### QA-01 — Load dApp (disconnected) + public Market/History
 
 | | |
 |--|--|
 | **ID** | QA-01 |
 | **Preconditions** | Lace installed; **not** connected to the site. |
-| **Steps** | 1. Open https://app.kolatra.com. 2. Wait until the page finishes loading. 3. If an analytics banner appears, click **Decline** or **Accept** (note which). |
-| **Expected** | Header brand lockup **Kolatra**; headline **Fixed-rate loans on Cardano**; section heading **Connect wallet**; subtitle *Any CIP-30 wallet. Lace is recommended and tested; other wallets should work but haven't been tested yet.* (no word “Mesh”); no blank white page. |
-| **PASS when** | All of the Expected texts/elements are visible. |
-| **FAIL** | Blank page, missing headline, or missing **Connect wallet**. |
+| **Steps** | 1. Open https://app.kolatra.com. 2. Wait until the page finishes loading. 3. If an analytics banner appears, click **Decline** or **Accept** (note which). 4. Confirm tabs **Market** and **History** are visible **without** connecting. 5. Click **Market** — open offers table or empty copy loads (no wallet). 6. Click **History** — history table, empty copy, or loading appears (no wallet). 7. Confirm **Get test collateral** shows hint *Connect Lace on Preprod to enable Get test collateral* (button disabled). |
+| **Expected** | Header brand lockup **Kolatra**; headline **Fixed-rate loans on Cardano**; section heading **Connect wallet**; subtitle *Any CIP-30 wallet. Lace is recommended and tested; other wallets should work but haven't been tested yet.* (no word “Mesh”); tabs **Market** + **History** usable disconnected; **Create offer** / **My loans** hidden until connect. |
+| **PASS when** | Expected texts visible **and** Market/History work without wallet. |
+| **FAIL** | Blank page; Market/History require connect; or Create offer visible while disconnected. |
 | **Screenshots** | `QA-01_dapp_disconnected.png` |
 
 ### QA-02 — Connect Lace (preprod)
@@ -242,7 +242,7 @@ Run this **before** QA-03 so the wait overlaps later cases. Record results under
 
 | ID | PASS/FAIL | Screenshot files | Tx hash (if any) | Notes |
 |----|-----------|------------------|------------------|-------|
-| QA-01 | | `QA-01_dapp_disconnected.png` | — | |
+| QA-01 | | `QA-01_dapp_disconnected.png` | — | Public Market+History |
 | QA-02 | | `QA-02_lace_connected.png` | — | |
 | QA-03 | | `QA-03_create-offer_confirmed.png` | | Offer B |
 | QA-04 | | `QA-04_borrow_confirmed.png` | | Offer B |

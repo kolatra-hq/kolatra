@@ -113,7 +113,10 @@ export function MarketList({ onBorrowed }: Props) {
       <header className="panel-head">
         <div>
           <h2>Open offers</h2>
-          <p>Fixed-rate principal locked by lenders. Borrow against collateral.</p>
+          <p>
+            Public read-only market via the chain proxy. Connect a wallet to
+            borrow against collateral.
+          </p>
         </div>
         <button type="button" className="btn ghost" onClick={() => void reload()} disabled={loading}>
           Refresh
@@ -248,7 +251,9 @@ export function MarketList({ onBorrowed }: Props) {
       )}
 
       {!address ? (
-        <p className="muted tip">Connect a wallet to borrow against an offer.</p>
+        <p className="muted tip" data-testid="market-connect-tip">
+          Browsing without a wallet. Connect Lace to borrow against an offer.
+        </p>
       ) : null}
     </section>
   );
