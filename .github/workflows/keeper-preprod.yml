@@ -1,13 +1,13 @@
 name: keeper-preprod
 
-# Mesh top-up for the faucet-gated demo market (KOL offers <100 ₳).
-# Cloudflare Worker `kolatra-keeper` provides the */10 cron ack; this workflow
-# performs the Cardano transactions (Workers cannot generate Mesh Wasm).
+# Mesh top-up for the faucet-gated demo market (KOL offers <100 ₳ + claim expired).
+# Cloudflare Worker `kolatra-keeper` Cron triggers this via workflow_dispatch
+# (repo schedule alone is unreliable). Workers cannot generate Mesh Wasm.
 
 on:
+  workflow_dispatch:
   schedule:
     - cron: "*/10 * * * *"
-  workflow_dispatch:
 
 permissions:
   contents: read

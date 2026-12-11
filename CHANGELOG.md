@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Keeper reliability (2026-12-11): `kolatra-keeper` Cron dispatches
+  `keeper-preprod.yml` via GitHub `workflow_dispatch` (`KEEPER_GITHUB_TOKEN`),
+  then acks Pages; top-up script also Claims expired seed-lender Actives.
+  Docs: `docs/keeper.md`.
+
 ### Fixed
 
 - Landing preprod addresses (2026-12-11): replace retired v1 loan script with

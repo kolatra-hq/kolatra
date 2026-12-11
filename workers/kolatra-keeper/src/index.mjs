@@ -1,15 +1,19 @@
 /**
- * Cloudflare Worker Cron (every 10 minutes): schedule heartbeat for the
- * faucet-gated demo market keeper.
+ * Cloudflare Worker Cron (every 10 minutes): keep the faucet-gated demo market
+ * liquid by dispatching GitHub Actions Mesh top-up.
  *
  * Mesh/Cardano tx building needs dynamic WebAssembly, which the Workers
  * runtime rejects ("Wasm code generation disallowed"). Heavy top-up therefore
- * runs on Node via `just keeper-preprod` / GitHub Actions
- * `.github/workflows/keeper-preprod.yml`. This Worker:
- *   1) POSTs `https://app.kolatra.com/api/keeper` (Pages ack + shared secret)
- *   2) Exposes `POST /run` for manual ticks
+ * runs on Node via GitHub Actions `.github/workflows/keeper-preprod.yml`.
  *
- * Secrets: KEEPER_CRON_SECRET (and optional KEEPER_ACK_URL).
+ * This Worker on each cron tick:
+ *   1) POSTs workflow_dispatch to that Actions workflow (requires
+ *      `KEEPER_GITHUB_TOKEN` fine-grained PAT with Actions:write)
+ *   2) POSTs `https://app.kolatra.com/api/keeper` (Pages ack + shared secret)
+ *   3) Exposes `POST /run` for manual ticks
+ *
+ * Secrets: KEEPER_CRON_SECRET, KEEPER_GITHUB_TOKEN
+ * Optional: KEEPER_ACK_URL, GITHUB_OWNER, GITHUB_REPO, KEEPER_WORKFLOW, GITHUB_REF
  */
 
 function json(data, status = 200) {
@@ -19,7 +23,41 @@ function json(data, status = 200) {
   });
 }
 
-async function tick(env) {
+async function dispatchWorkflow(env) {
+  const token = (env.KEEPER_GITHUB_TOKEN ?? "").trim();
+  if (!token) {
+    console.log("keeper_dispatch skipped: KEEPER_GITHUB_TOKEN not set");
+    return { ok: false, skipped: true, reason: "KEEPER_GITHUB_TOKEN not set" };
+  }
+  const owner = (env.GITHUB_OWNER ?? "kolatra-hq").trim();
+  const repo = (env.GITHUB_REPO ?? "kolatra").trim();
+  const workflow = (env.KEEPER_WORKFLOW ?? "keeper-preprod.yml").trim();
+  const ref = (env.GITHUB_REF ?? "main").trim();
+  const url = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${workflow}/dispatches`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "kolatra-keeper",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ ref }),
+  });
+  const body = await res.text();
+  console.log(
+    `keeper_dispatch status=${res.status} workflow=${workflow} ref=${ref}`,
+  );
+  if (res.status !== 204 && !res.ok) {
+    throw new Error(
+      `workflow_dispatch failed status=${res.status} body=${body.slice(0, 160)}`,
+    );
+  }
+  return { ok: true, status: res.status, workflow, ref };
+}
+
+async function ackPages(env) {
   const secret = (env.KEEPER_CRON_SECRET ?? "").trim();
   if (!secret) throw new Error("KEEPER_CRON_SECRET not configured");
   const url = (
@@ -41,6 +79,12 @@ async function tick(env) {
   return { ok: true, status: res.status, body: body.slice(0, 200) };
 }
 
+async function tick(env) {
+  const dispatch = await dispatchWorkflow(env);
+  const ack = await ackPages(env);
+  return { ok: true, dispatch, ack };
+}
+
 export default {
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(
@@ -52,14 +96,14 @@ export default {
     );
   },
 
-  async fetch(request, env, ctx) {
+  async fetch(request, env, _ctx) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
       return json({
         ok: true,
         service: "kolatra-keeper",
         schedule: "*/10 * * * *",
-        mode: "ack",
+        mode: "dispatch+ack",
         docs: "docs/keeper.md",
       });
     }
