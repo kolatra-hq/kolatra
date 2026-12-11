@@ -46,3 +46,8 @@ Thumbs.db
 
 # Wrangler local cache / state
 .wrangler/
+
+# Keeper Worker local install
+workers/kolatra-keeper/node_modules/
+workers/kolatra-keeper/.wrangler/
+
