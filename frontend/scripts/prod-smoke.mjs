@@ -135,8 +135,9 @@ async function main() {
     if (!connectVisible) {
       fail('connect-wallet UI not visible (expected text "Connect wallet")');
     }
-    if (!heroBox || !mainBox || !viewport) {
-      fail("could not measure hero/main bounding boxes");
+    const topbarBox = await page.locator("header.topbar").boundingBox();
+    if (!heroBox || !mainBox || !viewport || !topbarBox) {
+      fail("could not measure hero/main/topbar bounding boxes");
     } else {
       const mainCenterX = mainBox.x + mainBox.width / 2;
       const viewportCenterX = viewport.width / 2;
@@ -148,6 +149,19 @@ async function main() {
       if (heroBox.width < 640) {
         fail(
           `hero too narrow for desktop (width=${heroBox.width.toFixed(1)}; expected full --k-max column)`,
+        );
+      }
+      if (topbarBox.height > 120) {
+        fail(
+          `topbar stretched (height=${topbarBox.height.toFixed(1)}; expected ≤120 — empty hero gap)`,
+        );
+      }
+      // Main must start immediately under the header (flex shell). Hero may sit
+      // below optional banners (config error / network mismatch) inside main.
+      const mainGap = mainBox.y - (topbarBox.y + topbarBox.height);
+      if (mainGap > 8) {
+        fail(
+          `excess gap between header and main (gap=${mainGap.toFixed(1)}px; expected ≤8)`,
         );
       }
     }

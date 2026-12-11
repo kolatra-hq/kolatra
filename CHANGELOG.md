@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- dApp shell layout (2026-12-11): flex column instead of 3-row grid so consent +
+  header no longer inherit the `1fr` stretch (~200–300px empty under the
+  topbar border).
 - dApp layout follow-up (2026-12-11): real hero headline (“Fixed-rate loans on
   Cardano”) in a landing-style two-column hero; full-width within `--k-max`
   (no ~450px left stub); consent Accept uses primary button; prod smoke checks
