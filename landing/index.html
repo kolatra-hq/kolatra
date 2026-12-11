@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kolatra — Fixed-rate loans on Cardano</title>
+    <title>Kolatra — Fixed-rate collateralised lending on Cardano</title>
     <meta
       name="description"
-      content="Kolatra is fixed-rate, fixed-term collateralised lending on Cardano. Lenders post offers; borrowers lock collateral, repay or face claim."
+      content="Kolatra is fixed-rate collateralised lending on Cardano preprod. Offer, borrow, repay or claim — Lace is recommended and tested."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#F7F9FD" media="(prefers-color-scheme: light)" />
@@ -23,31 +23,33 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Kolatra" />
     <meta property="og:url" content="https://kolatra.com/" />
-    <meta property="og:title" content="Kolatra — Fixed-rate loans on Cardano" />
+    <meta property="og:title" content="Kolatra — Fixed-rate collateralised lending on Cardano" />
     <meta
       property="og:description"
-      content="Fixed-rate, fixed-term collateralised lending on Cardano. Offer, borrow, repay — or claim."
+      content="Fixed-rate collateralised lending on Cardano preprod. Offer, borrow, repay or claim."
     />
     <meta property="og:image" content="https://kolatra.com/og.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Kolatra — Fixed-rate loans on Cardano" />
+    <meta property="og:image:alt" content="Kolatra — Fixed-rate collateralised lending on Cardano" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Kolatra — Fixed-rate loans on Cardano" />
+    <meta name="twitter:title" content="Kolatra — Fixed-rate collateralised lending on Cardano" />
     <meta
       name="twitter:description"
-      content="Fixed-rate, fixed-term collateralised lending on Cardano."
+      content="Fixed-rate collateralised lending on Cardano preprod."
     />
     <meta name="twitter:image" content="https://kolatra.com/og.png" />
-    <meta name="twitter:image:alt" content="Kolatra — Fixed-rate loans on Cardano" />
+    <meta name="twitter:image:alt" content="Kolatra — Fixed-rate collateralised lending on Cardano" />
 
     <link rel="preload" href="./assets/fonts/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./assets/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./assets/fonts/fonts.css" />
     <link rel="stylesheet" href="./assets/tokens.css" />
     <link rel="stylesheet" href="./styles.css" />
+    <script src="./analytics-config.js" defer></script>
+    <script src="./analytics.js" defer></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -59,6 +61,7 @@
           <a href="#how">How it works</a>
           <a href="#safety">Safety</a>
           <a href="#references">References</a>
+          <a href="https://app.kolatra.com">History</a>
         </nav>
         <a class="btn btn--primary btn--sm" href="https://app.kolatra.com">Launch app</a>
       </div>
@@ -67,13 +70,15 @@
     <main id="main">
       <section class="hero wrap" aria-labelledby="hero-title">
         <div class="hero__copy">
-          <h1 id="hero-title">Fixed-rate, <span class="nowrap">fixed-term</span> lending on Cardano</h1>
+          <p class="hero__eyebrow">Cardano preprod</p>
+          <h1 id="hero-title">Fixed-rate collateralised lending on Cardano</h1>
           <p class="hero__lede">
-            Collateralised loans with a rate and deadline set at offer — no floating
-            surprises while the loan is live.
+            Lock a rate and term at offer. Borrowers post collateral, then repay
+            on time — or lenders claim after the deadline.
           </p>
           <div class="cta-row">
             <a class="btn btn--primary" href="https://app.kolatra.com">Launch app</a>
+            <a class="btn btn--ghost" href="https://app.kolatra.com">History</a>
             <a
               class="btn btn--ghost"
               href="https://github.com/kolatra-hq/kolatra"
@@ -86,8 +91,7 @@
       <section class="how wrap" id="how" aria-labelledby="how-title">
         <h2 id="how-title">How it works</h2>
         <p class="section__intro">
-          One scripted loan path on preprod today: lock terms as an Offer, borrow
-          against collateral, then settle.
+          One scripted path on Cardano preprod: Offer, Borrow, then Repay or Claim.
         </p>
         <ol class="steps">
           <li>
@@ -113,10 +117,11 @@
           <li>
             <span class="steps__n">03</span>
             <div>
-              <strong>Repay · Claim · Cancel</strong>
+              <strong>Repay or Claim</strong>
               <p>
-                Repay before the deadline (interest to the validity upper bound), let
-                the lender claim after expiry, or cancel an unfilled Offer.
+                Repay before the deadline (interest to the validity upper bound), or
+                let the lender claim collateral after expiry. Unfilled Offers can
+                still be cancelled.
               </p>
             </div>
           </li>
@@ -247,17 +252,19 @@
       <section class="final wrap" id="try" aria-labelledby="final-title">
         <h2 id="final-title">Try it on preprod</h2>
         <p class="section__intro">
-          Use Lace or Eternl on Preprod. Fund from the
+          Any CIP-30 wallet works. Lace is recommended and tested on Preprod.
+          Fund from the
           <a href="https://docs.cardano.org/cardano-testnets/tools/faucet"
             >Cardano testnet faucet</a
           >.
         </p>
         <div class="cta-row">
           <a class="btn btn--primary" href="https://app.kolatra.com">Launch app</a>
+          <a class="btn btn--ghost" href="https://app.kolatra.com">History</a>
           <a
             class="btn btn--ghost"
             href="https://github.com/kolatra-hq/kolatra"
-            >View source</a
+            >GitHub</a
           >
         </div>
       </section>
@@ -265,9 +272,11 @@
 
     <footer class="site-footer">
       <div class="wrap">
-        <span>Kolatra · Cardano preprod</span>
+        <span>Kolatra · Cardano preprod · <a href="https://github.com/kolatra-hq/kolatra/blob/main/LICENSE">BUSL-1.1</a></span>
         <nav aria-label="Footer">
           <a href="https://app.kolatra.com">App</a>
+          ·
+          <a href="https://app.kolatra.com">History</a>
           ·
           <a href="https://github.com/kolatra-hq/kolatra">GitHub</a>
           ·
