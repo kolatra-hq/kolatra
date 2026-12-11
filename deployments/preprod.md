@@ -17,6 +17,7 @@ Public identifiers for Cardano **preprod**. Safe to commit.
 | Seed UTxO | `d1144113a745a18b6c9f7f639e84c922fe556a5e404f923cf1d65fd3c65a1dc0#0` |
 | Settings launch tx | [`3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536`](https://preprod.cardanoscan.io/transaction/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536) |
 | Recorded at (UTC) | 2026-12-11T16:52:07.608Z |
+| Shared test-assets policy (preprod only) | `def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea` — always-true Aiken `test_assets`; mints `$KOL` + `KolatraDemoNft1–3`. **Never mainnet.** |
 
 ## Smoke
 

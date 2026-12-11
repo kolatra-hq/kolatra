@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shared preprod test-assets policy (2026-12-11): always-true Aiken
+  `test_assets` mint so Get test assets and market seeds share one policy id
+  (`def68337…88ea`). Mints 1000 `$KOL` + fixed `KolatraDemoNft1–3`. Cancel +
+  reseed market offers under that policy (KOL mix + 3 NFT offers). CIP-25
+  strings stay ≤64 UTF-8 bytes.
+
 - Get test assets CIP-25 metadata (2026-12-11): keep every label-721 string
   ≤64 UTF-8 bytes (chunk longer text). Fixes Lace submit failure
   `text longer than 64 bytes` on the NFT description.

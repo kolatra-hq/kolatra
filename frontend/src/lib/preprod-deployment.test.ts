@@ -25,5 +25,11 @@ describe("preprod deployment single source", () => {
     expect(PREPROD_LOAN_DEFAULTS.address).not.toBe(
       deployment.legacyLoan?.address,
     );
+    expect(PREPROD_DEPLOYMENT.testAssets.policyId).toMatch(/^[0-9a-f]{56}$/);
+    if (deployment.testAssets?.policyId) {
+      expect(PREPROD_DEPLOYMENT.testAssets.policyId).toBe(
+        deployment.testAssets.policyId,
+      );
+    }
   });
 });

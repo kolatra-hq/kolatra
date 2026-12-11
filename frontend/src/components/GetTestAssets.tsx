@@ -12,8 +12,8 @@ import { formatWalletError } from "../lib/wallet-errors";
 const LAST_POLICY_KEY = "kolatra.preprodTestAssetsPolicy";
 
 /**
- * Preprod-only: mint 1000 $KOL + one Kolatra test NFT (Lace).
- * Replaces the old Get test collateral control.
+ * Preprod-only: mint 1000 $KOL + three fixed demo NFTs under the shared
+ * always-true policy (Lace). Same policy id as market seed offers.
  */
 export function GetTestAssets() {
   const { config, wallet, provider, canTransact, address, afterSubmit } =
@@ -58,7 +58,11 @@ export function GetTestAssets() {
         );
         localStorage.setItem(
           "kolatra.preprodTestNftName",
-          result.nftAssetName,
+          result.nftAssetNames[0] ?? "KolatraDemoNft1",
+        );
+        localStorage.setItem(
+          "kolatra.preprodTestNftNames",
+          JSON.stringify(result.nftAssetNames),
         );
       } catch {
         // ignore storage errors
@@ -76,7 +80,7 @@ export function GetTestAssets() {
       <div className="secondary-strip-row">
         <p className="muted tip" data-testid="mint-connect-hint">
           {address
-            ? "Preprod-only: mint 1000 $KOL + one Kolatra test NFT for collateral QA."
+            ? "Preprod-only: mint 1000 $KOL + KolatraDemoNft1–3 (shared policy) for market collateral."
             : "Connect Lace on Preprod to enable Get test assets."}
         </p>
         <button
