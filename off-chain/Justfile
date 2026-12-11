@@ -80,5 +80,10 @@ smoke-preprod: build
 preprod-status: build
     node scripts/preprod-status.mjs
 
+# Preprod-only mint of KolatraTestCollateral (ForgeScript one-signature).
+# Needs DEMETER_API_KEY or BLOCKFROST_PROJECT_ID + MNEMONIC. Never prints secrets.
+mint-test-collateral: build
+    node scripts/mint-test-collateral.mjs
+
 clean:
     @rm -rf node_modules dist

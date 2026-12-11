@@ -57,11 +57,16 @@ test-frontend: build-off-chain
 # Local dApp against preprod: build blueprint/off-chain, sync public Settings
 # from deployments/preprod.json when present, then Vite dev. Paste a server-side
 # DEMETER_API_KEY or BLOCKFROST_PROJECT_ID into frontend/.env.local (never VITE_).
-# Use Lace or Eternl on Preprod.
+# Lace recommended and tested on Preprod (any CIP-30 should work).
 frontend: build-on-chain build-off-chain
     @echo '{{BOLD + CYAN}}▶ frontend · prepare env + Vite dev (preprod){{NORMAL}}'
     node scripts/prepare-frontend-env.mjs
     @just -f frontend/Justfile dev
+
+# Preprod-only: mint KolatraTestCollateral NFT (MNEMONIC + provider key).
+mint-test-collateral: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ preprod · mint test collateral NFT{{NORMAL}}'
+    @just -f off-chain/Justfile mint-test-collateral
 
 # Static marketing site for kolatra.com (separate CF Pages project from the dApp).
 landing:
