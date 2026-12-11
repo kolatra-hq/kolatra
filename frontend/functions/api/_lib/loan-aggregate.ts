@@ -1,12 +1,16 @@
 /**
  * Server-side Market + History aggregators: paced Blockfrost reads, decode once,
  * return a single JSON payload. Used by Pages Functions and local Vite.
+ *
+ * CF Pages free tier: ≤50 subrequests / invocation. Cold History must stay under
+ * MAX_UPSTREAM_CALLS_PER_BUILD (regression <45) via tx cap + per-tx event cache.
  */
 import {
   classifyLoanTx,
   termsFromLoanDatum,
   type BlockfrostAddressTx,
   type BlockfrostRedeemer,
+  type BlockfrostTxUtxo,
   type BlockfrostTxUtxos,
   type HistoryEvent,
 } from "../../../src/lib/history-decode";
@@ -28,11 +32,16 @@ import {
 export const AGGREGATE_FRESH_MS = 60_000;
 /** Serve stale up to this long when upstream fails. */
 export const AGGREGATE_STALE_MS = 5 * 60_000;
+/** Max address txs enriched per cold History build (CF subrequest budget). */
+export const HISTORY_TX_CAP = 12;
+/** Hard ceiling on real upstream fetches per aggregate build (excl. cache hits). */
+export const MAX_UPSTREAM_CALLS_PER_BUILD = 44;
+/** Bump to invalidate edge/list cache after budget-safe redesign. */
+export const AGGREGATE_CACHE_VERSION = 3;
 
 export type AggregateEnv = ProxyEnv & {
   LOAN_SCRIPT_ADDRESS?: string;
   LOAN_SCRIPT_HASH?: string;
-  /** Optional public fallbacks mirrored from Vite build. */
   VITE_LOAN_SCRIPT_ADDRESS?: string;
   VITE_LOAN_SCRIPT_HASH?: string;
 };
@@ -45,12 +54,13 @@ export type AggregateCacheLike = {
 export type AggregateOptions = {
   fetchImpl?: typeof fetch;
   cache?: AggregateCacheLike | null;
-  /** In-memory fallback when Cache API absent (Vite / tests). */
   memory?: InMemoryLruTtlCache;
   upstreamBucket?: UpstreamTokenBucket;
   sleep?: (ms: number) => Promise<void>;
   nowMs?: () => number;
   waitUntil?: (p: Promise<unknown>) => void;
+  /** Shared mutable counter for regression tests. */
+  upstreamCallCounter?: { count: number };
 };
 
 const defaultBucket: UpstreamTokenBucket = {
@@ -61,16 +71,30 @@ const defaultMemory = new InMemoryLruTtlCache({ maxEntries: 1_000 });
 
 type ListCacheEntry = { body: string; storedAt: number };
 const defaultListCache = new Map<string, ListCacheEntry>();
+/** Last successful aggregate bodies (survives stale window). */
+const defaultLastGood = new Map<string, string>();
+/** In-memory classified History events by tx (immutable once known). */
+const defaultTxEventCache = new Map<
+  string,
+  { event: HistoryJsonEvent | null }
+>();
 
-/** Test helper. */
+/** Test helper — wipe list SWR, last-good, bf memory, and per-tx events. */
 export function clearAggregateListCacheForTests(): void {
   defaultListCache.clear();
   defaultMemory.clear();
+  defaultLastGood.clear();
+  defaultTxEventCache.clear();
 }
 
-/** Clear only upstream GET memory (keep aggregate list SWR entries). */
 export function clearAggregateUpstreamMemoryForTests(): void {
   defaultMemory.clear();
+}
+
+/** Drop list SWR only (keep immutable per-tx event cache). */
+export function clearAggregateListOnlyForTests(): void {
+  defaultListCache.clear();
+  defaultLastGood.clear();
 }
 
 /** Public preprod loan script (deployments/preprod.json) — safe to embed. */
@@ -100,7 +124,6 @@ export function resolveLoanScripts(env: AggregateEnv): {
   )
     .trim()
     .toLowerCase();
-  // Public preprod defaults so Pages works without extra CF vars.
   if ((!loanAddress || !loanScriptHash) && network === "preprod") {
     loanAddress = loanAddress || PREPROD_LOAN_DEFAULTS.address;
     loanScriptHash = loanScriptHash || PREPROD_LOAN_DEFAULTS.scriptHash;
@@ -129,6 +152,7 @@ export type HistoryAggregateBody = {
   fetchedAt: number;
   stale: boolean;
   loanAddress: string;
+  upstreamCalls?: number;
 };
 
 export type MarketOfferJson = {
@@ -147,6 +171,7 @@ export type MarketAggregateBody = {
   fetchedAt: number;
   stale: boolean;
   loanAddress: string;
+  upstreamCalls?: number;
 };
 
 function historyToJson(e: HistoryEvent): HistoryJsonEvent {
@@ -183,6 +208,7 @@ type UpstreamGet = (path: string) => Promise<{
 function createUpstreamGetter(
   upstream: UpstreamConfig,
   opts: AggregateOptions,
+  budget: { count: number; max: number },
 ): UpstreamGet {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const cache = opts.cache ?? null;
@@ -191,6 +217,7 @@ function createUpstreamGetter(
   const sleep =
     opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const nowMs = opts.nowMs ?? (() => Date.now());
+  const counter = opts.upstreamCallCounter;
 
   return async (path: string) => {
     const cleaned = path.replace(/^\/+/, "");
@@ -214,20 +241,31 @@ function createUpstreamGetter(
       };
     }
 
+    if (budget.count >= budget.max) {
+      throw Object.assign(new Error("upstream-budget"), { status: 503 });
+    }
+
     const gotSlot = await acquireUpstreamSlot(bucket, sleep, nowMs);
     if (!gotSlot) {
       throw Object.assign(new Error("upstream-pace"), { status: 429 });
     }
 
+    budget.count += 1;
+    if (counter) counter.count = budget.count;
+
     const headers = new Headers(upstream.headers);
     headers.set("accept", "application/json");
-    const res = await fetchImpl(url, { method: "GET", headers, redirect: "manual" });
+    const res = await fetchImpl(url, {
+      method: "GET",
+      headers,
+      redirect: "manual",
+    });
     const text = await res.text();
     let json: unknown = null;
     try {
       json = text ? JSON.parse(text) : null;
     } catch {
-      json = { raw: text };
+      json = null;
     }
 
     if (res.status >= 200 && res.status < 300) {
@@ -240,7 +278,6 @@ function createUpstreamGetter(
           "X-Kolatra-Cache-TTL": String(ttl),
         },
       });
-      // Never cache errors; immutable long for txs/datum.
       const put = memory.put(cacheKey, cached.clone());
       if (cache) {
         const edgePut = cache.put(cacheKey, cached.clone());
@@ -262,13 +299,143 @@ function createUpstreamGetter(
   };
 }
 
+function isNotFound(err: unknown): boolean {
+  const status =
+    err && typeof err === "object" && "status" in err
+      ? Number((err as { status: number }).status)
+      : 0;
+  return status === 404;
+}
+
+function rethrowUnlessNotFound(err: unknown): void {
+  if (isNotFound(err)) return;
+  throw err;
+}
+
+function txEventCacheKey(txHash: string): string {
+  return `https://aggregate.local/tx-event/v${AGGREGATE_CACHE_VERSION}/${txHash}`;
+}
+
+async function readTxEvent(
+  cache: AggregateCacheLike | null | undefined,
+  txHash: string,
+): Promise<{ hit: true; event: HistoryJsonEvent | null } | { hit: false }> {
+  const mem = defaultTxEventCache.get(txHash);
+  if (mem) return { hit: true, event: mem.event };
+  if (cache) {
+    const res = await cache.match(new Request(txEventCacheKey(txHash)));
+    if (res && res.status === 200) {
+      try {
+        const parsed = (await res.json()) as { event: HistoryJsonEvent | null };
+        defaultTxEventCache.set(txHash, { event: parsed.event });
+        return { hit: true, event: parsed.event };
+      } catch {
+        // fall through
+      }
+    }
+  }
+  return { hit: false };
+}
+
+async function storeTxEvent(
+  cache: AggregateCacheLike | null | undefined,
+  txHash: string,
+  event: HistoryJsonEvent | null,
+  waitUntil?: (p: Promise<unknown>) => void,
+): Promise<void> {
+  defaultTxEventCache.set(txHash, { event });
+  if (!cache) return;
+  const res = new Response(JSON.stringify({ event }), {
+    status: 200,
+    headers: {
+      "content-type": "application/json",
+      "Cache-Control": "public, max-age=86400, immutable",
+    },
+  });
+  const p = cache.put(new Request(txEventCacheKey(txHash)), res);
+  if (waitUntil) waitUntil(p);
+  else await p;
+}
+
+/** Collect only loan-relevant datum hashes (keeps cold builds lean). */
+function relevantDatumHashes(
+  loanAddress: string,
+  utxos: BlockfrostTxUtxos,
+  redeemers: BlockfrostRedeemer[],
+): string[] {
+  const hashes = new Set<string>();
+  for (const red of redeemers) {
+    const h = red.redeemer_data_hash ?? red.datum_hash;
+    if (h) hashes.add(h);
+  }
+  const consider = (o: BlockfrostTxUtxo) => {
+    if (o.address === loanAddress && o.data_hash) hashes.add(o.data_hash);
+  };
+  for (const o of utxos.outputs) consider(o);
+  for (const o of utxos.inputs) consider(o);
+  return [...hashes];
+}
+
+async function enrichOneTx(
+  get: UpstreamGet,
+  row: BlockfrostAddressTx,
+  loanAddress: string,
+  loanScriptHash: string,
+): Promise<HistoryJsonEvent | null> {
+  let utxos: BlockfrostTxUtxos;
+  try {
+    const u = await get(`txs/${row.tx_hash}/utxos`);
+    utxos = u.json as BlockfrostTxUtxos;
+  } catch (err) {
+    rethrowUnlessNotFound(err);
+    return null;
+  }
+
+  let redeemers: BlockfrostRedeemer[] = [];
+  try {
+    const r = await get(`txs/${row.tx_hash}/redeemers`);
+    const raw = r.json;
+    redeemers = Array.isArray(raw)
+      ? (raw as BlockfrostRedeemer[])
+      : raw
+        ? [raw as BlockfrostRedeemer]
+        : [];
+  } catch (err) {
+    rethrowUnlessNotFound(err);
+    redeemers = [];
+  }
+
+  const datumByHash: Record<string, unknown> = {};
+  for (const h of relevantDatumHashes(loanAddress, utxos, redeemers)) {
+    try {
+      const d = await get(`scripts/datum/${h}`);
+      datumByHash[h] = d.json;
+    } catch (err) {
+      rethrowUnlessNotFound(err);
+    }
+  }
+
+  const event = classifyLoanTx({
+    txHash: row.tx_hash,
+    blockTime: row.block_time,
+    loanAddress,
+    loanScriptHash,
+    utxos,
+    redeemers,
+    datumByHash,
+  });
+  return event ? historyToJson(event) : null;
+}
+
 async function buildHistory(
   get: UpstreamGet,
   loanAddress: string,
   loanScriptHash: string,
   limit: number,
+  opts: AggregateOptions,
+  budget: { count: number; max: number },
 ): Promise<Omit<HistoryAggregateBody, "fetchedAt" | "stale">> {
-  const pageSize = Math.min(100, Math.max(1, limit));
+  const pageSize = Math.min(HISTORY_TX_CAP, Math.max(1, limit));
   const list = await get(
     `addresses/${loanAddress}/transactions?count=${pageSize}&page=1&order=desc`,
   );
@@ -276,82 +443,28 @@ async function buildHistory(
     ? (list.json as BlockfrostAddressTx[])
     : [];
   const exhausted = rows.length < pageSize;
-  const events: HistoryEvent[] = [];
-
-  const isNotFound = (err: unknown): boolean => {
-    const status =
-      err && typeof err === "object" && "status" in err
-        ? Number((err as { status: number }).status)
-        : 0;
-    return status === 404;
-  };
-  const rethrowUnlessNotFound = (err: unknown): void => {
-    if (isNotFound(err)) return;
-    throw err;
-  };
+  const events: HistoryJsonEvent[] = [];
 
   for (const row of rows.slice(0, pageSize)) {
-    const txHash = row.tx_hash;
-    let utxos: BlockfrostTxUtxos;
-    let redeemers: BlockfrostRedeemer[] = [];
-    try {
-      const u = await get(`txs/${txHash}/utxos`);
-      utxos = u.json as BlockfrostTxUtxos;
-    } catch (err) {
-      // Skip missing txs only; never swallow 429/5xx into a cached partial list.
-      rethrowUnlessNotFound(err);
+    // Leave headroom: need ≥2 slots for utxos+redeemers on a miss.
+    if (budget.count >= budget.max - 1) break;
+
+    const cached = await readTxEvent(opts.cache, row.tx_hash);
+    if (cached.hit) {
+      if (cached.event) events.push(cached.event);
       continue;
     }
-    try {
-      const r = await get(`txs/${txHash}/redeemers`);
-      const raw = r.json;
-      redeemers = Array.isArray(raw)
-        ? (raw as BlockfrostRedeemer[])
-        : raw
-          ? [raw as BlockfrostRedeemer]
-          : [];
-    } catch (err) {
-      // No redeemers → 404. Rate limits / upstream errors must abort the build.
-      rethrowUnlessNotFound(err);
-      redeemers = [];
-    }
 
-    const hashes = new Set<string>();
-    for (const red of redeemers) {
-      const h = red.redeemer_data_hash ?? red.datum_hash;
-      if (h) hashes.add(h);
-    }
-    // Always resolve datum hashes to JSON (no Mesh CBOR on the server).
-    for (const o of [...utxos.inputs, ...utxos.outputs]) {
-      if (o.data_hash) hashes.add(o.data_hash);
-    }
-    const datumByHash: Record<string, unknown> = {};
-    for (const h of hashes) {
-      try {
-        const d = await get(`scripts/datum/${h}`);
-        datumByHash[h] = d.json;
-      } catch (err) {
-        rethrowUnlessNotFound(err);
-        // optional datum enrichment
-      }
-    }
-
-    const event = classifyLoanTx({
-      txHash,
-      blockTime: row.block_time,
-      loanAddress,
-      loanScriptHash,
-      utxos,
-      redeemers,
-      datumByHash,
-    });
+    const event = await enrichOneTx(get, row, loanAddress, loanScriptHash);
+    await storeTxEvent(opts.cache, row.tx_hash, event, opts.waitUntil);
     if (event) events.push(event);
   }
 
   return {
-    events: events.map(historyToJson),
+    events,
     exhausted,
     loanAddress,
+    upstreamCalls: budget.count,
   };
 }
 
@@ -366,6 +479,7 @@ type BlockfrostAddrUtxo = {
 async function buildMarket(
   get: UpstreamGet,
   loanAddress: string,
+  budget: { count: number; max: number },
 ): Promise<Omit<MarketAggregateBody, "fetchedAt" | "stale">> {
   const res = await get(`addresses/${loanAddress}/utxos`);
   const rows = Array.isArray(res.json)
@@ -374,6 +488,7 @@ async function buildMarket(
   const offers: MarketOfferJson[] = [];
   for (const row of rows) {
     if (!row.inline_datum && !row.data_hash) continue;
+    if (budget.count >= budget.max) break;
     let terms = termsFromLoanDatum(null);
     if (row.data_hash) {
       try {
@@ -382,10 +497,6 @@ async function buildMarket(
       } catch {
         // fall through
       }
-    }
-    if (terms.kind !== "Offer" && row.inline_datum) {
-      // CBOR hex needs Mesh — skipped on server; rely on data_hash JSON.
-      terms = termsFromLoanDatum(row.inline_datum);
     }
     if (terms.kind !== "Offer") continue;
     if (
@@ -409,7 +520,7 @@ async function buildMarket(
       inlineDatum: row.inline_datum ?? null,
     });
   }
-  return { offers, loanAddress };
+  return { offers, loanAddress, upstreamCalls: budget.count };
 }
 
 function aggregateCacheControl(stale: boolean): string {
@@ -433,6 +544,26 @@ function jsonResponse(
     status: init.status ?? 200,
     headers,
   });
+}
+
+/** Friendly client-safe error — never raw provider / CF platform bodies. */
+export function friendlyAggregateError(kind: "history" | "market"): Response {
+  const label = kind === "history" ? "History" : "Market";
+  return new Response(
+    JSON.stringify({
+      error: `${label} is briefly unavailable. Please retry in a moment.`,
+      retry: true,
+      code: "aggregate_unavailable",
+    }),
+    {
+      status: 503,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Kolatra-Aggregate": "ERROR",
+      },
+    },
+  );
 }
 
 async function readCachedAggregate(
@@ -462,6 +593,10 @@ async function readCachedAggregate(
   return { body: mem.body, ageMs };
 }
 
+function readLastGood(keyUrl: string): string | null {
+  return defaultLastGood.get(keyUrl) ?? null;
+}
+
 async function storeAggregate(
   cache: AggregateCacheLike | null | undefined,
   listCache: Map<string, ListCacheEntry>,
@@ -471,6 +606,7 @@ async function storeAggregate(
   waitUntil?: (p: Promise<unknown>) => void,
 ): Promise<void> {
   listCache.set(keyUrl, { body, storedAt: nowMs });
+  defaultLastGood.set(keyUrl, body);
   if (cache) {
     const key = new Request(keyUrl, { method: "GET" });
     const res = new Response(body, {
@@ -487,6 +623,15 @@ async function storeAggregate(
   }
 }
 
+function historyKeyUrl(loanAddress: string, limit: number): string {
+  const capped = Math.min(HISTORY_TX_CAP, limit);
+  return `https://aggregate.local/api/history?v=${AGGREGATE_CACHE_VERSION}&limit=${capped}&addr=${loanAddress}`;
+}
+
+function marketKeyUrl(loanAddress: string): string {
+  return `https://aggregate.local/api/market?v=${AGGREGATE_CACHE_VERSION}&addr=${loanAddress}`;
+}
+
 /**
  * Handle GET /api/history — one JSON payload for the dApp History tab.
  */
@@ -500,28 +645,23 @@ export async function handleHistoryAggregate(
   }
   const scripts = resolveLoanScripts(env);
   if (!scripts) {
-    return new Response(
-      JSON.stringify({
-        error:
-          "Loan scripts not configured (set LOAN_SCRIPT_ADDRESS and LOAN_SCRIPT_HASH)",
-      }),
-      { status: 500, headers: { "content-type": "application/json" } },
-    );
+    return friendlyAggregateError("history");
   }
   const upstream = resolveUpstream(env);
   if (!upstream) {
-    return new Response(
-      JSON.stringify({ error: "Blockfrost upstream not configured" }),
-      { status: 500, headers: { "content-type": "application/json" } },
-    );
+    return friendlyAggregateError("history");
   }
 
   const url = new URL(request.url);
   const limit = Math.min(
-    100,
-    Math.max(1, Number.parseInt(url.searchParams.get("limit") ?? "50", 10) || 50),
+    HISTORY_TX_CAP,
+    Math.max(
+      1,
+      Number.parseInt(url.searchParams.get("limit") ?? String(HISTORY_TX_CAP), 10) ||
+        HISTORY_TX_CAP,
+    ),
   );
-  const keyUrl = `https://aggregate.local/api/history?limit=${limit}&addr=${scripts.loanAddress}`;
+  const keyUrl = historyKeyUrl(scripts.loanAddress, limit);
   const now = options.nowMs?.() ?? Date.now();
   const cached = await readCachedAggregate(
     options.cache,
@@ -535,18 +675,22 @@ export async function handleHistoryAggregate(
     return jsonResponse(parsed, { cacheStatus: "HIT" });
   }
 
+  const budget = { count: 0, max: MAX_UPSTREAM_CALLS_PER_BUILD };
   try {
-    const get = createUpstreamGetter(upstream, options);
+    const get = createUpstreamGetter(upstream, options, budget);
     const built = await buildHistory(
       get,
       scripts.loanAddress,
       scripts.loanScriptHash,
       limit,
+      options,
+      budget,
     );
     const body: HistoryAggregateBody = {
       ...built,
       fetchedAt: now,
       stale: false,
+      upstreamCalls: budget.count,
     };
     const text = JSON.stringify(body);
     await storeAggregate(
@@ -558,26 +702,19 @@ export async function handleHistoryAggregate(
       options.waitUntil,
     );
     return jsonResponse(body, { cacheStatus: "MISS" });
-  } catch (err) {
-    if (cached && cached.ageMs <= AGGREGATE_STALE_MS) {
+  } catch {
+    if (cached) {
       const parsed = JSON.parse(cached.body) as HistoryAggregateBody;
       parsed.stale = true;
       return jsonResponse(parsed, { stale: true, cacheStatus: "STALE" });
     }
-    const status =
-      err && typeof err === "object" && "status" in err
-        ? Number((err as { status: number }).status) || 502
-        : 502;
-    // Never cache errors.
-    return new Response(
-      JSON.stringify({
-        error: err instanceof Error ? err.message : String(err),
-      }),
-      {
-        status: status === 429 ? 429 : 502,
-        headers: { "content-type": "application/json" },
-      },
-    );
+    const last = readLastGood(keyUrl);
+    if (last) {
+      const parsed = JSON.parse(last) as HistoryAggregateBody;
+      parsed.stale = true;
+      return jsonResponse(parsed, { stale: true, cacheStatus: "LAST_GOOD" });
+    }
+    return friendlyAggregateError("history");
   }
 }
 
@@ -594,23 +731,14 @@ export async function handleMarketAggregate(
   }
   const scripts = resolveLoanScripts(env);
   if (!scripts) {
-    return new Response(
-      JSON.stringify({
-        error:
-          "Loan scripts not configured (set LOAN_SCRIPT_ADDRESS and LOAN_SCRIPT_HASH)",
-      }),
-      { status: 500, headers: { "content-type": "application/json" } },
-    );
+    return friendlyAggregateError("market");
   }
   const upstream = resolveUpstream(env);
   if (!upstream) {
-    return new Response(
-      JSON.stringify({ error: "Blockfrost upstream not configured" }),
-      { status: 500, headers: { "content-type": "application/json" } },
-    );
+    return friendlyAggregateError("market");
   }
 
-  const keyUrl = `https://aggregate.local/api/market?addr=${scripts.loanAddress}`;
+  const keyUrl = marketKeyUrl(scripts.loanAddress);
   const now = options.nowMs?.() ?? Date.now();
   const cached = await readCachedAggregate(
     options.cache,
@@ -624,13 +752,15 @@ export async function handleMarketAggregate(
     return jsonResponse(parsed, { cacheStatus: "HIT" });
   }
 
+  const budget = { count: 0, max: MAX_UPSTREAM_CALLS_PER_BUILD };
   try {
-    const get = createUpstreamGetter(upstream, options);
-    const built = await buildMarket(get, scripts.loanAddress);
+    const get = createUpstreamGetter(upstream, options, budget);
+    const built = await buildMarket(get, scripts.loanAddress, budget);
     const body: MarketAggregateBody = {
       ...built,
       fetchedAt: now,
       stale: false,
+      upstreamCalls: budget.count,
     };
     const text = JSON.stringify(body);
     await storeAggregate(
@@ -642,24 +772,18 @@ export async function handleMarketAggregate(
       options.waitUntil,
     );
     return jsonResponse(body, { cacheStatus: "MISS" });
-  } catch (err) {
-    if (cached && cached.ageMs <= AGGREGATE_STALE_MS) {
+  } catch {
+    if (cached) {
       const parsed = JSON.parse(cached.body) as MarketAggregateBody;
       parsed.stale = true;
       return jsonResponse(parsed, { stale: true, cacheStatus: "STALE" });
     }
-    const status =
-      err && typeof err === "object" && "status" in err
-        ? Number((err as { status: number }).status) || 502
-        : 502;
-    return new Response(
-      JSON.stringify({
-        error: err instanceof Error ? err.message : String(err),
-      }),
-      {
-        status: status === 429 ? 429 : 502,
-        headers: { "content-type": "application/json" },
-      },
-    );
+    const last = readLastGood(keyUrl);
+    if (last) {
+      const parsed = JSON.parse(last) as MarketAggregateBody;
+      parsed.stale = true;
+      return jsonResponse(parsed, { stale: true, cacheStatus: "LAST_GOOD" });
+    }
+    return friendlyAggregateError("market");
   }
 }

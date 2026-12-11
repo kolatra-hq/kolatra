@@ -57,7 +57,7 @@ export function HistoryList() {
     setHardError(null);
     setNotice(null);
     try {
-      const body = await fetchHistoryAggregate(50, { bust });
+      const body = await fetchHistoryAggregate(12, { bust });
       const next = historyEventsFromAggregate(body);
       setEvents(next);
       saveHistoryCache(scriptHash, {
@@ -72,16 +72,31 @@ export function HistoryList() {
       }
     } catch (err) {
       const hadCache = applyCache();
-      if (isRateLimitError(err) || hadCache) {
+      const retry =
+        isRateLimitError(err) ||
+        (err &&
+          typeof err === "object" &&
+          "retry" in err &&
+          Boolean((err as { retry?: boolean }).retry));
+      if (retry || hadCache) {
         setNotice(
           hadCache
             ? "Showing cached history while the network settles. Try again shortly."
-            : "History is briefly busy. Try again in a moment.",
+            : err instanceof Error
+              ? err.message
+              : "History is briefly busy. Try again in a moment.",
         );
         setHardError(null);
       } else {
-        setHardError(formatWalletError(err));
-        setEvents([]);
+        // Prefer friendly aggregate copy over raw provider/CF text.
+        const msg =
+          err instanceof Error ? err.message : formatWalletError(err);
+        setHardError(
+          /error code:\s*\d+/i.test(msg)
+            ? "History is briefly unavailable. Please retry in a moment."
+            : msg,
+        );
+        if (!hadCache) setEvents([]);
       }
     } finally {
       setLoading(false);
