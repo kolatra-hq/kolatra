@@ -15,7 +15,7 @@ vi.mock("../hooks/useAppContext", () => ({
 let mockState: Record<string, unknown>;
 
 describe("ConnectWallet", () => {
-  it("lists Lace first with Recommended badge, then connects", async () => {
+  it("opens modal with Lace Recommended and connects", async () => {
     const user = userEvent.setup();
     mockState = {
       wallets: [
@@ -34,11 +34,18 @@ describe("ConnectWallet", () => {
       clearConnectError: vi.fn(),
     };
     render(<ConnectWallet />);
-    expect(screen.getByText("Connect wallet")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^connect wallet$/i }),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: /^connect wallet$/i }),
+    );
+    expect(screen.getByTestId("wallet-modal")).toBeInTheDocument();
     expect(
       screen.getByText(/Lace is recommended and tested/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Mesh/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /^retry$/i })).toBeInTheDocument();
     const items = screen
       .getAllByRole("button")
       .filter((b) => /lace|eternl|nami/i.test(b.textContent ?? ""));

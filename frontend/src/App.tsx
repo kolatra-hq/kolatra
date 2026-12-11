@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AnalyticsConsentBanner } from "./components/AnalyticsConsentBanner";
 import { ConnectWallet } from "./components/ConnectWallet";
@@ -20,14 +20,18 @@ export default function App() {
   const bump = () => setRefreshKey((n) => n + 1);
   const network = config?.network ?? "preprod";
 
-  const publicTabs = [
-    ["market", "Market"],
-    ["history", "History"],
-  ] as const;
-  const walletTabs = [
-    ["create", "Create offer"],
-    ["mine", "My loans"],
-  ] as const;
+  useEffect(() => {
+    if (!address && (tab === "create" || tab === "mine")) {
+      setTab("market");
+    }
+  }, [address, tab]);
+
+  const tabs: { id: Tab; label: string; needsWallet?: boolean }[] = [
+    { id: "market", label: "Market" },
+    { id: "history", label: "History" },
+    { id: "create", label: "Create offer", needsWallet: true },
+    { id: "mine", label: "My loans", needsWallet: true },
+  ];
 
   return (
     <div className="app-shell">
@@ -40,15 +44,15 @@ export default function App() {
               className="logo logo--light"
               src="/brand/lockup-horizontal-light.svg"
               alt="Kolatra"
-              height={36}
-              width={111}
+              height={32}
+              width={99}
             />
             <img
               className="logo logo--dark"
               src="/brand/lockup-horizontal-dark.svg"
               alt=""
-              height={36}
-              width={111}
+              height={32}
+              width={99}
               aria-hidden
             />
           </a>
@@ -57,8 +61,12 @@ export default function App() {
               <span className="pill" data-testid="network-pill">
                 {config.network}
               </span>
-            ) : null}
-            {address ? <ConnectWallet /> : null}
+            ) : (
+              <span className="pill" data-testid="network-pill">
+                {network}
+              </span>
+            )}
+            <ConnectWallet />
           </div>
         </div>
       </header>
@@ -79,22 +87,6 @@ export default function App() {
           </div>
         ) : null}
 
-        {!address ? (
-          <section className="hero-connect" aria-labelledby="hero-title">
-            <div className="hero-copy">
-              <h1 id="hero-title" className="hero-title">
-                Fixed-rate loans on Cardano
-              </h1>
-              <p className="hero-lede">
-                Browse the public Market and History without a wallet. Connect
-                Lace on Cardano {network} to create offers, borrow, repay, or
-                claim.
-              </p>
-            </div>
-            <ConnectWallet />
-          </section>
-        ) : null}
-
         {networkMismatchMessage ? (
           <NetworkMismatchBanner message={networkMismatchMessage} />
         ) : null}
@@ -102,28 +94,18 @@ export default function App() {
         {config ? (
           <>
             <nav className="tabs" aria-label="Primary">
-              {publicTabs.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={tab === id ? "tab active" : "tab"}
-                  onClick={() => setTab(id)}
-                >
-                  {label}
-                </button>
-              ))}
-              {address
-                ? walletTabs.map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={tab === id ? "tab active" : "tab"}
-                      onClick={() => setTab(id)}
-                    >
-                      {label}
-                    </button>
-                  ))
-                : null}
+              {tabs
+                .filter((t) => !t.needsWallet || Boolean(address))
+                .map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={tab === t.id ? "tab active" : "tab"}
+                    onClick={() => setTab(t.id)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
             </nav>
 
             {tab === "market" ? <MarketList onBorrowed={bump} /> : null}

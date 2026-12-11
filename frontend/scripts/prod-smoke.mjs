@@ -161,24 +161,23 @@ async function main() {
     await delay(settleMs);
 
     const rootText = await page.locator("#root").innerText({ timeout: 10_000 });
-    const connectVisible = await page
-      .getByText("Connect wallet", { exact: true })
-      .first()
-      .isVisible()
-      .catch(() => false);
+    const connectOpen = page.getByTestId("wallet-connect-open");
+    const connectVisible = await connectOpen.isVisible().catch(() => false);
     const brandVisible = await page
       .getByRole("link", { name: "Kolatra" })
       .first()
       .isVisible()
       .catch(() => false);
-    const headline = page.getByRole("heading", {
-      level: 1,
-      name: "Fixed-rate loans on Cardano",
-    });
-    const headlineVisible = await headline.isVisible().catch(() => false);
-    const heroBox = await page.locator(".hero-connect").boundingBox();
+    const marketTab = page.getByRole("button", { name: "Market" });
+    const historyTab = page.getByRole("button", { name: "History" });
+    const configErrorVisible = await page
+      .getByTestId("config-error")
+      .isVisible()
+      .catch(() => false);
+    const heroPresent = (await page.locator(".hero-connect").count()) > 0;
     const mainBox = await page.locator("main.main").boundingBox();
     const viewport = page.viewportSize();
+    const topbarBox = await page.locator("header.topbar").boundingBox();
 
     if (!rootText || !rootText.trim()) {
       fail("empty #root after production preview load");
@@ -186,15 +185,25 @@ async function main() {
     if (!brandVisible) {
       fail("brand mark not visible (expected link named Kolatra)");
     }
-    if (!headlineVisible) {
-      fail('hero headline not visible (expected "Fixed-rate loans on Cardano")');
-    }
     if (!connectVisible) {
-      fail('connect-wallet UI not visible (expected text "Connect wallet")');
+      fail('top-bar Connect wallet button not visible');
     }
-    const topbarBox = await page.locator("header.topbar").boundingBox();
-    if (!heroBox || !mainBox || !viewport || !topbarBox) {
-      fail("could not measure hero/main/topbar bounding boxes");
+    if (heroPresent) {
+      fail("legacy .hero-connect still present (expected compact shell)");
+    }
+    // Tabs need VITE_SETTINGS_* (seeded in Pages builds; may be absent in bare CI).
+    if (!configErrorVisible) {
+      const marketVisible = await marketTab
+        .waitFor({ state: "visible", timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false);
+      const historyVisible = await historyTab.isVisible().catch(() => false);
+      if (!marketVisible || !historyVisible) {
+        fail("Market/History tabs not visible on load (disconnected)");
+      }
+    }
+    if (!mainBox || !viewport || !topbarBox) {
+      fail("could not measure main/topbar bounding boxes");
     } else {
       const mainCenterX = mainBox.x + mainBox.width / 2;
       const viewportCenterX = viewport.width / 2;
@@ -203,18 +212,11 @@ async function main() {
           `main column not horizontally centred (center=${mainCenterX.toFixed(1)}, viewport=${viewportCenterX})`,
         );
       }
-      if (heroBox.width < 640) {
-        fail(
-          `hero too narrow for desktop (width=${heroBox.width.toFixed(1)}; expected full --k-max column)`,
-        );
-      }
       if (topbarBox.height > 120) {
         fail(
-          `topbar stretched (height=${topbarBox.height.toFixed(1)}; expected ≤120 — empty hero gap)`,
+          `topbar stretched (height=${topbarBox.height.toFixed(1)}; expected ≤120)`,
         );
       }
-      // Main must start immediately under the header (flex shell). Hero may sit
-      // below optional banners (config error / network mismatch) inside main.
       const mainGap = mainBox.y - (topbarBox.y + topbarBox.height);
       if (mainGap > 8) {
         fail(
@@ -222,6 +224,15 @@ async function main() {
         );
       }
     }
+
+    async function ensureWalletModal(target) {
+      const modal = target.getByTestId("wallet-modal");
+      if (await modal.isVisible().catch(() => false)) return;
+      await target.getByTestId("wallet-connect-open").click();
+      await modal.waitFor({ state: "visible", timeout: 5_000 });
+    }
+
+    await ensureWalletModal(page);
     // Wait for delayed Eternl inject (~1s) + wallet poll (~3s window).
     await page
       .getByTestId("wallet-item-eternl")
@@ -235,8 +246,16 @@ async function main() {
     if (!(await eternlItem.isVisible().catch(() => false))) {
       fail("mock Eternl wallet not listed (poll/retry should pick up delayed inject)");
     }
+    const retryVisible = await page
+      .getByTestId("wallet-retry")
+      .isVisible()
+      .catch(() => false);
+    if (!retryVisible) {
+      fail("Retry control missing in wallet modal");
+    }
 
     async function assertConnect(walletTestId) {
+      await ensureWalletModal(page);
       await page.getByTestId(walletTestId).click();
       const connected = page.getByTestId("wallet-connected");
       await connected.waitFor({ state: "visible", timeout: 10_000 });
@@ -253,6 +272,10 @@ async function main() {
       }
       await page.getByRole("button", { name: /disconnect/i }).click();
       await page.getByTestId("wallet-connect").waitFor({ state: "visible", timeout: 5_000 });
+      await page
+        .getByTestId("wallet-modal")
+        .waitFor({ state: "hidden", timeout: 5_000 })
+        .catch(() => {});
     }
 
     await assertConnect("wallet-item-lace");
@@ -267,12 +290,14 @@ async function main() {
     await mainPage.addInitScript(installMockCardano, "mainnet");
     await mainPage.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
     await delay(settleMs);
+    await ensureWalletModal(mainPage);
     await mainPage
       .getByTestId("wallet-item-eternl")
       .waitFor({ state: "visible", timeout: 8_000 })
       .catch(() => {});
 
     async function assertBlocked(walletTestId) {
+      await ensureWalletModal(mainPage);
       await mainPage.getByTestId(walletTestId).click();
       const err = mainPage.getByTestId("wallet-connect-error");
       await err.waitFor({ state: "visible", timeout: 10_000 });
