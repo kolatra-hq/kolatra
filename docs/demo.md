@@ -6,7 +6,7 @@ hash below is taken from [`deployments/preprod.json`](../deployments/preprod.jso
 
 **Prerequisites:** CIP-30 wallet on Preprod (Lace recommended and tested), faucet tADA, and a server-side
 `DEMETER_API_KEY` (recommended) or temporary `BLOCKFROST_PROJECT_ID` in
-`.env.local` — see [README Try it](../README.md#try-it).
+`.env.local` — see [README Quickstart](../README.md#quickstart).
 
 | Mode | How |
 |------|-----|
@@ -14,7 +14,8 @@ hash below is taken from [`deployments/preprod.json`](../deployments/preprod.jso
 | **dApp** | `just frontend` (local Vite) |
 | **CLI lifecycle** | Operators with funded `MNEMONIC`: `just lifecycle-preprod` (partial fills → repay → claim → cancel) |
 
-Public Settings / loan addresses: [Preprod deployment](../README.md#preprod-deployment).
+Public Settings / loan addresses: [Preprod deployment](./local-dev.md#preprod-deployment) ·
+[`deployments/preprod.json`](../deployments/preprod.json).
 
 ---
 

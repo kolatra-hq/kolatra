@@ -27,8 +27,8 @@ Report **PASS** or **FAIL** per case. Capture **full-page** screenshots at
   (`deployments/preprod.json` `testAssets.policyId`, API co-sign, 24h cooldown,
   &lt;1000 KOL). Seeded Market offers use the same policy. NFT mode uses those
   fixed demo NFT names.
-- Existing v1 Active loans (ADA collateral) remain visible for **Repay** / **Claim**
-  only; new Offers are v2-only.
+- The app and `/api/*` aggregators read **v2 only** (native-asset collateral).
+  There is no v1 dual-read path.
 
 ---
 

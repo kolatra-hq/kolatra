@@ -1,5 +1,6 @@
 /**
  * Vite middleware: `/api/test-assets/*` + `/api/keeper` using Pages Function handlers.
+ * When `FAUCET_MNEMONIC` is unset, proxies `/api/test-assets/*` to app.kolatra.com.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
@@ -8,6 +9,8 @@ import type { ProxyEnv } from "../../functions/api/blockfrost/proxy-logic";
 import { onRequestPost as cosignPost } from "../../functions/api/test-assets/cosign";
 import { onRequestGet as eligibilityGet } from "../../functions/api/test-assets/eligibility";
 import type { ProxyTarget } from "./dev-proxy-env";
+
+const REMOTE_APP = "https://app.kolatra.com";
 
 function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -47,6 +50,29 @@ async function writeWebResponse(
   res.end(Buffer.from(await response.arrayBuffer()));
 }
 
+async function proxyToRemoteApp(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: string,
+): Promise<void> {
+  const method = (req.method ?? "GET").toUpperCase();
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (v == null) continue;
+    const key = k.toLowerCase();
+    if (key === "host" || key === "connection" || key === "content-length") {
+      continue;
+    }
+    headers.set(k, Array.isArray(v) ? v.join(",") : v);
+  }
+  const init: RequestInit = { method, headers };
+  if (method !== "GET" && method !== "HEAD") {
+    init.body = await readBody(req);
+  }
+  const remote = await fetch(`${REMOTE_APP}${url}`, init);
+  await writeWebResponse(res, remote);
+}
+
 function demeterKeyFromTarget(target: string): string | undefined {
   try {
     const host = new URL(target).hostname;
@@ -67,6 +93,7 @@ export function faucetDevPlugin(
   faucetEnv: FaucetDevEnv,
 ): Plugin {
   const env: FaucetDevEnv = { ...faucetEnv };
+  const hasFaucet = Boolean((env.FAUCET_MNEMONIC ?? "").trim());
 
   if (upstream.kind === "demeter") {
     env.DEMETER_API_KEY =
@@ -82,7 +109,14 @@ export function faucetDevPlugin(
       server.middlewares.use(async (req, res, next) => {
         const url = req.url ?? "";
         const pathOnly = url.split("?")[0] ?? "";
+        const isTestAssets =
+          pathOnly === "/api/test-assets/eligibility" ||
+          pathOnly === "/api/test-assets/cosign";
         try {
+          if (isTestAssets && !hasFaucet) {
+            await proxyToRemoteApp(req, res, url);
+            return;
+          }
           if (pathOnly === "/api/test-assets/eligibility" && req.method === "GET") {
             const request = await toWebRequest(req, url);
             const response = await eligibilityGet({
