@@ -10,6 +10,7 @@ import {
   latestMintMs,
 } from "../_lib/faucet-eligibility";
 import {
+  getCfDefaultCache,
   readLastMintMs,
   writeLastMintMs,
   type FaucetStoreEnv,
@@ -63,13 +64,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   try {
     const keys = await addressKeys(address);
-    const cache =
-      typeof caches !== "undefined" && "default" in caches
-        ? (caches.default as {
-            match: (request: Request) => Promise<Response | undefined>;
-            put: (request: Request, response: Response) => Promise<void>;
-          })
-        : null;
+    const cache = getCfDefaultCache();
 
     const [kolBalance, last, heldNfts] = await Promise.all([
       fetchKolBalance(context.env, address),

@@ -26,6 +26,15 @@ type CacheLike = {
   put: (request: Request, response: Response) => Promise<void>;
 };
 
+/** Cloudflare `caches.default` when present (Pages); undefined in Node/Vite. */
+export function getCfDefaultCache(): CacheLike | null {
+  const g = globalThis as {
+    caches?: { default?: CacheLike };
+  };
+  const cache = g.caches?.default;
+  return cache ?? null;
+}
+
 function cacheKey(kind: "payment" | "stake", hash: string): string {
   return `https://faucet-store.kolatra.internal/${kind}/${hash}`;
 }
