@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- dApp CIP-30 wallet connect (2026-12-11): poll `getAvailableWallets` (~300ms
+  for ~3s) plus focus/Retry so late-injected extensions (Eternl+) appear;
+  surface enable() failures and wrong-network as visible errors (Mesh previously
+  hid rejections via `JSON.stringify(Error) → "{}"` and connect used
+  try/finally with no catch); prod smoke injects two delayed mock wallets and
+  asserts both list + connect to address/balance.
 - dApp gtag stub (2026-12-11): queue `arguments` (IArguments) into `dataLayer`
   instead of a rest-params Array so gtag.js accepts consent/config/event calls;
   Vitest asserts queued entries are Arguments, not Arrays.

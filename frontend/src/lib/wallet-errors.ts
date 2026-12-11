@@ -4,7 +4,7 @@
  */
 
 export const ERR_WALLET_REJECTED =
-  "You rejected the transaction in the wallet. Nothing was submitted.";
+  "You rejected the request in the wallet. Nothing was submitted.";
 
 export const ERR_WRONG_NETWORK =
   "Wallet is on the wrong network. Switch to the network shown in the app header, then reconnect.";
@@ -46,17 +46,25 @@ export function formatWalletError(err: unknown): string {
   const text = rawMessage(err).replace(/\s+/g, " ").trim();
   const lower = text.toLowerCase();
 
-  // Wallet reject / cancel
+  // Wallet reject / cancel (connect enable or tx sign)
   if (
     lower.includes("user denied") ||
     lower.includes("user declined") ||
     lower.includes("user rejected") ||
     lower.includes("user canceled") ||
     lower.includes("user cancelled") ||
-    (lower.includes("rejected") && lower.includes("sign")) ||
-    (lower.includes("refused") && (lower.includes("sign") || lower.includes("tx")))
+    (lower.includes("rejected") &&
+      (lower.includes("sign") || lower.includes("enable") || lower.includes("connect"))) ||
+    (lower.includes("refused") &&
+      (lower.includes("sign") || lower.includes("tx") || lower.includes("enable")))
   ) {
     return ERR_WALLET_REJECTED;
+  }
+  if (
+    lower.includes("could not connect") ||
+    (lower.includes("approve the request") && lower.includes("wallet"))
+  ) {
+    return text.length <= 220 ? text : `${text.slice(0, 217)}…`;
   }
   if (
     (lower.includes("canceled") || lower.includes("cancelled")) &&

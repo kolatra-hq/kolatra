@@ -88,6 +88,53 @@ async function stopPreview() {
   }
 }
 
+/** Minimal CIP-30 mocks: Lace immediate, Eternl after ~1s (async inject). */
+function installMockCardano() {
+  const ICON =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect fill="%230033AD" width="32" height="32"/></svg>',
+    );
+  // Enterprise testnet payment addresses (CIP-30 hex = Address.toBytes()).
+  const LACE_HEX =
+    "60aabbccddeeff00112233445566778899aabbccddeeff001122334455";
+  const ETERNL_HEX =
+    "6011223344556677889900aabbccddeeff11223344556677889900aabb";
+  // CBOR uint 5_000_000 lovelace
+  const BALANCE_HEX = "1a004c4b40";
+
+  function makeApi(addrHex) {
+    return {
+      getNetworkId: async () => 0,
+      getChangeAddress: async () => addrHex,
+      getUsedAddresses: async () => [addrHex],
+      getUnusedAddresses: async () => [],
+      getRewardAddresses: async () => [],
+      getUtxos: async () => [],
+      getBalance: async () => BALANCE_HEX,
+      getCollateral: async () => [],
+      signTx: async () => "",
+      submitTx: async () => "",
+    };
+  }
+
+  function install(id, name, addrHex) {
+    window.cardano = window.cardano || {};
+    window.cardano[id] = {
+      name,
+      icon: ICON,
+      apiVersion: "1.0.0",
+      enable: async () => makeApi(addrHex),
+      isEnabled: async () => false,
+    };
+  }
+
+  install("lace", "Lace", LACE_HEX);
+  window.setTimeout(() => {
+    install("eternl", "Eternl", ETERNL_HEX);
+  }, 1000);
+}
+
 async function main() {
   const pageErrors = [];
   let browser;
@@ -100,6 +147,7 @@ async function main() {
     });
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(installMockCardano);
     await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
     await delay(settleMs);
 
@@ -165,6 +213,42 @@ async function main() {
         );
       }
     }
+    // Wait for delayed Eternl inject (~1s) + wallet poll (~3s window).
+    await page
+      .getByTestId("wallet-item-eternl")
+      .waitFor({ state: "visible", timeout: 8_000 })
+      .catch(() => {});
+    const laceItem = page.getByTestId("wallet-item-lace");
+    const eternlItem = page.getByTestId("wallet-item-eternl");
+    if (!(await laceItem.isVisible().catch(() => false))) {
+      fail("mock Lace wallet not listed");
+    }
+    if (!(await eternlItem.isVisible().catch(() => false))) {
+      fail("mock Eternl wallet not listed (poll/retry should pick up delayed inject)");
+    }
+
+    async function assertConnect(walletTestId) {
+      await page.getByTestId(walletTestId).click();
+      const connected = page.getByTestId("wallet-connected");
+      await connected.waitFor({ state: "visible", timeout: 10_000 });
+      const addr = await page.getByTestId("wallet-address").innerText();
+      if (!addr || !addr.includes("…")) {
+        fail(`connected address not shown after ${walletTestId}`);
+      }
+      const balVisible = await page
+        .getByTestId("wallet-balance")
+        .isVisible()
+        .catch(() => false);
+      if (!balVisible) {
+        fail(`connected balance not shown after ${walletTestId}`);
+      }
+      await page.getByRole("button", { name: /disconnect/i }).click();
+      await page.getByTestId("wallet-connect").waitFor({ state: "visible", timeout: 5_000 });
+    }
+
+    await assertConnect("wallet-item-lace");
+    await assertConnect("wallet-item-eternl");
+
     if (pageErrors.length > 0) {
       fail(`pageerror(s):\n- ${pageErrors.join("\n- ")}`);
     }

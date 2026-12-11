@@ -25,10 +25,13 @@ describe("ConnectWallet", () => {
       ],
       wallet: null,
       address: null,
+      balanceLovelace: null,
       connecting: false,
+      connectError: null,
       connect,
       disconnect,
       refreshWallets,
+      clearConnectError: vi.fn(),
     };
     render(<ConnectWallet />);
     expect(screen.getByText("Connect wallet")).toBeInTheDocument();
@@ -46,10 +49,13 @@ describe("ConnectWallet", () => {
       wallets: [],
       wallet: {},
       address: "addr_test1qqabcdefghijklmnopqrstuvwxyz0123456789",
+      balanceLovelace: "5000000",
       connecting: false,
+      connectError: null,
       connect,
       disconnect,
       refreshWallets,
+      clearConnectError: vi.fn(),
     };
     render(<ConnectWallet />);
     expect(screen.getByTestId("wallet-connected")).toBeInTheDocument();
