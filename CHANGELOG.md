@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- dApp full loan lifecycle UX (2026-12-11): Create Offer, Borrow, Repay, Claim
+  after deadline, Cancel; loan state badges (`open` / `active` / `repaid` /
+  `overdue` / `claimable` / `cancelled`) via brand `--k-state-*` tokens;
+  interest + deadline review before wallet sign; Cardanoscan preprod tx links;
+  readable wallet errors; MyLoans + interest calc tests matching on-chain.
+
 ### Changed
 
 - Root README: Team section (Joel Domenech, sole builder, Systems Architect,

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useApp } from "../hooks/useAppContext";
+import { LoanStateBadge } from "./LoanStateBadge";
+import { cardanoscanTxUrl } from "../lib/explorer";
 import {
   borrowerLoans,
   estimateOwed,
@@ -11,6 +13,7 @@ import {
   ownedOffers,
   type LoanUtxo,
 } from "../lib/loans";
+import { classifyLoanState, type LoanState } from "../lib/loan-state";
 import type { ActiveDatum, OfferDatum } from "kolatra-off-chain";
 import {
   formatAda,
@@ -18,9 +21,34 @@ import {
   formatDeadline,
   formatDuration,
 } from "../lib/format";
+import { formatWalletError } from "../lib/wallet-errors";
 
 type Props = {
   refreshKey?: number;
+};
+
+type PendingAction =
+  | {
+      kind: "repay";
+      id: string;
+      item: LoanUtxo<ActiveDatum>;
+      quote: ReturnType<typeof estimateOwed>;
+    }
+  | {
+      kind: "claim";
+      id: string;
+      item: LoanUtxo<ActiveDatum>;
+    }
+  | {
+      kind: "cancel";
+      id: string;
+      item: LoanUtxo<OfferDatum>;
+    };
+
+type LastResult = {
+  state: Extract<LoanState, "repaid" | "cancelled" | "claimable">;
+  txHash: string;
+  label: string;
 };
 
 async function chainTipMs(
@@ -31,7 +59,8 @@ async function chainTipMs(
 }
 
 export function MyLoans({ refreshKey = 0 }: Props) {
-  const { contract, provider, wallet, keyHash, canTransact } = useApp();
+  const { config, contract, provider, wallet, keyHash, canTransact } = useApp();
+  const network = config?.network ?? "preprod";
   const [myOffers, setMyOffers] = useState<LoanUtxo<OfferDatum>[]>([]);
   const [asBorrower, setAsBorrower] = useState<LoanUtxo<ActiveDatum>[]>([]);
   const [asLender, setAsLender] = useState<LoanUtxo<ActiveDatum>[]>([]);
@@ -39,6 +68,8 @@ export function MyLoans({ refreshKey = 0 }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [lastResult, setLastResult] = useState<LastResult | null>(null);
 
   const reload = useCallback(async () => {
     if (!contract || !provider || !keyHash) {
@@ -61,7 +92,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
       setAsBorrower(borrowerLoans(actives, keyHash));
       setAsLender(lenderLoans(actives, keyHash));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatWalletError(err));
     } finally {
       setLoading(false);
     }
@@ -79,14 +110,44 @@ export function MyLoans({ refreshKey = 0 }: Props) {
     return () => window.clearInterval(id);
   }, [provider]);
 
-  const run = async (id: string, action: () => Promise<void>) => {
+  const submitPending = async () => {
+    if (!pending || !contract || !wallet || !canTransact) return;
+    const { id } = pending;
     setBusy(id);
     setError(null);
     try {
-      await action();
+      if (pending.kind === "repay") {
+        const built = await contract.repay(wallet, pending.item.utxo);
+        await built.sign();
+        await built.submit();
+        setLastResult({
+          state: "repaid",
+          txHash: built.txHash,
+          label: "Repay submitted",
+        });
+      } else if (pending.kind === "claim") {
+        const built = await contract.claim(wallet, pending.item.utxo);
+        await built.sign();
+        await built.submit();
+        setLastResult({
+          state: "claimable",
+          txHash: built.txHash,
+          label: "Claim submitted",
+        });
+      } else {
+        const built = await contract.cancel(wallet, pending.item.utxo);
+        await built.sign();
+        await built.submit();
+        setLastResult({
+          state: "cancelled",
+          txHash: built.txHash,
+          label: "Cancel submitted",
+        });
+      }
+      setPending(null);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatWalletError(err));
     } finally {
       setBusy(null);
     }
@@ -123,6 +184,72 @@ export function MyLoans({ refreshKey = 0 }: Props) {
         </p>
       ) : null}
 
+      {lastResult ? (
+        <p className="banner ok" role="status" data-testid="my-loans-result">
+          <LoanStateBadge state={lastResult.state} /> {lastResult.label}:{" "}
+          <a
+            href={cardanoscanTxUrl(lastResult.txHash, network)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            View on Cardanoscan
+          </a>
+        </p>
+      ) : null}
+
+      {pending ? (
+        <div className="confirm-panel" data-testid="loan-confirm" role="region" aria-label="Confirm transaction">
+          <h3>Review before signing</h3>
+          {pending.kind === "repay" ? (
+            <>
+              <p>
+                Repay principal {formatAda(pending.item.datum.principal)} plus ≈{" "}
+                <span className="k-rate">{formatAda(pending.quote.interest)}</span> interest
+                (accrues to the validity upper bound).
+              </p>
+              <p className="muted">
+                Total ≈ <strong>{formatAda(pending.quote.total)}</strong> · Deadline{" "}
+                <span className="k-term">{formatDeadline(pending.item.datum.deadline)}</span>
+              </p>
+            </>
+          ) : null}
+          {pending.kind === "claim" ? (
+            <p>
+              Claim collateral{" "}
+              <span className="k-collateral">
+                {formatAda(pending.item.datum.collateral)}
+              </span>{" "}
+              after deadline{" "}
+              <span className="k-term">{formatDeadline(pending.item.datum.deadline)}</span>.
+            </p>
+          ) : null}
+          {pending.kind === "cancel" ? (
+            <p>
+              Cancel open offer and withdraw{" "}
+              {formatAda(pending.item.datum.principal)} principal.
+            </p>
+          ) : null}
+          <div className="form-actions actions">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy === pending.id}
+              onClick={() => void submitPending()}
+            >
+              {busy === pending.id ? "Submitting…" : "Sign in wallet"}
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={busy === pending.id}
+              onClick={() => setPending(null)}
+            >
+              Back
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="stack">
         <div>
           <h3>As borrower</h3>
@@ -133,33 +260,33 @@ export function MyLoans({ refreshKey = 0 }: Props) {
               {asBorrower.map((item) => {
                 const id = `repay-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`;
                 const quote = estimateOwed(item.datum, tipMs);
+                const state = classifyLoanState(item.datum, tipMs, "borrower");
                 return (
                   <li key={id} className="loan-row" data-testid="borrower-loan">
                     <div>
-                      <strong>{formatAda(item.datum.principal)}</strong> @{" "}
-                      {formatApr(item.datum.rateBps)}
+                      <div className="loan-row-meta">
+                        <LoanStateBadge state={state} />
+                        <strong>{formatAda(item.datum.principal)}</strong> @{" "}
+                        <span className="k-rate">{formatApr(item.datum.rateBps)}</span>
+                      </div>
                       <div className="muted">
                         Owed now ≈ {formatAda(quote.total)} (incl.{" "}
                         {formatAda(quote.interest)} interest to validity upper bound)
                       </div>
                       <div className="muted">
-                        Deadline {formatDeadline(item.datum.deadline)}
+                        Deadline{" "}
+                        <span className="k-term">{formatDeadline(item.datum.deadline)}</span>
                       </div>
                     </div>
                     <button
                       type="button"
                       className="btn primary"
-                      disabled={!canTransact || busy === id}
+                      disabled={!canTransact || busy !== null || pending !== null}
                       onClick={() =>
-                        void run(id, async () => {
-                          if (!contract || !wallet || !canTransact) return;
-                          const built = await contract.repay(wallet, item.utxo);
-                          await built.sign();
-                          await built.submit();
-                        })
+                        setPending({ kind: "repay", id, item, quote })
                       }
                     >
-                      {busy === id ? "Submitting…" : "Repay"}
+                      Repay
                     </button>
                   </li>
                 );
@@ -177,34 +304,39 @@ export function MyLoans({ refreshKey = 0 }: Props) {
               {asLender.map((item) => {
                 const id = `claim-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`;
                 const claimable = tipMs > item.datum.deadline;
+                const state = classifyLoanState(item.datum, tipMs, "lender");
                 return (
                   <li key={id} className="loan-row" data-testid="lender-active">
                     <div>
-                      <strong>{formatAda(item.datum.collateral)}</strong> collateral
+                      <div className="loan-row-meta">
+                        <LoanStateBadge state={state} />
+                        <strong className="k-collateral">
+                          {formatAda(item.datum.collateral)}
+                        </strong>{" "}
+                        collateral
+                      </div>
                       <div className="muted">
                         Principal {formatAda(item.datum.principal)} · deadline{" "}
-                        {formatDeadline(item.datum.deadline)}
+                        <span className="k-term">{formatDeadline(item.datum.deadline)}</span>
                       </div>
                     </div>
                     <button
                       type="button"
                       className="btn primary"
-                      disabled={!canTransact || !claimable || busy === id}
+                      disabled={
+                        !canTransact ||
+                        !claimable ||
+                        busy !== null ||
+                        pending !== null
+                      }
                       title={
                         claimable
                           ? "Claim collateral after deadline"
                           : "Available after deadline"
                       }
-                      onClick={() =>
-                        void run(id, async () => {
-                          if (!contract || !wallet || !canTransact) return;
-                          const built = await contract.claim(wallet, item.utxo);
-                          await built.sign();
-                          await built.submit();
-                        })
-                      }
+                      onClick={() => setPending({ kind: "claim", id, item })}
                     >
-                      {busy === id ? "Submitting…" : "Claim"}
+                      Claim
                     </button>
                   </li>
                 );
@@ -224,27 +356,26 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                 return (
                   <li key={id} className="loan-row" data-testid="lender-offer">
                     <div>
-                      <strong>{formatAda(item.datum.principal)}</strong> @{" "}
-                      {formatApr(item.datum.rateBps)}
+                      <div className="loan-row-meta">
+                        <LoanStateBadge state="open" />
+                        <strong>{formatAda(item.datum.principal)}</strong> @{" "}
+                        <span className="k-rate">{formatApr(item.datum.rateBps)}</span>
+                      </div>
                       <div className="muted">
-                        {formatDuration(item.datum.durationMs)} · min collateral{" "}
-                        {formatAda(item.datum.minCollateral)}
+                        <span className="k-term">{formatDuration(item.datum.durationMs)}</span>
+                        {" · min collateral "}
+                        <span className="k-collateral">
+                          {formatAda(item.datum.minCollateral)}
+                        </span>
                       </div>
                     </div>
                     <button
                       type="button"
                       className="btn danger"
-                      disabled={!canTransact || busy === id}
-                      onClick={() =>
-                        void run(id, async () => {
-                          if (!contract || !wallet || !canTransact) return;
-                          const built = await contract.cancel(wallet, item.utxo);
-                          await built.sign();
-                          await built.submit();
-                        })
-                      }
+                      disabled={!canTransact || busy !== null || pending !== null}
+                      onClick={() => setPending({ kind: "cancel", id, item })}
                     >
-                      {busy === id ? "Submitting…" : "Cancel"}
+                      Cancel
                     </button>
                   </li>
                 );

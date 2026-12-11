@@ -1,31 +1,42 @@
 import { useState, type FormEvent } from "react";
 
 import { useApp } from "../hooks/useAppContext";
-import { parseAda } from "../lib/format";
+import { LoanStateBadge } from "./LoanStateBadge";
+import { cardanoscanTxUrl } from "../lib/explorer";
+import { formatAda, formatApr, formatDuration, parseAda } from "../lib/format";
+import { formatWalletError } from "../lib/wallet-errors";
 
 type Props = {
   onCreated?: () => void;
 };
 
+type PendingOffer = {
+  principal: bigint;
+  rateBps: bigint;
+  durationMs: bigint;
+  minCollateral: bigint;
+};
+
 export function CreateOffer({ onCreated }: Props) {
-  const { contract, wallet, canTransact } = useApp();
+  const { config, contract, wallet, canTransact } = useApp();
+  const network = config?.network ?? "preprod";
   const [principalAda, setPrincipalAda] = useState("5");
   const [aprPercent, setAprPercent] = useState("10");
   const [durationHours, setDurationHours] = useState("24");
   const [minCollateralAda, setMinCollateralAda] = useState("8");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
+  const [okTx, setOkTx] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingOffer | null>(null);
 
-  const onSubmit = async (event: FormEvent) => {
+  const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!contract || !wallet || !canTransact) {
       setError("Connect a wallet on the configured network to create an offer.");
       return;
     }
-    setBusy(true);
     setError(null);
-    setOk(null);
+    setOkTx(null);
     try {
       const principal = parseAda(principalAda);
       const minCollateral = parseAda(minCollateralAda);
@@ -39,19 +50,25 @@ export function CreateOffer({ onCreated }: Props) {
         throw new Error("Duration must be a positive number of hours");
       }
       const durationMs = BigInt(Math.round(hours * 3_600_000));
+      setPending({ principal, rateBps, durationMs, minCollateral });
+    } catch (err) {
+      setError(formatWalletError(err));
+    }
+  };
 
-      const built = await contract.offer(wallet, {
-        principal,
-        rateBps,
-        durationMs,
-        minCollateral,
-      });
+  const submitOffer = async () => {
+    if (!pending || !contract || !wallet || !canTransact) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const built = await contract.offer(wallet, pending);
       await built.sign();
       await built.submit();
-      setOk(`Offer submitted: ${built.txHash}`);
+      setOkTx(built.txHash);
+      setPending(null);
       onCreated?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatWalletError(err));
     } finally {
       setBusy(false);
     }
@@ -66,7 +83,7 @@ export function CreateOffer({ onCreated }: Props) {
         </div>
       </header>
 
-      <form className="form-grid" onSubmit={(e) => void onSubmit(e)}>
+      <form className="form-grid" onSubmit={onSubmit}>
         <label>
           Principal (ADA)
           <input
@@ -111,21 +128,65 @@ export function CreateOffer({ onCreated }: Props) {
           <button
             type="submit"
             className="btn primary"
-            disabled={!canTransact || busy}
+            disabled={!canTransact || busy || pending !== null}
           >
-            {busy ? "Building…" : "Lock offer"}
+            Review offer
           </button>
         </div>
       </form>
+
+      {pending ? (
+        <div
+          className="confirm-panel"
+          data-testid="offer-confirm"
+          role="region"
+          aria-label="Confirm offer"
+        >
+          <h3>Review before signing</h3>
+          <p>
+            Lock <strong>{formatAda(pending.principal)}</strong> at{" "}
+            <span className="k-rate">{formatApr(pending.rateBps)}</span> for{" "}
+            <span className="k-term">{formatDuration(pending.durationMs)}</span>
+            . Min collateral{" "}
+            <span className="k-collateral">{formatAda(pending.minCollateral)}</span>
+            . Deadline starts when a borrower accepts.
+          </p>
+          <div className="form-actions actions">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => void submitOffer()}
+            >
+              {busy ? "Submitting…" : "Sign in wallet"}
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={busy}
+              onClick={() => setPending(null)}
+            >
+              Back
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
         <p className="banner error" role="alert">
           {error}
         </p>
       ) : null}
-      {ok ? (
-        <p className="banner ok" role="status">
-          {ok}
+      {okTx ? (
+        <p className="banner ok" role="status" data-testid="offer-result">
+          <LoanStateBadge state="open" /> Offer submitted:{" "}
+          <a
+            href={cardanoscanTxUrl(okTx, network)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            View on Cardanoscan
+          </a>
         </p>
       ) : null}
     </section>

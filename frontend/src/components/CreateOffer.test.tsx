@@ -19,6 +19,6 @@ describe("CreateOffer", () => {
     expect(screen.getByLabelText(/apr/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/duration/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/min collateral/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /lock offer/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /review offer/i })).toBeDisabled();
   });
 });

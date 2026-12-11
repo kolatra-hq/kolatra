@@ -1,10 +1,30 @@
+import { interest, MS_PER_YEAR } from "kolatra-off-chain";
 import { describe, expect, it } from "vitest";
 
 import { estimateOwed } from "./loans";
 
+/** Vectors mirrored from off-chain / on-chain interest tests. */
+describe("interest calc (matches on-chain)", () => {
+  it("returns 0 when any input is non-positive", () => {
+    expect(interest(0n, 1_000n, 1n)).toBe(0n);
+    expect(interest(1n, 0n, 1n)).toBe(0n);
+    expect(interest(1n, 1n, 0n)).toBe(0n);
+  });
+
+  it("ceils a half-year accrual at 10% on 10 ADA", () => {
+    expect(interest(10_000_000n, 1_000n, MS_PER_YEAR / 2n)).toBe(500_000n);
+  });
+
+  it("ceils a tiny fraction up to 1 lovelace", () => {
+    expect(interest(1n, 1n, 1n)).toBe(1n);
+  });
+});
+
 describe("estimateOwed", () => {
-  it("accrues interest to the prospective upper bound", () => {
+  it("accrues interest to the prospective upper bound with on-chain ceil", () => {
     const start = 1_700_000_000_000;
+    const tip = start + 60_000;
+    const widthMs = 3_600_000;
     const quote = estimateOwed(
       {
         kind: "Active",
@@ -16,10 +36,17 @@ describe("estimateOwed", () => {
         deadline: start + 86_400_000,
         collateral: 15_000_000n,
       },
-      start + 60_000,
-      3_600_000,
+      tip,
+      widthMs,
     );
-    expect(quote.total).toBeGreaterThan(10_000_000n);
-    expect(quote.interest).toBe(quote.total - 10_000_000n);
+    const from = tip - 2_000;
+    const until = from + widthMs;
+    const expected = interest(
+      10_000_000n,
+      1_000n,
+      BigInt(until - start),
+    );
+    expect(quote.interest).toBe(expected);
+    expect(quote.total).toBe(10_000_000n + expected);
   });
 });
