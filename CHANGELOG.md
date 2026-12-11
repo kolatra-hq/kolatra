@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Change Date 2028-01-01; Change License Apache License, Version 2.0.
   README licence summary + `frontend`/`off-chain` `package.json` `"license":
   "BUSL-1.1"`. README layout tree marks cardano-init scaffold folders vs
-  additions (`docs/`, `brand/`, `QA.md`, …); Just recipes unchanged.
+  additions (`docs/`, `brand/`, `QA.md`, …).
 - Preprod-only **Get test collateral** (2026-12-11): dApp panel mints a
   `KolatraTestCollateral` CIP-25 NFT via `ForgeScript.withOneSignature` (Lace
   recommended for signing); hidden on mainnet/preview. CLI:
@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- README layout accuracy (2026-12-11): Justfile is not “unchanged” — scaffold
+  recipes (`build`, `test`, `devnet`, …) keep the same names and are extended
+  with frontend, deploy, and test-collateral recipes; scaffold sub-Justfiles
+  and `devnet/scripts/devnet-test.sh` adapted to the loan validator.
 - `QA.md` blind-tester rewrite (2026-12-11): exact UI labels/values from
   Create offer / Market (APR %, Duration hours, ADA collateral); pinned
   shortest Claim duration `0.025` h (90s) with ≥2 min wait; run order so
