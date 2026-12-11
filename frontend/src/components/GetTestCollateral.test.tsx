@@ -31,7 +31,7 @@ describe("GetTestCollateral", () => {
     expect(
       screen.getByRole("button", { name: /get test collateral/i }),
     ).toBeEnabled();
-    expect(screen.getByText(/Lace recommended/i)).toBeInTheDocument();
+    expect(screen.getByText(/KolatraTestCollateral/i)).toBeInTheDocument();
     expect(screen.queryByText(/Mesh/i)).toBeNull();
   });
 

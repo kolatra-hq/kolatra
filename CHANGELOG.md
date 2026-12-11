@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Compact dApp shell (2026-12-11): remove large hero; top bar is logo + network
+  pill + **Connect wallet** (opens picker modal with exact Lace subtitle,
+  **Recommended**, **Retry**). Tabs on load: **Market** (default) +
+  **History**; **Create offer** / **My loans** when connected. **Get test
+  collateral** is a small secondary control. Landing design tokens unchanged.
+  `QA.md` updated for the new chrome.
 - Landing polish (2026-12-11): hero “Fixed-rate collateralised lending on
   Cardano” (preprod); How it works Offer → Borrow → Repay or Claim; CTAs Launch
   app / public History / GitHub; footer BUSL-1.1; Lace is recommended and tested

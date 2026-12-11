@@ -89,10 +89,10 @@ Do cases in this order so the 90s claim wait overlaps other work:
 |--|--|
 | **ID** | QA-01 |
 | **Preconditions** | Lace installed; **not** connected to the site. |
-| **Steps** | 1. Open https://app.kolatra.com. 2. Wait until the page finishes loading. 3. If an analytics banner appears, click **Decline** or **Accept** (note which). 4. Confirm tabs **Market** and **History** are visible **without** connecting. 5. Click **Market** — open offers table or empty copy loads (no wallet). 6. Click **History** — history table, empty copy, or loading appears (no wallet). 7. Confirm **Get test collateral** shows hint *Connect Lace on Preprod to enable Get test collateral* (button disabled). |
-| **Expected** | Header brand lockup **Kolatra**; headline **Fixed-rate loans on Cardano**; section heading **Connect wallet**; subtitle *Any CIP-30 wallet. Lace is recommended and tested; other wallets should work but haven't been tested yet.* (no word “Mesh”); tabs **Market** + **History** usable disconnected; **Create offer** / **My loans** hidden until connect. |
-| **PASS when** | Expected texts visible **and** Market/History work without wallet. |
-| **FAIL** | Blank page; Market/History require connect; or Create offer visible while disconnected. |
+| **Steps** | 1. Open https://app.kolatra.com. 2. Wait until the page finishes loading. 3. If an analytics banner appears, click **Decline** or **Accept** (note which). 4. Confirm compact top bar: brand **Kolatra**, network pill `preprod`, button **Connect wallet** (no large hero / no explanatory headline). 5. Confirm tabs **Market** (default) and **History** are visible **without** connecting. 6. Click **Market** — open offers table or empty copy loads (no wallet). 7. Click **History** — history table, empty copy, or loading appears (no wallet). 8. Confirm small secondary **Get test collateral** shows hint *Connect Lace on Preprod to enable Get test collateral.* (button disabled). |
+| **Expected** | Compact shell (logo + preprod + Connect); tabs **Market** + **History** usable disconnected; **Create offer** / **My loans** hidden until connect; no big hero copy. |
+| **PASS when** | Expected chrome visible **and** Market/History work without wallet. |
+| **FAIL** | Blank page; large hero still present; Market/History require connect; or Create offer visible while disconnected. |
 | **Screenshots** | `QA-01_dapp_disconnected.png` |
 
 ### QA-02 — Connect Lace (preprod)
@@ -101,8 +101,8 @@ Do cases in this order so the 90s claim wait overlaps other work:
 |--|--|
 | **ID** | QA-02 |
 | **Preconditions** | QA-01 OK; Lace unlocked on **Preprod**. |
-| **Steps** | 1. In **Connect wallet**, click the button for **Lace** (badge **Recommended**). 2. Approve the connection in the Lace extension. |
-| **Expected** | Shortened `addr_test1…` address visible; optional ADA balance; **Disconnect** available; tabs **Market**, **Create offer**, **My loans** appear; header network pill shows `preprod`. |
+| **Steps** | 1. Click top-bar **Connect wallet**. 2. In the picker modal, confirm subtitle *Any CIP-30 wallet. Lace is recommended and tested; other wallets should work but haven't been tested yet.* (no word “Mesh”), Lace badge **Recommended**, and **Retry**. 3. Click **Lace**. 4. Approve the connection in the Lace extension. |
+| **Expected** | Modal closes; shortened `addr_test1…` address visible; optional ADA balance; **Disconnect** available; tabs **Market**, **History**, **Create offer**, **My loans** appear; header network pill shows `preprod`. |
 | **PASS when** | Connected address visible **and** tab **Market** is clickable. |
 | **FAIL** | No error and no connect; wrong-network banner while Lace is Preprod; silent reject. |
 | **Screenshots** | `QA-02_lace_connected.png` |
@@ -192,7 +192,7 @@ Run this **before** QA-03 so the wait overlaps later cases. Record results under
 |--|--|
 | **ID** | QA-08 |
 | **Preconditions** | Click **Disconnect** if connected. In Lace, switch network to **Mainnet**. |
-| **Steps** | 1. Reload https://app.kolatra.com. 2. In **Connect wallet**, click **Lace**. |
+| **Steps** | 1. Reload https://app.kolatra.com. 2. Click **Connect wallet** → **Lace**. |
 | **Expected** | Connection **refused**; alert text exactly: *This wallet is on Mainnet. Switch it to Preprod and connect again.* No Market actions. |
 | **PASS when** | That exact error (or clear equivalent) is shown **and** wallet stays disconnected. |
 | **FAIL** | Connects on mainnet; or no error. |
@@ -217,8 +217,8 @@ Run this **before** QA-03 so the wait overlaps later cases. Record results under
 |--|--|
 | **ID** | QA-10 |
 | **Preconditions** | Connected on Preprod. **Independent of Borrow** — NFT is not loan collateral. |
-| **Steps** | 1. Scroll below the tabs to panel **Get test collateral**. 2. Click button **Get test collateral**. 3. Approve mint in Lace. 4. Open **View on Cardanoscan**; in Lace assets confirm **KolatraTestCollateral**. |
-| **Expected** | Success banner with mint result + **View on Cardanoscan**; NFT in Lace. Control must **not** appear on mainnet (N/A on live preprod). |
+| **Steps** | 1. Scroll below the tabs to the small secondary **Get test collateral** control. 2. Click button **Get test collateral**. 3. Approve mint in Lace. 4. Open **View on Cardanoscan**; in Lace assets confirm **KolatraTestCollateral**. |
+| **Expected** | Success banner with mint result + **View on Cardanoscan**; NFT in Lace. Control is secondary (not a large panel). Must **not** appear on mainnet (N/A on live preprod). |
 | **PASS when** | Mint success UI with **View on Cardanoscan** **and** asset visible in Lace. |
 | **FAIL** | Button missing on preprod; mint fails silently. |
 | **Screenshots** | `QA-10_test-collateral_minted.png` |

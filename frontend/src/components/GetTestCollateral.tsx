@@ -9,8 +9,8 @@ import {
 import { formatWalletError } from "../lib/wallet-errors";
 
 /**
- * Preprod-only helper: mint a one-signature test NFT into the connected wallet
- * (Lace recommended). Hidden on mainnet / preview.
+ * Preprod-only secondary control: mint a one-signature test NFT (Lace).
+ * Compact footer-style strip — not a full panel.
  */
 export function GetTestCollateral() {
   const { config, wallet, provider, canTransact, address } = useApp();
@@ -18,7 +18,6 @@ export function GetTestCollateral() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [okTx, setOkTx] = useState<string | null>(null);
-  const [assetHint, setAssetHint] = useState<string | null>(null);
 
   if (!isTestCollateralAvailable(network)) {
     return null;
@@ -32,7 +31,6 @@ export function GetTestCollateral() {
     setBusy(true);
     setError(null);
     setOkTx(null);
-    setAssetHint(null);
     try {
       const result = await mintTestCollateral({
         wallet,
@@ -40,7 +38,6 @@ export function GetTestCollateral() {
         network,
       });
       setOkTx(result.txHash);
-      setAssetHint(`${result.assetName} (policy ${result.policyId.slice(0, 12)}…)`);
     } catch (err) {
       setError(formatWalletError(err));
     } finally {
@@ -49,25 +46,16 @@ export function GetTestCollateral() {
   };
 
   return (
-    <section className="panel" data-testid="get-test-collateral">
-      <header className="panel-head">
-        <div>
-          <h2>Get test collateral</h2>
-          <p>
-            Mint a preprod-only test NFT into your wallet (Lace recommended).
-            Loan collateral is still tADA; this asset is for QA checks.
-          </p>
-        </div>
-      </header>
-      {!address ? (
+    <div className="secondary-strip" data-testid="get-test-collateral">
+      <div className="secondary-strip-row">
         <p className="muted tip" data-testid="mint-connect-hint">
-          Connect Lace on Preprod to enable <strong>Get test collateral</strong>.
+          {address
+            ? "Optional QA mint (KolatraTestCollateral NFT — not loan ADA)."
+            : "Connect Lace on Preprod to enable Get test collateral."}
         </p>
-      ) : null}
-      <div className="form-actions">
         <button
           type="button"
-          className="btn primary"
+          className="btn ghost"
           data-testid="mint-test-collateral"
           disabled={!canTransact || busy}
           onClick={() => void onMint()}
@@ -82,7 +70,7 @@ export function GetTestCollateral() {
       ) : null}
       {okTx ? (
         <p className="banner ok" role="status" data-testid="mint-result">
-          Minted {assetHint ?? "test collateral"}:{" "}
+          Minted:{" "}
           <a
             href={cardanoscanTxUrl(okTx, network)}
             target="_blank"
@@ -92,6 +80,6 @@ export function GetTestCollateral() {
           </a>
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }
