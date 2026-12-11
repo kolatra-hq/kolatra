@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LegacyLoanContract, type ActiveDatum, type OfferDatum } from "kolatra-off-chain";
 
 import { useApp } from "../hooks/useAppContext";
 import { LoanStateBadge } from "./LoanStateBadge";
@@ -16,7 +17,7 @@ import {
   type LoanUtxo,
 } from "../lib/loans";
 import { classifyLoanState, type LoanState } from "../lib/loan-state";
-import type { ActiveDatum, OfferDatum } from "kolatra-off-chain";
+import { PREPROD_LEGACY_LOAN_DEFAULTS } from "../lib/preprod-deployment";
 import {
   formatAda,
   formatAdaPrecise,
@@ -78,6 +79,18 @@ export function MyLoans({ refreshKey = 0 }: Props) {
     afterSubmit,
   } = useApp();
   const network = config?.network ?? "preprod";
+  const legacyAddress =
+    network === "preprod" ? PREPROD_LEGACY_LOAN_DEFAULTS.address : undefined;
+
+  const legacyContract = useMemo(() => {
+    if (!config || !provider || network !== "preprod") return null;
+    return new LegacyLoanContract({
+      provider,
+      network: config.network,
+      settings: config.settings,
+    });
+  }, [config, provider, network]);
+
   const [myOffers, setMyOffers] = useState<LoanUtxo<OfferDatum>[]>([]);
   const [asBorrower, setAsBorrower] = useState<LoanUtxo<ActiveDatum>[]>([]);
   const [asLender, setAsLender] = useState<LoanUtxo<ActiveDatum>[]>([]);
@@ -99,7 +112,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
     setError(null);
     try {
       const [loans, tip] = await Promise.all([
-        fetchLoanUtxos(contract, provider),
+        fetchLoanUtxos(contract, provider, { legacyAddress }),
         chainTipMs(provider),
       ]);
       setTipMs(tip);
@@ -113,7 +126,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [contract, provider, keyHash]);
+  }, [contract, provider, keyHash, legacyAddress]);
 
   useEffect(() => {
     void reload();
@@ -137,7 +150,13 @@ export function MyLoans({ refreshKey = 0 }: Props) {
       let kind: "repay" | "claim" | "cancel" = pending.kind;
       let offerKey: string | undefined;
       if (pending.kind === "repay") {
-        const built = await contract.repay(wallet, pending.item.utxo);
+        if (pending.item.protocol === "v1" && !legacyContract) {
+          throw new Error("Legacy v1 loan contract is not available");
+        }
+        const built =
+          pending.item.protocol === "v1"
+            ? await legacyContract!.repay(wallet, pending.item.utxo)
+            : await contract.repay(wallet, pending.item.utxo);
         await built.sign();
         await built.submit();
         txHash = built.txHash;
@@ -148,7 +167,13 @@ export function MyLoans({ refreshKey = 0 }: Props) {
         });
         trackEvent(ANALYTICS_EVENTS.repay_submitted);
       } else if (pending.kind === "claim") {
-        const built = await contract.claim(wallet, pending.item.utxo);
+        if (pending.item.protocol === "v1" && !legacyContract) {
+          throw new Error("Legacy v1 loan contract is not available");
+        }
+        const built =
+          pending.item.protocol === "v1"
+            ? await legacyContract!.claim(wallet, pending.item.utxo)
+            : await contract.claim(wallet, pending.item.utxo);
         await built.sign();
         await built.submit();
         txHash = built.txHash;
@@ -377,9 +402,13 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                       <div className="loan-row-meta">
                         <LoanStateBadge state={state} />
                         <strong className="k-collateral">
-                          {item.datum.collateralQty.toString()}
+                          {item.protocol === "v1"
+                            ? formatAda(item.datum.collateralQty)
+                            : item.datum.collateralQty.toString()}
                         </strong>{" "}
-                        collateral units
+                        {item.protocol === "v1"
+                          ? "ADA collateral (legacy)"
+                          : "collateral units"}
                       </div>
                       <div className="muted">
                         Principal {formatAda(item.datum.principal)} · deadline{" "}

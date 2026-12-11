@@ -7,5 +7,6 @@
 // the Settings deployment) live behind the "kolatra-off-chain/node" subpath so
 // they never reach a browser bundle.
 export * from "./contract.js";
+export * from "./legacy-loan.js";
 export * from "./settings.js";
 export * from "./preprod-status.js";

@@ -104,11 +104,26 @@ const record = {
   },
 };
 
-// Preserve smoke results from a prior `just smoke-preprod` run.
+// Preserve prior smoke / lifecycle / reseed / legacy cancel results.
 if (existsSync(outJson)) {
   try {
     const prev = JSON.parse(readFileSync(outJson, "utf8"));
     if (prev.smoke) record.smoke = prev.smoke;
+    if (prev.lifecycle) record.lifecycle = prev.lifecycle;
+    if (prev.reseed) record.reseed = prev.reseed;
+    if (prev.legacyLoan) record.legacyLoan = prev.legacyLoan;
+    // Keep the previous loan address as legacy when the script hash changes.
+    if (
+      prev.loan?.address &&
+      prev.loan.address !== loanAddress &&
+      !record.legacyLoan
+    ) {
+      record.legacyLoan = {
+        address: prev.loan.address,
+        scriptHash: prev.loan.scriptHash ?? null,
+        supersededAt: record.recordedAt,
+      };
+    }
   } catch {
     // ignore corrupt previous file
   }
@@ -121,7 +136,17 @@ const smokeRows = record.smoke?.txs
   ? `| Offer | [\`${record.smoke.txs.offer}\`](https://preprod.cardanoscan.io/transaction/${record.smoke.txs.offer}) |
 | Borrow | [\`${record.smoke.txs.borrow}\`](https://preprod.cardanoscan.io/transaction/${record.smoke.txs.borrow}) |
 | Repay | [\`${record.smoke.txs.repay}\`](https://preprod.cardanoscan.io/transaction/${record.smoke.txs.repay}) |`
-  : "| _(run `just smoke-preprod`)_ | |";
+  : "| _(run `just smoke-preprod` or `just lifecycle-preprod`)_ | |";
+
+const life = record.lifecycle?.txs;
+const lifecycleRows = life
+  ? `| Offer (partial) | [\`${life.offerPartial}\`](https://preprod.cardanoscan.io/transaction/${life.offerPartial}) |
+| Borrow fill 1 | [\`${life.borrowFill1}\`](https://preprod.cardanoscan.io/transaction/${life.borrowFill1}) |
+| Borrow fill 2 | [\`${life.borrowFill2}\`](https://preprod.cardanoscan.io/transaction/${life.borrowFill2}) |
+| Repay | [\`${life.repay}\`](https://preprod.cardanoscan.io/transaction/${life.repay}) |
+| Claim | [\`${life.claim}\`](https://preprod.cardanoscan.io/transaction/${life.claim}) |
+| Cancel remainder | [\`${life.cancel}\`](https://preprod.cardanoscan.io/transaction/${life.cancel}) |`
+  : "| _(run `just lifecycle-preprod`)_ | |";
 
 const md = `# Preprod deployment
 
@@ -130,6 +155,7 @@ Public identifiers for Cardano **preprod**. Safe to commit.
 | Field | Value |
 |-------|-------|
 | Network | \`preprod\` |
+| Protocol | v2 (native-asset collateral, partial fills) |
 | Settings policy id | \`${ref.policyId}\` |
 | Settings token name | \`${ref.tokenName}\` |
 | Settings script address | \`${ref.address}\` |
@@ -147,6 +173,12 @@ Public identifiers for Cardano **preprod**. Safe to commit.
 | Step | Tx |
 |------|-----|
 ${smokeRows}
+
+## Lifecycle (v2)
+
+| Step | Tx |
+|------|-----|
+${lifecycleRows}
 
 Machine-readable copy: [\`preprod.json\`](./preprod.json).  
 Off-chain persistence: [\`../off-chain/settings.json\`](../off-chain/settings.json).  

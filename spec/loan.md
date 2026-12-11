@@ -1,16 +1,22 @@
 # Loan protocol
 
-Fixed-rate collateralised lending for Kolatra. A lender locks an **Offer**; a
-borrower accepts it into an **Active** loan; the borrower may **Repay** with
-simple interest, the lender may **Claim** after the deadline, or the lender may
-**Cancel** an unborrowed offer. Settings `pause_protocol` gates **Borrow** only.
+Fixed-rate collateralised lending for Kolatra (**v2**). A lender locks an
+**Offer**; borrowers take **partial fills** into independent **Active** loans;
+each Active may **Repay** (borrower) or **Claim** (lender after deadline); the
+lender may **Cancel** an unlent Offer remainder. Settings `pause_protocol`
+gates **Borrow** only.
+
+Principal is always ADA (lovelace). **Collateral is never ADA** — it is one
+native asset (`policy_id` + `asset_name`) chosen by the lender. Min-UTxO ADA
+(~1.46 ₳) that travels with the token is not collateral: it returns with the
+asset on Repay / to the lender on Claim.
 
 ## Actors
 
 | Actor    | Role |
 |----------|------|
-| Lender   | Creates offers, cancels them, claims collateral after default. |
-| Borrower | Borrows against collateral, repays principal + interest. |
+| Lender   | Creates offers, cancels remainders, claims collateral after default. |
+| Borrower | Fills offers (partial or full), repays principal + interest. |
 | Admin    | Owns the Settings instance (`pause_protocol`). |
 
 ## Datum
@@ -22,29 +28,35 @@ simple interest, the lender may **Claim** after the deadline, or the lender may
 | Field | Meaning |
 |-------|---------|
 | `lender` | Lender payment key hash. |
-| `principal` | Lovelace offered. |
+| `principal_total` | Lovelace still available to borrow. |
 | `rate_bps` | Annual rate in basis points (10_000 = 100%). |
-| `duration_ms` | Loan term once borrowed. |
-| `min_collateral` | Minimum lovelace collateral the borrower must lock. |
+| `duration_ms` | Loan term once a fill becomes Active. |
+| `collateral` | `CollateralAsset { policy, name }` — native asset only. |
+| `price_num` / `price_den` | Exact ratio: collateral units per lovelace. |
+| `min_fill` | Minimum fill size (except when taking the whole remainder). |
+
+Required collateral for a fill:
+`ceil(amount * price_num / price_den)`.
 
 ### `Active`
 
 | Field | Meaning |
 |-------|---------|
 | `lender` / `borrower` | Party key hashes. |
-| `principal` / `rate_bps` | Copied from the offer. |
+| `principal` / `rate_bps` | Copied from the fill. |
 | `start_time` | POSIX ms when borrowed (validity lower bound). |
 | `deadline` | `start_time + duration_ms`. |
-| `collateral` | Lovelace locked as collateral. |
+| `collateral` | Same native asset as the Offer. |
+| `collateral_qty` | Exact asset quantity locked. |
 
 ## Redeemers
 
 | Redeemer | Input datum | Rules (summary) |
 |----------|-------------|-----------------|
-| `Borrow` | `Offer` | Protocol not paused; borrower signs; **exactly one** input whose payment credential is this script (stake ignored); exactly one continuing output at that payment credential with **full address equal to the spent Offer** (staking preserved); matching `Active` terms; `start_time = invalid_before`; borrower receives ≥ principal; Finite validity upper bound with width ≤ 1 h. |
-| `Repay` | `Active` | Borrower signs; exactly one script payment-credential input; no continuing output at that payment credential; lender receives ≥ principal + interest accrued to the Finite **upper** bound; borrower receives ≥ collateral; validity width ≤ 1 h. |
-| `Claim` | `Active` | Validity range entirely after `deadline`; lender signs; exactly one script payment-credential input; no continuing at that payment credential; lender receives ≥ collateral. |
-| `Cancel` | `Offer` | Lender signs; exactly one script payment-credential input; lender receives ≥ principal; no continuing at that payment credential. |
+| `Borrow { amount }` | `Offer` | Protocol not paused; borrower signs; **exactly one** script payment-credential input; `amount` ≥ `min_fill` (or whole remainder); locks exact required collateral qty (reject lovelace-only / wrong asset / short qty); Active continuing output + optional continuing Offer with reduced `principal_total`; borrower receives ≥ amount; Finite validity upper bound with width ≤ 1 h. |
+| `Repay` | `Active` | Borrower signs; exactly one script payment-credential input; no continuing at that payment credential; lender receives ≥ principal + interest accrued to the Finite **upper** bound; borrower receives ≥ collateral qty (+ companion ADA); validity width ≤ 1 h. |
+| `Claim` | `Active` | Validity range entirely after `deadline`; lender signs; exactly one script payment-credential input; no continuing; lender receives ≥ collateral qty (+ companion ADA). |
+| `Cancel` | `Offer` | Lender signs; exactly one script payment-credential input; lender receives ≥ `principal_total`; no continuing at that payment credential. |
 
 ## Interest
 
@@ -64,8 +76,8 @@ Every spend requires **exactly one input** whose `payment_credential` is this
 script (`Script(own_script_hash)`), **regardless of stake credential**. Comparing
 full addresses would miss stake-variant UTxOs of the same script and allow two
 Repays to share one lender payment. Continuing outputs are likewise matched by
-payment credential; on **Borrow**, the continuing Active must also equal the
-spent Offer's full address so staking delegation is preserved.
+payment credential; on **Borrow**, Active (and continuing Offer) must also equal
+the spent Offer's full address so staking delegation is preserved.
 
 ## Settings
 
@@ -77,14 +89,23 @@ The `loan` validator is parameterised by the settings NFT
 ## Known limitations
 
 - **No state / auth token.** Anyone can lock an arbitrary `Active` (or `Offer`)
-  datum at the script address with any lovelace. The on-chain rules only
-  constrain *spending* those UTxOs. Off-chain wallets and indexers must treat a
-  loan as authentic only if it was created by a successful **Borrow** that spent
-  a prior valid **Offer** (and, for production, preferably mint a unique thread
-  NFT in that Borrow — deferred). Do not trust a lone Active UTxO found by
-  address scan.
-- Native-asset principal or collateral (lovelace only in this version).
-- Partial repayments or rate changes after borrow.
+  datum at the script address. The on-chain rules only constrain *spending*
+  those UTxOs. Off-chain wallets and indexers must treat a loan as authentic
+  only if it was created by a successful **Borrow** that spent a prior valid
+  **Offer** (and, for production, preferably mint a unique thread NFT in that
+  Borrow — deferred). Do not trust a lone Active UTxO found by address scan.
+- ADA principal only; collateral is a single native asset (no multi-asset
+  baskets).
+- Partial repayments or rate changes after borrow are not supported.
+- **Same-block eUTxO contention:** two borrowers racing the same Offer UTxO in
+  one block — the second tx fails; the dApp refreshes and retries against the
+  continuing Offer. Same-block atomic multi-fill is future work.
+
+## Legacy v1
+
+v1 used ADA collateral and full-fill Borrow only. Existing v1 Active loans
+remain spendable at the legacy loan script address for **Repay** / **Claim**.
+New Offers use the v2 script address only.
 
 ## Threat model
 

@@ -98,6 +98,34 @@ seed_public_vite_env() {
     export VITE_SETTINGS_ADDRESS
     VITE_SETTINGS_ADDRESS="$(read_preprod_field "$json" "d.settings.address")"
   fi
+  if [[ -z "${VITE_LOAN_SCRIPT_ADDRESS:-}" ]]; then
+    export VITE_LOAN_SCRIPT_ADDRESS
+    VITE_LOAN_SCRIPT_ADDRESS="$(read_preprod_field "$json" "d.loan.address")"
+  fi
+  if [[ -z "${VITE_LOAN_SCRIPT_HASH:-}" ]]; then
+    export VITE_LOAN_SCRIPT_HASH
+    VITE_LOAN_SCRIPT_HASH="$(read_preprod_field "$json" "d.loan.scriptHash")"
+  fi
+  if [[ -z "${LOAN_SCRIPT_ADDRESS:-}" ]]; then
+    export LOAN_SCRIPT_ADDRESS="${VITE_LOAN_SCRIPT_ADDRESS}"
+  fi
+  if [[ -z "${LOAN_SCRIPT_HASH:-}" ]]; then
+    export LOAN_SCRIPT_HASH="${VITE_LOAN_SCRIPT_HASH}"
+  fi
+  if [[ -z "${VITE_LEGACY_LOAN_SCRIPT_ADDRESS:-}" ]]; then
+    export VITE_LEGACY_LOAN_SCRIPT_ADDRESS
+    VITE_LEGACY_LOAN_SCRIPT_ADDRESS="$(read_preprod_field "$json" "d.legacyLoan&&d.legacyLoan.address||''")"
+  fi
+  if [[ -z "${VITE_LEGACY_LOAN_SCRIPT_HASH:-}" ]]; then
+    export VITE_LEGACY_LOAN_SCRIPT_HASH
+    VITE_LEGACY_LOAN_SCRIPT_HASH="$(read_preprod_field "$json" "d.legacyLoan&&d.legacyLoan.scriptHash||''")"
+  fi
+  if [[ -z "${LEGACY_LOAN_SCRIPT_ADDRESS:-}" && -n "${VITE_LEGACY_LOAN_SCRIPT_ADDRESS}" ]]; then
+    export LEGACY_LOAN_SCRIPT_ADDRESS="${VITE_LEGACY_LOAN_SCRIPT_ADDRESS}"
+  fi
+  if [[ -z "${LEGACY_LOAN_SCRIPT_HASH:-}" && -n "${VITE_LEGACY_LOAN_SCRIPT_HASH}" ]]; then
+    export LEGACY_LOAN_SCRIPT_HASH="${VITE_LEGACY_LOAN_SCRIPT_HASH}"
+  fi
 }
 
 build_on_chain() {

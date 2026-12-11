@@ -1,11 +1,19 @@
 #!/usr/bin/env node
 /**
- * Preprod smoke: offer → borrow → repay using Demeter + MNEMONIC from env files.
- * Never prints secrets. Prints step labels + tx hashes only.
+ * Preprod smoke (v2): offer → borrow → repay using Demeter + MNEMONIC.
+ * Collateral is native $KOL (minted in-script). Never prints secrets.
+ * Prints step labels + tx hashes only.
  */
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  ForgeScript,
+  MeshTxBuilder,
+  resolveScriptHash,
+  stringToHex,
+} from "@meshsdk/core";
 
 import {
   createWalletFromEnv,
@@ -17,6 +25,7 @@ import {
 import {
   decodeLoanDatum,
   LoanContract,
+  requiredCollateral,
 } from "../dist/contract.js";
 import { settingsRefFor } from "../dist/settings.js";
 
@@ -28,14 +37,48 @@ const deploymentJson = resolve(repoRoot, "deployments/preprod.json");
 const PRINCIPAL = 5_000_000n;
 const RATE_BPS = 1_000n;
 const DURATION_MS = 3_600_000n; // 1h — repay before claim window
-const MIN_COLLATERAL = 8_000_000n;
-const COLLATERAL = 8_000_000n;
+/** 2 KOL units per ADA. */
+const PRICE_NUM = 2n;
+const PRICE_DEN = 1_000_000n;
+const MIN_FILL = 5_000_000n;
 const VALIDITY_WIDTH_MS = 30 * 60 * 1000;
+const ASSET_NAME = "KOL";
+const MINT_QTY = 1_000n;
 
 async function signAndSubmit(built) {
   await built.sign();
   await built.submit();
   return built.txHash;
+}
+
+async function mintKol(provider, wallet, network) {
+  const changeAddress = await wallet.getChangeAddress();
+  const utxos = await wallet.getUtxos();
+  const forgingScript = ForgeScript.withOneSignature(changeAddress);
+  const policyId = resolveScriptHash(forgingScript);
+  const assetName = stringToHex(ASSET_NAME);
+  const unit = `${policyId}${assetName}`;
+
+  const unsignedTx = await new MeshTxBuilder({
+    fetcher: provider,
+    submitter: provider,
+  })
+    .setNetwork(typeof network === "string" ? network : "preprod")
+    .mint(MINT_QTY.toString(), policyId, assetName)
+    .mintingScript(forgingScript)
+    .txOut(changeAddress, [
+      { unit: "lovelace", quantity: "2000000" },
+      { unit, quantity: MINT_QTY.toString() },
+    ])
+    .changeAddress(changeAddress)
+    .selectUtxosFrom(utxos)
+    .complete();
+
+  const signedTx = await wallet.signTx(unsignedTx);
+  const txHash = await wallet.submitTx(signedTx);
+  await waitForTx(provider, txHash, changeAddress);
+  console.log(`tx_mint_kol=${txHash}`);
+  return { policyId, assetName };
 }
 
 const env = loadEnv();
@@ -58,31 +101,39 @@ const loan = new LoanContract({ provider, network, settings });
 const address = await wallet.getChangeAddress();
 console.log(`smoke_wallet=${address}`);
 
+console.log("step=mint_kol");
+const collateral = await mintKol(provider, wallet, network);
+
 console.log("step=offer");
 const offerTx = await loan.offer(wallet, {
-  principal: PRINCIPAL,
+  principalTotal: PRINCIPAL,
   rateBps: RATE_BPS,
   durationMs: DURATION_MS,
-  minCollateral: MIN_COLLATERAL,
+  collateral,
+  priceNum: PRICE_NUM,
+  priceDen: PRICE_DEN,
+  minFill: MIN_FILL,
 });
 const offerHash = await signAndSubmit(offerTx);
 await waitForTx(provider, offerHash, address);
 console.log(`tx_offer=${offerHash}`);
 
-const offerUtxo = await loan.getLoanUtxo(offerHash);
+const offerUtxo = await loan.getLoanUtxo(offerHash, "Offer");
 if (!offerUtxo) throw new Error("Offer UTxO not found");
 const offerDatum = decodeLoanDatum(offerUtxo);
 if (offerDatum.kind !== "Offer") throw new Error("Expected Offer datum");
 
-console.log("step=borrow");
-const borrowTx = await loan.borrow(wallet, offerUtxo, COLLATERAL, {
+const fill = PRINCIPAL;
+const need = requiredCollateral(fill, PRICE_NUM, PRICE_DEN);
+console.log(`step=borrow amount=${fill} collateral_qty=${need}`);
+const borrowTx = await loan.borrow(wallet, offerUtxo, fill, {
   widthMs: VALIDITY_WIDTH_MS,
 });
 const borrowHash = await signAndSubmit(borrowTx);
 await waitForTx(provider, borrowHash, address);
 console.log(`tx_borrow=${borrowHash}`);
 
-const activeUtxo = await loan.getLoanUtxo(borrowHash);
+const activeUtxo = await loan.getLoanUtxo(borrowHash, "Active");
 if (!activeUtxo) throw new Error("Active UTxO not found");
 const activeDatum = decodeLoanDatum(activeUtxo);
 if (activeDatum.kind !== "Active") throw new Error("Expected Active datum");
@@ -97,7 +148,13 @@ console.log(`tx_repay=${repayHash}`);
 
 const smoke = {
   network: "preprod",
+  protocol: "v2",
   at: new Date().toISOString(),
+  collateral: {
+    policyId: collateral.policyId,
+    assetName: collateral.assetName,
+    assetLabel: ASSET_NAME,
+  },
   txs: {
     offer: offerHash,
     borrow: borrowHash,

@@ -104,7 +104,12 @@ export function marketOffersFromAggregate(
 export function offerRowToLoanUtxo(
   row: MarketOfferRow,
   loanAddress: string,
-): { utxo: UTxO; datum: OfferDatum; lovelace: bigint } {
+): {
+  utxo: UTxO;
+  datum: OfferDatum;
+  lovelace: bigint;
+  protocol: "v2";
+} {
   const datum: OfferDatum = {
     kind: "Offer",
     lender: "",
@@ -130,7 +135,7 @@ export function offerRowToLoanUtxo(
       ...(row.inlineDatum ? { plutusData: row.inlineDatum } : {}),
     },
   };
-  return { utxo, datum, lovelace: row.lovelace };
+  return { utxo, datum, lovelace: row.lovelace, protocol: "v2" };
 }
 
 /**

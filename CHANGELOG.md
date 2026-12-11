@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Loan protocol **v2** (2026-12-11): native-asset collateral (never ADA), exact
+  `price_num`/`price_den`, `min_fill`, and `Borrow { amount }` partial fills with
+  continuing Offer outputs. Aiken unit + property tests; Mesh builders; dApp
+  Get test assets (1000 `$KOL` + NFT); curated asset picker; market contention
+  refresh. Preprod redeployed (new loan script address); full lifecycle hashes
+  (two fills, repay, claim, cancel) + market reseed in
+  `deployments/preprod.{json,md}`. `/api/market` reads the v2 script address;
+  `/api/history` + My loans read **both** v2 and legacy v1 (repay/claim via
+  `LegacyLoanContract`). Addresses come from `preprod-deployment.ts` synced to
+  `deployments/preprod.json` (unit test fails on drift). Same-block eUTxO
+  contention documented as known/future work in `spec/loan.md`.
+
 ### Changed
 
 - Header network selector (2026-12-11): replace the plain `preprod` pill with a
