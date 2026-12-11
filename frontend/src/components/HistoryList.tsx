@@ -47,8 +47,7 @@ type Props = {
 
 /**
  * Public read-only History via GET /api/history (one request; server-aggregated).
- * No wallet required. Stale aggregate notice when the server serves cache.
- * Never surfaces a hard error banner to judges — notice + cache only.
+ * No wallet required. Silent client retries while loading — never an error banner.
  */
 export function HistoryList({ refreshKey = 0 }: Props) {
   const { config, contract } = useApp();
@@ -66,34 +65,47 @@ export function HistoryList({ refreshKey = 0 }: Props) {
     return true;
   }, [scriptHash]);
 
-  const reload = useCallback(async (bust = false) => {
-    setLoading(true);
-    setNotice(null);
-    try {
-      const body = await fetchHistoryAggregate(12, { bust, fresh: bust });
-      const next = historyEventsFromAggregate(body);
-      setEvents(next);
-      saveHistoryCache(scriptHash, {
-        events: next,
-        fetchedAt: body.fetchedAt,
-        exhausted: body.exhausted,
-      });
-      if (body.stale) {
-        setNotice(
-          "Showing cached history while the network settles. Try again shortly.",
-        );
+  const reload = useCallback(
+    async (bust = false) => {
+      setLoading(true);
+      setNotice(null);
+      applyCache();
+      const maxRounds = 4;
+      for (let round = 0; round < maxRounds; round += 1) {
+        try {
+          const body = await fetchHistoryAggregate(12, { bust, fresh: bust });
+          const next = historyEventsFromAggregate(body);
+          setEvents(next);
+          saveHistoryCache(scriptHash, {
+            events: next,
+            fetchedAt: body.fetchedAt,
+            exhausted: body.exhausted,
+          });
+          if (body.stale && next.length > 0) {
+            setNotice(
+              "Showing cached history while the network settles. Try again shortly.",
+            );
+          } else {
+            setNotice(null);
+          }
+          setLoading(false);
+          return;
+        } catch {
+          if (round < maxRounds - 1) {
+            await new Promise<void>((r) =>
+              setTimeout(r, 250 * (round + 1)),
+            );
+            continue;
+          }
+          applyCache();
+          // Silent: keep whatever we have (cache or empty) — no error banner.
+          setNotice(null);
+        }
       }
-    } catch {
-      const hadCache = applyCache();
-      setNotice(
-        hadCache
-          ? "Showing cached history while the network settles. Try again shortly."
-          : "History is briefly busy. Try again in a moment.",
-      );
-    } finally {
       setLoading(false);
-    }
-  }, [applyCache, scriptHash]);
+    },
+    [applyCache, scriptHash],
+  );
 
   useEffect(() => {
     applyCache();
