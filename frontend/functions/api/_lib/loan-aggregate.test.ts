@@ -11,12 +11,15 @@ import {
   friendlyAggregateError,
   handleHistoryAggregate,
   handleMarketAggregate,
+  PREPROD_LEGACY_LOAN_DEFAULTS,
   PREPROD_LOAN_DEFAULTS,
   resolveLoanScripts,
 } from "./loan-aggregate";
 
 const LOAN_ADDR = PREPROD_LOAN_DEFAULTS.address;
 const LOAN_HASH = PREPROD_LOAN_DEFAULTS.scriptHash;
+const LEGACY_ADDR = PREPROD_LEGACY_LOAN_DEFAULTS.address;
+const LEGACY_HASH = PREPROD_LEGACY_LOAN_DEFAULTS.scriptHash;
 
 const OFFER_DATUM = {
   json_value: {
@@ -75,15 +78,39 @@ describe("resolveLoanScripts", () => {
       resolveLoanScripts({
         LOAN_SCRIPT_ADDRESS: "addr_a",
         LOAN_SCRIPT_HASH: "hash_a",
+        LEGACY_LOAN_SCRIPT_ADDRESS: "addr_legacy",
+        LEGACY_LOAN_SCRIPT_HASH: "hash_legacy",
+        BLOCKFROST_NETWORK: "preview",
       }),
-    ).toEqual({ loanAddress: "addr_a", loanScriptHash: "hash_a" });
+    ).toEqual({
+      loanAddress: "addr_a",
+      loanScriptHash: "hash_a",
+      legacyLoanAddress: "addr_legacy",
+      legacyLoanScriptHash: "hash_legacy",
+    });
   });
 
-  it("falls back to preprod defaults", () => {
+  it("falls back to preprod defaults (v2 + legacy)", () => {
     expect(resolveLoanScripts({ BLOCKFROST_NETWORK: "preprod" })).toEqual({
       loanAddress: LOAN_ADDR,
       loanScriptHash: LOAN_HASH,
+      legacyLoanAddress: LEGACY_ADDR,
+      legacyLoanScriptHash: LEGACY_HASH,
     });
+  });
+
+  it("defaults match deployments/preprod.json (fails on drift)", async () => {
+    const record = (
+      await import("../../../../deployments/preprod.json")
+    ).default as {
+      loan: { address: string; scriptHash: string };
+      legacyLoan: { address: string; scriptHash: string };
+    };
+    expect(PREPROD_LOAN_DEFAULTS.address).toBe(record.loan.address);
+    expect(PREPROD_LOAN_DEFAULTS.scriptHash).toBe(record.loan.scriptHash);
+    const resolved = resolveLoanScripts({ BLOCKFROST_NETWORK: "preprod" });
+    expect(resolved?.loanAddress).toBe(record.loan.address);
+    expect(resolved?.legacyLoanAddress).toBe(record.legacyLoan.address);
   });
 });
 
@@ -104,6 +131,19 @@ describe("friendlyAggregateError", () => {
   });
 });
 
+function emptyJson() {
+  return new Response("[]", {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+/** Legacy address list — empty unless a test opts in. */
+function legacyAddrEmpty(path: string): Response | null {
+  if (path.startsWith(`addresses/${LEGACY_ADDR}/`)) return emptyJson();
+  return null;
+}
+
 describe("handleHistoryAggregate + cache/stale/budget", () => {
   beforeEach(() => {
     clearAggregateListCacheForTests();
@@ -121,6 +161,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
 
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      const legacyHit = legacyAddrEmpty(path);
+      if (legacyHit) return legacyHit;
       if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
         return new Response(
           JSON.stringify([
@@ -240,6 +282,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
 
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      const legacyHit = legacyAddrEmpty(path);
+      if (legacyHit) return legacyHit;
       if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
         // Cap applied server-side — only HISTORY_TX_CAP requested.
         const countMatch = /count=(\d+)/.exec(path);
@@ -311,6 +355,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
 
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      const legacyHit = legacyAddrEmpty(path);
+      if (legacyHit) return legacyHit;
       if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
         return new Response(
           JSON.stringify([{ tx_hash: offerTx, block_time: 1 }]),
@@ -382,6 +428,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
     const fetchImpl = vi.fn(async (url: string) => {
       upstreamCalls += 1;
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      const legacyHit = legacyAddrEmpty(path);
+      if (legacyHit) return legacyHit;
       if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
         return new Response(JSON.stringify([]), {
           status: 200,
@@ -432,6 +480,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
     let phase: "ok" | "fail" = "ok";
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      const legacyHit = legacyAddrEmpty(path);
+      if (legacyHit) return legacyHit;
       if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
         if (phase === "fail") {
           return new Response("rate limited", { status: 429 });
@@ -500,6 +550,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
     const borrowTx = "66".repeat(32);
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      const legacyHit = legacyAddrEmpty(path);
+      if (legacyHit) return legacyHit;
       if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
         return new Response(
           JSON.stringify([
@@ -587,6 +639,8 @@ describe("handleMarketAggregate", () => {
     const datumHash = "dd".repeat(32);
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      const legacyHit = legacyAddrEmpty(path);
+      if (legacyHit) return legacyHit;
       if (path === `addresses/${LOAN_ADDR}/utxos`) {
         return new Response(
           JSON.stringify([

@@ -1,9 +1,8 @@
 # Preprod demo walkthrough (~3 minutes)
 
-Judge path for the recorded Cardano **preprod** lifecycle. Every transaction
+Judge path for the recorded Cardano **preprod** v2 lifecycle. Every transaction
 hash below is taken from [`deployments/preprod.json`](../deployments/preprod.json)
-(never invent hashes). Claim and Cancel are omitted: they are not recorded in
-that file.
+(never invent hashes).
 
 **Prerequisites:** CIP-30 wallet on Preprod (Lace recommended and tested), faucet tADA, and a server-side
 `DEMETER_API_KEY` (recommended) or temporary `BLOCKFROST_PROJECT_ID` in
@@ -13,7 +12,7 @@ that file.
 |------|-----|
 | **Recorded (read-only)** | `just demo` — prints each step, tx hash, and Cardanoscan link from `deployments/preprod.json` (no API key, no `MNEMONIC`) |
 | **dApp** | `just frontend` (local Vite) |
-| **CLI smoke** | Operators with funded `MNEMONIC`: `just smoke-preprod` (offer → borrow → repay) |
+| **CLI lifecycle** | Operators with funded `MNEMONIC`: `just lifecycle-preprod` (partial fills → repay → claim → cancel) |
 
 Public Settings / loan addresses: [Preprod deployment](../README.md#preprod-deployment).
 
@@ -33,47 +32,58 @@ Protocol Settings NFT (IOG contracts-library) on preprod — reference input for
 
 ---
 
-## 2. Offer
+## 2. Offer (partial-fill sized)
 
-Lender locks principal at the loan script with an `Offer` datum.
+Lender locks principal at the v2 loan script with an `Offer` datum (native-asset
+collateral price + `min_fill`).
 
 | | |
 |--|--|
-| **Tx** | `330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b` |
-| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b) |
-| **Action** | dApp: **Create Offer** (sign with lender wallet). CLI: first step of `just smoke-preprod`. |
-| **Expected state** | New UTxO at loan script `addr_test1wz6az…k5w0` with datum `Offer` (`lender`, `principal`, `rate_bps`, `duration_ms`, `min_collateral`) and lovelace ≥ principal. Appears as an open offer in the market. |
+| **Tx** | `a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434) |
+| **Action** | dApp: **Create offer** (native asset + price + min fill). CLI: `just lifecycle-preprod`. |
+| **Expected state** | New UTxO at loan script `addr_test1wpz6…3fcy` with datum `Offer` (`lender`, `principal_total`, `rate_bps`, `duration_ms`, collateral asset, `price_num`/`price_den`, `min_fill`) and lovelace = remaining principal. |
 
-Smoke parameters used for this recorded tx: principal **5 ADA**, rate **1000 bps**,
-duration **1 h**, min collateral **8 ADA**.
+Recorded parameters: principal **20 ADA**, rate **1000 bps**, duration **1 h**,
+collateral **$KOL** at **2 units / ADA**, min fill **5 ADA**.
 
 ---
 
-## 3. Borrow
+## 3. Borrow (partial fill 1)
 
-Borrower accepts the Offer: locks collateral, receives principal, Offer → Active.
+First borrower fills **5 ADA**; offer continues with reduced principal.
 
 | | |
 |--|--|
-| **Tx** | `6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f` |
-| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f) |
-| **Action** | dApp: **Borrow** on the open offer (sign with borrower wallet; Settings must not pause Borrow). CLI: second step of `just smoke-preprod`. |
-| **Expected state** | Spent Offer UTxO; continuing UTxO at the same loan script address with datum `Active` (`lender` / `borrower`, copied principal + rate, `start_time`, `deadline = start_time + duration_ms`, `collateral`). Borrower received ≥ principal. Badge moves toward **active**. |
-
-Recorded smoke locked **8 ADA** collateral.
+| **Tx** | `6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9) |
+| **Action** | dApp: **Borrow** amount on the open offer. CLI: first fill in `just lifecycle-preprod`. |
+| **Expected state** | Spent Offer; Active UTxO holds exact required `$KOL` qty (+ ~1.46 ₳ min-UTxO companion); continuing Offer with `principal_total` reduced by the fill. |
 
 ---
 
-## 4. Repay
+## 4. Borrow (partial fill 2)
 
-Borrower returns principal + interest; collateral unlocked; loan closed.
+Second wallet fills another **5 ADA** against the continuing Offer.
 
 | | |
 |--|--|
-| **Tx** | `b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b` |
-| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b) |
-| **Action** | dApp: **Repay** on the active loan (review interest + deadline, then sign). CLI: third step of `just smoke-preprod`. |
-| **Expected state** | Active UTxO spent; **no** continuing loan UTxO at that script payment credential. Lender received ≥ principal + interest (accrued to the Finite validity **upper** bound); borrower received ≥ collateral. Loan shows **repaid**. |
+| **Tx** | `427a0d89395949ff3c0638f41ea7813114699974013b86e62b8e17aec27f28b5` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/427a0d89395949ff3c0638f41ea7813114699974013b86e62b8e17aec27f28b5) |
+| **Expected state** | Second independent Active loan; Offer continues with remaining principal. |
+
+---
+
+## 5. Repay
+
+Borrower 1 returns principal + interest; collateral asset unlocked.
+
+| | |
+|--|--|
+| **Tx** | `4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190) |
+| **Action** | dApp: **Repay** on the active loan. CLI: repay step of lifecycle. |
+| **Expected state** | Active UTxO spent; lender received ≥ principal + interest (accrued to the Finite validity **upper** bound); borrower received collateral asset + companion ADA. |
 
 Interest formula:
 `ceil(principal * rate_bps * elapsed_ms / (10_000 * 31_536_000_000))` —
@@ -81,11 +91,31 @@ see [`spec/loan.md`](../spec/loan.md).
 
 ---
 
-## Not in this recording
+## 6. Claim (after short deadline)
 
-**Claim** (after deadline) and **Cancel** (unfilled Offer) are supported in the
-dApp and validator, but no Claim/Cancel transaction hashes are present in
-`deployments/preprod.json`. Do not invent explorer links for them.
+Separate short-duration offer → borrow → wait → lender **Claim**.
+
+| | |
+|--|--|
+| **Offer tx** | `9ab297c884ee7f888c858af06e56e5b91e61b539b3e55757eb80729d331a820a` |
+| **Cardanoscan (offer)** | [preprod tx](https://preprod.cardanoscan.io/transaction/9ab297c884ee7f888c858af06e56e5b91e61b539b3e55757eb80729d331a820a) |
+| **Borrow tx** | `420c0331d242df108b8888e6ad142d96ebf79fcd6b63bffe7ce1cb6074ed8753` |
+| **Cardanoscan (borrow)** | [preprod tx](https://preprod.cardanoscan.io/transaction/420c0331d242df108b8888e6ad142d96ebf79fcd6b63bffe7ce1cb6074ed8753) |
+| **Claim tx** | `78f96c874177d81e086b1aa005c368d60a0730622e26e4b206c7a22119a17789` |
+| **Cardanoscan (claim)** | [preprod tx](https://preprod.cardanoscan.io/transaction/78f96c874177d81e086b1aa005c368d60a0730622e26e4b206c7a22119a17789) |
+| **Expected state** | After deadline, lender receives collateral asset (+ companion ADA); Active UTxO spent. |
+
+---
+
+## 7. Cancel remainder
+
+Lender cancels the unlent remainder of the partial-fill Offer.
+
+| | |
+|--|--|
+| **Tx** | `a70b83f87ed8357f7a51e7a0471f16bf09a06057581d841d89675cc0bc7b1bde` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/a70b83f87ed8357f7a51e7a0471f16bf09a06057581d841d89675cc0bc7b1bde) |
+| **Expected state** | Remaining Offer UTxO spent; lender receives ≥ remaining `principal_total`. |
 
 ---
 
@@ -98,5 +128,4 @@ dApp and validator, but no Claim/Cancel transaction hashes are present in
 | Protocol rules | [`spec/loan.md`](../spec/loan.md) |
 
 Integrity check (local / CI): `just check-demo-docs` asserts every 64-hex tx hash
-in this file appears in `deployments/preprod.json`.  
-Terminal dump of the same steps: `just demo` (`scripts/demo-recorded.mjs`).
+in this file appears in `deployments/preprod.json` with a Cardanoscan link.

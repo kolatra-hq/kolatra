@@ -146,15 +146,15 @@ export function MarketList() {
         // fall through to aggregate-built UTxO
       }
       if (!item) {
-        const built = offerRowToLoanUtxo(
+        item = offerRowToLoanUtxo(
           pending.row,
           loanAddress || contract.getScripts().address,
         );
-        item = built;
       }
+      const offerItem = item;
       const builtTx = await contract.borrow(
         wallet,
-        item.utxo,
+        offerItem.utxo,
         pending.amount,
       );
       await builtTx.sign();

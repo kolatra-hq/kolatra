@@ -6,7 +6,7 @@
     <title>Kolatra — Fixed-rate collateralised lending on Cardano</title>
     <meta
       name="description"
-      content="Kolatra is fixed-rate collateralised lending on Cardano preprod. Offer, borrow, repay or claim — Lace is recommended and tested."
+      content="Kolatra is fixed-rate collateralised lending on Cardano preprod. Native-asset collateral, partial fills — Lace recommended and tested."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#F7F9FD" media="(prefers-color-scheme: light)" />
@@ -73,8 +73,9 @@
           <p class="hero__eyebrow">Cardano preprod</p>
           <h1 id="hero-title">Fixed-rate collateralised lending on Cardano</h1>
           <p class="hero__lede">
-            Lock a rate and term at offer. Borrowers post collateral, then repay
-            on time — or lenders claim after the deadline.
+            Lock a rate and term at offer. Borrowers lock a native-asset
+            collateral (never ADA), then repay on time — or lenders claim after
+            the deadline.
           </p>
           <div class="cta-row">
             <a class="btn btn--primary" href="https://app.kolatra.com">Launch app</a>
@@ -99,8 +100,8 @@
             <div>
               <strong>Offer</strong>
               <p>
-                A lender locks principal at a fixed rate (bps), duration, and
-                minimum collateral.
+                A lender locks ADA principal at a fixed rate (bps), duration,
+                native-asset collateral price, and minimum fill.
               </p>
             </div>
           </li>
@@ -109,8 +110,8 @@
             <div>
               <strong>Borrow</strong>
               <p>
-                A borrower deposits collateral (≥ minimum), takes the principal, and
-                starts the clock on a fixed deadline.
+                A borrower takes a partial or full fill, locks the required native
+                asset quantity, and starts the clock on a fixed deadline.
               </p>
             </div>
           </li>

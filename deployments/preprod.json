@@ -1,14 +1,14 @@
 {
   "network": "preprod",
-  "recordedAt": "2026-12-10T22:55:20.693Z",
+  "recordedAt": "2026-12-11T16:52:07.608Z",
   "settings": {
     "policyId": "7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0",
     "tokenName": "73657474696e6773",
     "address": "addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es"
   },
   "loan": {
-    "scriptHash": "b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936",
-    "address": "addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0"
+    "scriptHash": "45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e",
+    "address": "addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy"
   },
   "deployment": {
     "seedUtxo": {
@@ -39,31 +39,165 @@
       "cexplorer": "https://preprod.cexplorer.io/address/addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es"
     },
     "loanAddress": {
-      "cardanoscan": "https://preprod.cardanoscan.io/address/addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0",
-      "cexplorer": "https://preprod.cexplorer.io/address/addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0"
+      "cardanoscan": "https://preprod.cardanoscan.io/address/addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy",
+      "cexplorer": "https://preprod.cexplorer.io/address/addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy"
     }
   },
   "smoke": {
     "network": "preprod",
-    "at": "2026-12-10T22:43:32.826Z",
+    "protocol": "v2",
+    "at": "2026-12-11T16:45:07.333Z",
     "txs": {
-      "offer": "330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b",
-      "borrow": "6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f",
-      "repay": "b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b"
+      "offer": "a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434",
+      "borrow": "6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9",
+      "repay": "4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190"
     },
     "explorers": {
       "offer": {
-        "cardanoscan": "https://preprod.cardanoscan.io/transaction/330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b",
-        "cexplorer": "https://preprod.cexplorer.io/tx/330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b"
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434",
+        "cexplorer": "https://preprod.cexplorer.io/tx/a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434"
       },
       "borrow": {
-        "cardanoscan": "https://preprod.cardanoscan.io/transaction/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f",
-        "cexplorer": "https://preprod.cexplorer.io/tx/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f"
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9",
+        "cexplorer": "https://preprod.cexplorer.io/tx/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9"
       },
       "repay": {
-        "cardanoscan": "https://preprod.cardanoscan.io/transaction/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b",
-        "cexplorer": "https://preprod.cexplorer.io/tx/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b"
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190",
+        "cexplorer": "https://preprod.cexplorer.io/tx/4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190"
       }
     }
+  },
+  "lifecycle": {
+    "network": "preprod",
+    "protocol": "v2",
+    "at": "2026-12-11T16:45:07.333Z",
+    "loan": {
+      "scriptHash": "45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e",
+      "address": "addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy"
+    },
+    "collateral": {
+      "policyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
+      "assetName": "4b4f4c",
+      "assetLabel": "KOL",
+      "priceNum": "2",
+      "priceDen": "1000000"
+    },
+    "wallets": {
+      "lender": "addr_test1qzykvky679522vam6kmxs9906ee3tuvgfmjpe95rxy5c4fsa03srll5zcun3wypdxj5nyqqq2mug0n5hlfssx5zkezyq7974j6",
+      "borrower1": "addr_test1qzxt2rd82jpxxv03h6t3hnugjqzzvwl46aqrp4jycjk8h5kegs6mp5t7wt84md8cgrxk3460gxyhfj24ctajf5qcgvgsftvtlj",
+      "borrower2": "addr_test1qqzzzfs676ppzrsma7hzyh6kxay8cydp0x4dexa3f58zpku4kc4rxycdv6r8g4mrzcfyc9z9asldq938tmtzkq3yehusl33hqc"
+    },
+    "txs": {
+      "mintKol": "6d517e755f54d7c7687727a14da3def1d3cab9f183754bb187a914c74d4fa878",
+      "fundBorrower1": "d0c3927d1cfa0db9d66c9822ff7d362b9e52d2489b6270cec1841b2469901d8d",
+      "fundBorrower2": "34aa66da5dcb6d44385114f67afb52427e5372f9849c34ddf4c026e0c3386d95",
+      "offerPartial": "a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434",
+      "borrowFill1": "6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9",
+      "borrowFill2": "427a0d89395949ff3c0638f41ea7813114699974013b86e62b8e17aec27f28b5",
+      "repay": "4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190",
+      "offerClaim": "9ab297c884ee7f888c858af06e56e5b91e61b539b3e55757eb80729d331a820a",
+      "borrowClaim": "420c0331d242df108b8888e6ad142d96ebf79fcd6b63bffe7ce1cb6074ed8753",
+      "claim": "78f96c874177d81e086b1aa005c368d60a0730622e26e4b206c7a22119a17789",
+      "cancel": "a70b83f87ed8357f7a51e7a0471f16bf09a06057581d841d89675cc0bc7b1bde"
+    },
+    "explorers": {
+      "offerPartial": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434",
+        "cexplorer": "https://preprod.cexplorer.io/tx/a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434"
+      },
+      "borrowFill1": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9",
+        "cexplorer": "https://preprod.cexplorer.io/tx/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9"
+      },
+      "borrowFill2": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/427a0d89395949ff3c0638f41ea7813114699974013b86e62b8e17aec27f28b5",
+        "cexplorer": "https://preprod.cexplorer.io/tx/427a0d89395949ff3c0638f41ea7813114699974013b86e62b8e17aec27f28b5"
+      },
+      "repay": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190",
+        "cexplorer": "https://preprod.cexplorer.io/tx/4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190"
+      },
+      "claim": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/78f96c874177d81e086b1aa005c368d60a0730622e26e4b206c7a22119a17789",
+        "cexplorer": "https://preprod.cexplorer.io/tx/78f96c874177d81e086b1aa005c368d60a0730622e26e4b206c7a22119a17789"
+      },
+      "cancel": {
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/a70b83f87ed8357f7a51e7a0471f16bf09a06057581d841d89675cc0bc7b1bde",
+        "cexplorer": "https://preprod.cexplorer.io/tx/a70b83f87ed8357f7a51e7a0471f16bf09a06057581d841d89675cc0bc7b1bde"
+      }
+    }
+  },
+  "reseed": {
+    "network": "preprod",
+    "protocol": "v2",
+    "at": "2026-12-11T16:49:40.946Z",
+    "mintTx": "914e38a159d1a4e6ca53e340b50d590caf933d67fe2e391606120454a30bd8e7",
+    "offers": [
+      {
+        "id": "kol_fast_low",
+        "txHash": "bee449e64f5638b00c550fa12f424bdd41cefadf11b79887f98cdfabd2835a27",
+        "principalTotal": "15000000",
+        "rateBps": "500",
+        "durationMs": "3600000",
+        "minFill": "5000000",
+        "collateralLabel": "KOL",
+        "collateralPolicyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
+        "collateralAssetName": "4b4f4c",
+        "priceNum": "2",
+        "priceDen": "1000000",
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/bee449e64f5638b00c550fa12f424bdd41cefadf11b79887f98cdfabd2835a27"
+      },
+      {
+        "id": "kol_mid",
+        "txHash": "e72da88db09a802eb30f20f124ac609bf7bcd8f68828cf425f7fb841ee8808b3",
+        "principalTotal": "25000000",
+        "rateBps": "1000",
+        "durationMs": "7200000",
+        "minFill": "5000000",
+        "collateralLabel": "KOL",
+        "collateralPolicyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
+        "collateralAssetName": "4b4f4c",
+        "priceNum": "2",
+        "priceDen": "1000000",
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/e72da88db09a802eb30f20f124ac609bf7bcd8f68828cf425f7fb841ee8808b3"
+      },
+      {
+        "id": "kol_high_rate",
+        "txHash": "c7e7428f5476eac72541bc79b48511a138c3b67aaa942564ad744b50e7651cbf",
+        "principalTotal": "20000000",
+        "rateBps": "2000",
+        "durationMs": "3600000",
+        "minFill": "5000000",
+        "collateralLabel": "KOL",
+        "collateralPolicyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
+        "collateralAssetName": "4b4f4c",
+        "priceNum": "2",
+        "priceDen": "1000000",
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/c7e7428f5476eac72541bc79b48511a138c3b67aaa942564ad744b50e7651cbf"
+      },
+      {
+        "id": "nft_single",
+        "txHash": "3e8693c028dca17d57336cfced03e9cd558d9821aa0d115c6cc6b6d415c304a2",
+        "principalTotal": "10000000",
+        "rateBps": "1000",
+        "durationMs": "3600000",
+        "minFill": "10000000",
+        "collateralLabel": "KolatraTestNft97007514",
+        "collateralPolicyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
+        "collateralAssetName": "4b6f6c61747261546573744e66743937303037353134",
+        "priceNum": "1",
+        "priceDen": "10000000",
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/3e8693c028dca17d57336cfced03e9cd558d9821aa0d115c6cc6b6d415c304a2"
+      }
+    ]
+  },
+  "legacyLoan": {
+    "address": "addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0",
+    "scriptHash": "b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936",
+    "cancelledAt": "2026-12-11T16:52:00.516Z",
+    "cancelTxs": [
+      "f9b1e22d97e4f0103b425c93b73b23c51351a046d8d25ce4a19a325dded2c889",
+      "0f2c2b6dbbaaa2415cb3c7d443e0c9de70052f57b3ced913882f6ebbcd29d9d0"
+    ]
   }
 }

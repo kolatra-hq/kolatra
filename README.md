@@ -2,12 +2,13 @@
 
 [![ci](https://github.com/kolatra-hq/kolatra/actions/workflows/ci.yml/badge.svg)](https://github.com/kolatra-hq/kolatra/actions/workflows/ci.yml)
 
-Fixed-rate, fixed-term **collateralised lending** on Cardano. Lenders post Offers
-with principal, rate (bps), duration, and minimum collateral; borrowers lock
-collateral and take the principal; then **Repay**, **Claim** (after deadline), or
-**Cancel** (unfilled Offer). Protocol pause (IOG
-[contracts-library](https://github.com/input-output-hk/contracts-library) Settings)
-gates **Borrow** only.
+Fixed-rate, fixed-term **collateralised lending** on Cardano (**v2**). Lenders
+post Offers with ADA principal, rate (bps), duration, a **native-asset**
+collateral (never ADA), exact collateral price, and min fill; borrowers take
+**partial fills**, lock the required asset quantity, then **Repay**, **Claim**
+(after deadline), or the lender **Cancel**s an unlent remainder. Protocol pause
+(IOG [contracts-library](https://github.com/input-output-hk/contracts-library)
+Settings) gates **Borrow** only.
 
 On-chain: Aiken · Off-chain: MeshJS · dApp: Vite + React (CIP-30) · Network default:
 **preprod**.
@@ -23,7 +24,7 @@ On-chain: Aiken · Off-chain: MeshJS · dApp: Vite + React (CIP-30) · Network d
 **Public (no wallet):** open https://app.kolatra.com and use tabs **Market**
 (open offers) and **History** (Offer / Borrowed / Repaid / Claimed / Cancelled
 from the loan script address via `/api/blockfrost`). Connect a wallet only to
-act (create, borrow, repay, claim, cancel, mint test collateral).
+act (create, borrow, repay, claim, cancel, mint test assets).
 
 **Wallet:** any CIP-30 wallet on **Preprod** (Lace recommended and tested). Fund
 from the
@@ -49,19 +50,23 @@ is required to run the dApp.
 
 | Field | Value |
 |-------|-------|
+| Protocol | v2 (native-asset collateral, partial fills) |
 | Settings policy id | `7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0` |
 | Settings token name | `73657474696e6773` (`settings`) |
 | Settings script address | `addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es` |
-| Loan script hash | `b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936` |
-| Loan script address | `addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0` |
+| Loan script hash | `45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e` |
+| Loan script address | `addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy` |
 | Settings NFT UTxO | `3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536#0` |
 | Settings launch tx | [`3e320bbb…2536`](https://preprod.cardanoscan.io/transaction/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536) |
-| Smoke offer | [`330faa26…565b`](https://preprod.cardanoscan.io/transaction/330faa26b947ca4ba860721d3d36dc967da3feaf987c15acd17cf4b074d7565b) |
-| Smoke borrow | [`6655666b…e08f`](https://preprod.cardanoscan.io/transaction/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f) |
-| Smoke repay | [`b9320fc6…674b`](https://preprod.cardanoscan.io/transaction/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b) |
+| Lifecycle offer (partial) | [`a0a290df…7434`](https://preprod.cardanoscan.io/transaction/a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434) |
+| Lifecycle borrow fill 1 | [`6e38bba9…53f9`](https://preprod.cardanoscan.io/transaction/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9) |
+| Lifecycle borrow fill 2 | [`427a0d89…28b5`](https://preprod.cardanoscan.io/transaction/427a0d89395949ff3c0638f41ea7813114699974013b86e62b8e17aec27f28b5) |
+| Lifecycle repay | [`4c7b76f1…4190`](https://preprod.cardanoscan.io/transaction/4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190) |
+| Lifecycle claim | [`78f96c87…7789`](https://preprod.cardanoscan.io/transaction/78f96c874177d81e086b1aa005c368d60a0730622e26e4b206c7a22119a17789) |
+| Lifecycle cancel | [`a70b83f8…1bde`](https://preprod.cardanoscan.io/transaction/a70b83f87ed8357f7a51e7a0471f16bf09a06057581d841d89675cc0bc7b1bde) |
 
 Machine-readable: [`deployments/preprod.json`](deployments/preprod.json).  
-**3-minute judge walkthrough** (Settings → Offer → Borrow → Repay, recorded txs):
+**Judge walkthrough** (Settings → Offer → fills → Repay / Claim / Cancel):
 [`docs/demo.md`](docs/demo.md).
 
 ### Redeploy Settings (operators)
@@ -93,9 +98,9 @@ just preprod-status
       and **JDK 21**. Shortcut without Yaci: `just test-unit`
 - [ ] `cp .env.example .env.local` → paste `DEMETER_API_KEY` (recommended) or temporary `BLOCKFROST_PROJECT_ID`
 - [ ] `just frontend` → connect Lace on Preprod (recommended and tested) → Offer / Borrow / Repay
-- [ ] Optional preprod mint: `just mint-test-collateral` or dApp **Get test collateral** (Lace)
-- [ ] Skim [`docs/demo.md`](docs/demo.md) (~3 min preprod walkthrough) and [`spec/loan.md`](spec/loan.md)
-- [ ] Confirm smoke txs on Cardanoscan ([Preprod deployment](#preprod-deployment))
+- [ ] Optional preprod mint: `just mint-test-assets` or dApp **Get test assets** (1000 `$KOL` + NFT)
+- [ ] Skim [`docs/demo.md`](docs/demo.md) (preprod lifecycle walkthrough) and [`spec/loan.md`](spec/loan.md)
+- [ ] Confirm lifecycle txs on Cardanoscan ([Preprod deployment](#preprod-deployment))
 
 ## Architecture
 

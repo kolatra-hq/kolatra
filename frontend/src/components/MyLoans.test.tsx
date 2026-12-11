@@ -8,9 +8,29 @@ const appState = {
   keyHash: "lenderpkh",
 };
 
+vi.mock("kolatra-off-chain", async () => {
+  const actual = await vi.importActual<typeof import("kolatra-off-chain")>(
+    "kolatra-off-chain",
+  );
+  return {
+    ...actual,
+    LegacyLoanContract: class {
+      repay = vi.fn();
+      claim = vi.fn();
+    },
+  };
+});
+
 vi.mock("../hooks/useAppContext", () => ({
   useApp: () => ({
-    config: { network: "preprod" },
+    config: {
+      network: "preprod",
+      settings: {
+        policyId: "aa".repeat(28),
+        tokenName: "73657474696e6773",
+        address: "addr_test1_settings",
+      },
+    },
     contract: {
       getScripts: () => ({ address: "addr_test1_script" }),
       repay: vi.fn(),
@@ -59,6 +79,7 @@ const activeLoan = {
     },
   },
   lovelace: 13_000_000n,
+  protocol: "v2" as const,
   datum: {
     kind: "Active" as const,
     lender: "lenderpkh",
@@ -85,6 +106,7 @@ const openOffer = {
     },
   },
   lovelace: 5_000_000n,
+  protocol: "v2" as const,
   datum: {
     kind: "Offer" as const,
     lender: "lenderpkh",
