@@ -74,5 +74,11 @@ deploy-preprod: _install
 smoke-preprod: build
     node scripts/smoke-preprod.mjs
 
+# Read-only preprod status: Settings pause + decoded loan UTxOs.
+# Uses DEMETER_API_KEY or BLOCKFROST_PROJECT_ID from .env.local / off-chain/.env
+# (never prints the key). No MNEMONIC required.
+preprod-status: build
+    node scripts/preprod-status.mjs
+
 clean:
     @rm -rf node_modules dist

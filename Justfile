@@ -98,6 +98,13 @@ smoke-preprod: build-off-chain
     @echo '{{BOLD + CYAN}}▶ preprod · offer→borrow→repay smoke{{NORMAL}}'
     @just -f off-chain/Justfile smoke-preprod
 
+# Read-only: Settings pause flag + loan script UTxOs (decoded states).
+# Needs DEMETER_API_KEY or BLOCKFROST_PROJECT_ID in .env.local / off-chain/.env;
+# never prints the key. No MNEMONIC.
+preprod-status: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ preprod · read-only status{{NORMAL}}'
+    @just -f off-chain/Justfile preprod-status
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
