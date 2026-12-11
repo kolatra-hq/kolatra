@@ -54,15 +54,36 @@ async function mintAssets(provider, wallet, network) {
   const kolUnit = `${policyId}${kolHex}`;
   const nftUnit = `${policyId}${nftHex}`;
 
+  /** CIP-25: every metadata string ≤64 UTF-8 bytes (chunk longer text). */
+  function cip25Text(value) {
+    const bytes = Buffer.from(value, "utf8");
+    if (bytes.length <= 64) return value;
+    const chunks = [];
+    for (let i = 0; i < bytes.length; ) {
+      let end = Math.min(i + 64, bytes.length);
+      while (end > i && end < bytes.length && (bytes[end] & 0xc0) === 0x80) {
+        end -= 1;
+      }
+      if (end === i) end = Math.min(i + 64, bytes.length);
+      chunks.push(bytes.subarray(i, end).toString("utf8"));
+      i = end;
+    }
+    return chunks;
+  }
+
   const metadata = {
     [policyId]: {
       [KOL_NAME]: {
-        name: "$KOL",
-        description: "Preprod-only Kolatra test fungible token for market seeds.",
+        name: cip25Text("$KOL"),
+        description: cip25Text(
+          "Preprod-only Kolatra $KOL test token for market seeds.",
+        ),
       },
       [nftName]: {
-        name: nftName,
-        description: "Preprod-only Kolatra test NFT seed offer collateral.",
+        name: cip25Text(nftName),
+        description: cip25Text(
+          "Preprod-only Kolatra test NFT seed offer collateral.",
+        ),
       },
     },
   };
