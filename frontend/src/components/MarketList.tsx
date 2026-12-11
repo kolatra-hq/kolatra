@@ -1,25 +1,42 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useApp } from "../hooks/useAppContext";
+import { LoanStateBadge } from "./LoanStateBadge";
+import { cardanoscanTxUrl } from "../lib/explorer";
 import {
   filterOffers,
   fetchLoanUtxos,
   type LoanUtxo,
 } from "../lib/loans";
 import type { OfferDatum } from "kolatra-off-chain";
-import { formatAda, formatApr, formatDuration, parseAda } from "../lib/format";
+import {
+  formatAda,
+  formatApr,
+  formatDuration,
+  parseAda,
+} from "../lib/format";
+import { formatWalletError } from "../lib/wallet-errors";
 
 type Props = {
   onBorrowed?: () => void;
 };
 
+type PendingBorrow = {
+  id: string;
+  item: LoanUtxo<OfferDatum>;
+  collateral: bigint;
+};
+
 export function MarketList({ onBorrowed }: Props) {
-  const { contract, provider, wallet, address, canTransact } = useApp();
+  const { config, contract, provider, wallet, address, canTransact } = useApp();
+  const network = config?.network ?? "preprod";
   const [offers, setOffers] = useState<LoanUtxo<OfferDatum>[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [collateralAda, setCollateralAda] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState<PendingBorrow | null>(null);
+  const [lastTx, setLastTx] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     if (!contract || !provider) return;
@@ -29,7 +46,7 @@ export function MarketList({ onBorrowed }: Props) {
       const loans = await fetchLoanUtxos(contract, provider);
       setOffers(filterOffers(loans));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatWalletError(err));
     } finally {
       setLoading(false);
     }
@@ -39,15 +56,13 @@ export function MarketList({ onBorrowed }: Props) {
     void reload();
   }, [reload]);
 
-  const borrow = async (item: LoanUtxo<OfferDatum>) => {
-    if (!contract || !wallet || !canTransact) {
+  const prepareBorrow = (item: LoanUtxo<OfferDatum>) => {
+    if (!canTransact) {
       setError("Connect a wallet on the configured network to borrow.");
       return;
     }
     const id = `${item.utxo.input.txHash}#${item.utxo.input.outputIndex}`;
     const raw = collateralAda[id] ?? "";
-    setBusyId(id);
-    setError(null);
     try {
       const collateral = raw.trim()
         ? parseAda(raw)
@@ -57,13 +72,31 @@ export function MarketList({ onBorrowed }: Props) {
           `Collateral must be at least ${formatAda(item.datum.minCollateral)}`,
         );
       }
-      const built = await contract.borrow(wallet, item.utxo, collateral);
+      setError(null);
+      setPending({ id, item, collateral });
+    } catch (err) {
+      setError(formatWalletError(err));
+    }
+  };
+
+  const submitBorrow = async () => {
+    if (!pending || !contract || !wallet || !canTransact) return;
+    setBusyId(pending.id);
+    setError(null);
+    try {
+      const built = await contract.borrow(
+        wallet,
+        pending.item.utxo,
+        pending.collateral,
+      );
       await built.sign();
       await built.submit();
+      setLastTx(built.txHash);
+      setPending(null);
       onBorrowed?.();
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatWalletError(err));
     } finally {
       setBusyId(null);
     }
@@ -83,6 +116,62 @@ export function MarketList({ onBorrowed }: Props) {
 
       {error ? <p className="banner error" role="alert">{error}</p> : null}
 
+      {lastTx ? (
+        <p className="banner ok" role="status" data-testid="borrow-result">
+          <LoanStateBadge state="active" /> Borrow submitted:{" "}
+          <a
+            href={cardanoscanTxUrl(lastTx, network)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            View on Cardanoscan
+          </a>
+        </p>
+      ) : null}
+
+      {pending ? (
+        <div
+          className="confirm-panel"
+          data-testid="borrow-confirm"
+          role="region"
+          aria-label="Confirm borrow"
+        >
+          <h3>Review before signing</h3>
+          <p>
+            Borrow <strong>{formatAda(pending.item.datum.principal)}</strong> @{" "}
+            <span className="k-rate">{formatApr(pending.item.datum.rateBps)}</span>{" "}
+            for{" "}
+            <span className="k-term">
+              {formatDuration(pending.item.datum.durationMs)}
+            </span>
+            .
+          </p>
+          <p className="muted">
+            Lock collateral{" "}
+            <span className="k-collateral">{formatAda(pending.collateral)}</span>
+            . Deadline starts when the borrow transaction is confirmed.
+          </p>
+          <div className="form-actions actions">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busyId === pending.id}
+              onClick={() => void submitBorrow()}
+            >
+              {busyId === pending.id ? "Submitting…" : "Sign in wallet"}
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={busyId === pending.id}
+              onClick={() => setPending(null)}
+            >
+              Back
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {loading && offers.length === 0 ? (
         <p className="muted">Loading market…</p>
       ) : offers.length === 0 ? (
@@ -92,6 +181,7 @@ export function MarketList({ onBorrowed }: Props) {
           <table className="data-table">
             <thead>
               <tr>
+                <th>State</th>
                 <th>APR</th>
                 <th>Principal</th>
                 <th>Duration</th>
@@ -104,10 +194,15 @@ export function MarketList({ onBorrowed }: Props) {
                 const id = `${item.utxo.input.txHash}#${item.utxo.input.outputIndex}`;
                 return (
                   <tr key={id} data-testid="offer-row">
-                    <td>{formatApr(item.datum.rateBps)}</td>
+                    <td>
+                      <LoanStateBadge state="open" />
+                    </td>
+                    <td className="k-rate">{formatApr(item.datum.rateBps)}</td>
                     <td>{formatAda(item.datum.principal)}</td>
-                    <td>{formatDuration(item.datum.durationMs)}</td>
-                    <td>{formatAda(item.datum.minCollateral)}</td>
+                    <td className="k-term">{formatDuration(item.datum.durationMs)}</td>
+                    <td className="k-collateral">
+                      {formatAda(item.datum.minCollateral)}
+                    </td>
                     <td className="actions">
                       <label className="sr-only" htmlFor={`col-${id}`}>
                         Collateral ADA
@@ -123,15 +218,17 @@ export function MarketList({ onBorrowed }: Props) {
                             [id]: e.target.value,
                           }))
                         }
-                        disabled={!canTransact}
+                        disabled={!canTransact || pending !== null}
                       />
                       <button
                         type="button"
                         className="btn primary"
-                        disabled={!canTransact || busyId === id}
-                        onClick={() => void borrow(item)}
+                        disabled={
+                          !canTransact || busyId !== null || pending !== null
+                        }
+                        onClick={() => prepareBorrow(item)}
                       >
-                        {busyId === id ? "Submitting…" : "Borrow"}
+                        Borrow
                       </button>
                     </td>
                   </tr>

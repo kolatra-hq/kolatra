@@ -369,6 +369,39 @@ code {
   border-bottom: 1px solid var(--line);
 }
 
+.loan-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.confirm-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper-elevated);
+  padding: 1rem 1.1rem;
+  margin: 0.75rem 0 1rem;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.confirm-panel h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.confirm-panel p {
+  margin: 0;
+}
+
+.banner a {
+  color: inherit;
+  font-weight: 600;
+}
+
 .stack {
   display: grid;
   gap: 1.5rem;
