@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Faucet-gated preprod test assets (2026-12-11): replace always-true mint with
+  native `sig(faucetKeyHash)` policy; Pages `/api/test-assets/eligibility` +
+  `/api/test-assets/cosign` (24h cooldown + &lt;1000 KOL); UI refuses before
+  Lace prompt; reseed KOL A–D + 3 NFT offers; market pledge-KOL borrow;
+  keeper top-up every 10 min (`docs/keeper.md`). Loan validator v2 unchanged.
+
 ### Added
 
 - Loan protocol **v2** (2026-12-11): native-asset collateral (never ADA), exact

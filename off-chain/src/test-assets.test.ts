@@ -1,18 +1,20 @@
-import { applyCborEncoding, resolveScriptHash } from "@meshsdk/core";
+import { resolveNativeScriptHash, resolveScriptHash } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { hasBundledBlueprint, findValidator, bundledBlueprint } from "./contract.js";
 import { TEST_ASSETS_COMPILED } from "./test-assets.compiled.js";
 import {
   TEST_DEMO_NFT_NAMES,
   TEST_KOL_ASSET_NAME,
+  assertTestAssetsPolicyId,
+  testAssetsFaucetKeyHash,
   testAssetsMintingCode,
+  testAssetsNativeScript,
   testAssetsPolicyId,
   testDemoNftAssetNameHex,
   testKolAssetNameHex,
 } from "./test-assets.js";
 
-describe("shared test-assets policy", () => {
+describe("faucet-gated test-assets policy", () => {
   it("exposes fixed KOL + demo NFT asset names", () => {
     expect(TEST_KOL_ASSET_NAME).toBe("KOL");
     expect(TEST_DEMO_NFT_NAMES).toEqual([
@@ -26,21 +28,17 @@ describe("shared test-assets policy", () => {
     }
   });
 
-  it("ships a stable 56-hex policy id + minting code", () => {
+  it("ships a stable 56-hex policy id tied to the public faucet key hash", () => {
     expect(testAssetsPolicyId()).toMatch(/^[0-9a-f]{56}$/);
-    expect(testAssetsMintingCode()).toBe(TEST_ASSETS_COMPILED.code);
+    expect(testAssetsFaucetKeyHash()).toBe(TEST_ASSETS_COMPILED.faucetKeyHash);
     expect(testAssetsPolicyId()).toBe(TEST_ASSETS_COMPILED.policyId);
+    expect(TEST_ASSETS_COMPILED.kind).toBe("native-sig");
+    expect(resolveNativeScriptHash(testAssetsNativeScript())).toBe(
+      TEST_ASSETS_COMPILED.policyId,
+    );
+    expect(resolveScriptHash(testAssetsMintingCode())).toBe(
+      TEST_ASSETS_COMPILED.policyId,
+    );
+    expect(() => assertTestAssetsPolicyId()).not.toThrow();
   });
-
-  it.runIf(hasBundledBlueprint())(
-    "compiled constants match the bundled Aiken mint validator",
-    () => {
-      const raw = findValidator(bundledBlueprint!, "test_assets.mint");
-      const encoded = applyCborEncoding(raw);
-      expect(encoded).toBe(TEST_ASSETS_COMPILED.code);
-      expect(resolveScriptHash(encoded, "V3")).toBe(
-        TEST_ASSETS_COMPILED.policyId,
-      );
-    },
-  );
 });

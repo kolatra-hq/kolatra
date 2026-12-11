@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  maxBorrowableFromCollateral,
   requiredCollateral,
   type OfferDatum,
 } from "kolatra-off-chain";
@@ -67,6 +68,7 @@ export function MarketList() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [amountAda, setAmountAda] = useState<Record<string, string>>({});
+  const [pledgeKol, setPledgeKol] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<PendingBorrow | null>(null);
   const [lastTx, setLastTx] = useState<string | null>(null);
 
@@ -99,9 +101,32 @@ export function MarketList() {
       return;
     }
     const id = `${row.txHash}#${row.outputIndex}`;
-    const raw = amountAda[id] ?? "";
+    const assetLabel = shortAsset(row);
+    const isKol = assetLabel === "KOL";
+    const kolRaw = pledgeKol[id] ?? "";
+    const adaRaw = amountAda[id] ?? "";
     try {
-      const amount = raw.trim() ? parseAda(raw) : row.principal;
+      let amount: bigint;
+      if (isKol && kolRaw.trim()) {
+        if (!/^\d+$/.test(kolRaw.trim())) {
+          throw new Error("Enter a whole-number KOL pledge");
+        }
+        const kolQty = BigInt(kolRaw.trim());
+        amount = maxBorrowableFromCollateral(
+          kolQty,
+          row.priceNum,
+          row.priceDen,
+          row.principal,
+          row.minFill,
+        );
+        if (amount <= 0n) {
+          throw new Error(
+            `Pledge too small for min fill (${formatAda(row.minFill)}) or remaining principal`,
+          );
+        }
+      } else {
+        amount = adaRaw.trim() ? parseAda(adaRaw) : row.principal;
+      }
       if (amount <= 0n || amount > row.principal) {
         throw new Error(
           `Borrow amount must be between min fill and remaining principal (${formatAda(row.principal)})`,
@@ -311,22 +336,45 @@ export function MarketList() {
                       {fullQty.toString()} {shortAsset(item)}
                     </td>
                     <td className="actions">
-                      <label className="sr-only" htmlFor={`amt-${id}`}>
-                        Borrow amount ADA
-                      </label>
-                      <input
-                        id={`amt-${id}`}
-                        className="input compact"
-                        placeholder="Amount ₳"
-                        value={amountAda[id] ?? ""}
-                        onChange={(e) =>
-                          setAmountAda((prev) => ({
-                            ...prev,
-                            [id]: e.target.value,
-                          }))
-                        }
-                        disabled={!canTransact || pending !== null}
-                      />
+                      {shortAsset(item) === "KOL" ? (
+                        <>
+                          <label className="sr-only" htmlFor={`kol-${id}`}>
+                            Pledge KOL
+                          </label>
+                          <input
+                            id={`kol-${id}`}
+                            className="input compact"
+                            placeholder="Pledge KOL"
+                            value={pledgeKol[id] ?? ""}
+                            onChange={(e) =>
+                              setPledgeKol((prev) => ({
+                                ...prev,
+                                [id]: e.target.value,
+                              }))
+                            }
+                            disabled={!canTransact || pending !== null}
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <label className="sr-only" htmlFor={`amt-${id}`}>
+                            Borrow amount ADA
+                          </label>
+                          <input
+                            id={`amt-${id}`}
+                            className="input compact"
+                            placeholder="Amount ₳"
+                            value={amountAda[id] ?? ""}
+                            onChange={(e) =>
+                              setAmountAda((prev) => ({
+                                ...prev,
+                                [id]: e.target.value,
+                              }))
+                            }
+                            disabled={!canTransact || pending !== null}
+                          />
+                        </>
+                      )}
                       <button
                         type="button"
                         className="btn primary"

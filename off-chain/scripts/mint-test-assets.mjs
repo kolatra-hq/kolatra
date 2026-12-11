@@ -1,19 +1,21 @@
 #!/usr/bin/env node
 /**
- * Preprod-only: mint 1000 $KOL + KolatraDemoNft1–3 under the **shared**
- * always-true test_assets policy (any wallet). Never prints secrets.
+ * Preprod-only: mint 1000 $KOL + KolatraDemoNft1–3 under the faucet-gated
+ * native policy (FAUCET_MNEMONIC co-sign). Never prints secrets.
  */
 import {
   MeshTxBuilder,
-  mConStr0,
+  MeshWallet,
+  resolvePaymentKeyHash,
   stringToHex,
 } from "@meshsdk/core";
 
 import { createWalletFromEnv, loadEnv } from "../dist/node.js";
 import {
+  TEST_ASSETS_COMPILED,
   TEST_DEMO_NFT_NAMES,
   TEST_KOL_ASSET_NAME,
-  testAssetsPlutusScript,
+  testAssetsForgeScript,
   testAssetsPolicyId,
 } from "../dist/test-assets.js";
 
@@ -48,7 +50,29 @@ if (env.env.network !== "preprod" || env.env.networkId === 1) {
   process.exit(1);
 }
 
+const faucetRaw = (process.env.FAUCET_MNEMONIC ?? "").trim();
+if (!faucetRaw) {
+  console.error("FAUCET_MNEMONIC is required");
+  process.exit(1);
+}
+
 const { wallet, provider } = await createWalletFromEnv(env.env);
+const faucetWallet = new MeshWallet({
+  networkId: env.env.networkId,
+  fetcher: provider,
+  submitter: provider,
+  key: { type: "mnemonic", words: faucetRaw.split(/\s+/).filter(Boolean) },
+});
+await faucetWallet.init();
+const faucetAddr = await faucetWallet.getChangeAddress();
+if (
+  resolvePaymentKeyHash(faucetAddr).toLowerCase() !==
+  TEST_ASSETS_COMPILED.faucetKeyHash
+) {
+  console.error("FAUCET_MNEMONIC does not match published faucetKeyHash");
+  process.exit(1);
+}
+
 const changeAddress = await wallet.getChangeAddress();
 const utxos = await wallet.getUtxos();
 if (!utxos.length) {
@@ -59,13 +83,12 @@ if (!utxos.length) {
 console.log(`mint_wallet=${changeAddress}`);
 console.log("network=preprod");
 
-const script = testAssetsPlutusScript();
+const forgeScript = testAssetsForgeScript();
 const policyId = testAssetsPolicyId();
 const kolHex = stringToHex(TEST_KOL_ASSET_NAME);
 const nftNames = [...TEST_DEMO_NFT_NAMES];
 const kolUnit = `${policyId}${kolHex}`;
 const nftUnits = nftNames.map((n) => `${policyId}${stringToHex(n)}`);
-const redeemer = mConStr0([]);
 
 const assets = {
   [TEST_KOL_ASSET_NAME]: {
@@ -90,17 +113,13 @@ let builder = new MeshTxBuilder({
   submitter: provider,
 })
   .setNetwork("preprod")
-  .mintPlutusScriptV3()
   .mint(KOL_QTY, policyId, kolHex)
-  .mintingScript(script.code)
-  .mintRedeemerValue(redeemer);
+  .mintingScript(forgeScript);
 
 for (const name of nftNames) {
   builder = builder
-    .mintPlutusScriptV3()
     .mint("1", policyId, stringToHex(name))
-    .mintingScript(script.code)
-    .mintRedeemerValue(redeemer);
+    .mintingScript(forgeScript);
 }
 
 const unsignedTx = await builder
@@ -114,7 +133,8 @@ const unsignedTx = await builder
   .selectUtxosFrom(utxos)
   .complete();
 
-const signedTx = await wallet.signTx(unsignedTx);
+const faucetSigned = await faucetWallet.signTx(unsignedTx, true);
+const signedTx = await wallet.signTx(faucetSigned, true);
 const txHash = await wallet.submitTx(signedTx);
 
 console.log(`kol_asset=${TEST_KOL_ASSET_NAME}`);

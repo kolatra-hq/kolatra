@@ -46,7 +46,7 @@ describe("GetTestAssets", () => {
     } as never);
     render(<GetTestAssets />);
     expect(screen.getByTestId("mint-test-assets")).toBeDisabled();
-    expect(screen.getByText(/mint 1000/i)).toBeInTheDocument();
+    expect(screen.getByText(/faucet mints 1000/i)).toBeInTheDocument();
   });
 
   it("hides on mainnet", () => {

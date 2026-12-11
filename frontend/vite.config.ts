@@ -9,6 +9,7 @@ import { defineConfig } from "vitest/config";
 
 import { aggregateDevPlugin } from "./src/lib/dev-aggregate-plugin";
 import { blockfrostDevCachePlugin } from "./src/lib/dev-blockfrost-cache-plugin";
+import { faucetDevPlugin } from "./src/lib/dev-faucet-plugin";
 import { mergeEnvRecords, resolveProxy } from "./src/lib/dev-proxy-env";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -146,6 +147,15 @@ export default defineConfig(({ mode }) => {
               BLOCKFROST_NETWORK:
                 env.BLOCKFROST_NETWORK ?? env.VITE_CARDANO_NETWORK,
               VITE_CARDANO_NETWORK: env.VITE_CARDANO_NETWORK,
+            }),
+            faucetDevPlugin(proxy, {
+              DEMETER_API_KEY: env.DEMETER_API_KEY,
+              BLOCKFROST_PROJECT_ID: env.BLOCKFROST_PROJECT_ID,
+              BLOCKFROST_NETWORK:
+                env.BLOCKFROST_NETWORK ?? env.VITE_CARDANO_NETWORK,
+              VITE_CARDANO_NETWORK: env.VITE_CARDANO_NETWORK,
+              FAUCET_MNEMONIC: env.FAUCET_MNEMONIC,
+              KEEPER_CRON_SECRET: env.KEEPER_CRON_SECRET,
             }),
           ]
         : []),

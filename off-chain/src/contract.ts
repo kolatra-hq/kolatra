@@ -159,6 +159,38 @@ export function allowedFill(
   );
 }
 
+/**
+ * Max lovelace fill such that `requiredCollateral(amount) <= collateralQty`
+ * and `allowedFill` holds (or 0n if none).
+ *
+ * Inverse of ceil pricing: `floor(collateralQty * priceDen / priceNum)`,
+ * capped by remaining principal.
+ */
+export function maxBorrowableFromCollateral(
+  collateralQty: bigint,
+  priceNum: bigint,
+  priceDen: bigint,
+  principalTotal: bigint,
+  minFill: bigint,
+): bigint {
+  if (collateralQty <= 0n || principalTotal <= 0n) return 0n;
+  if (priceNum <= 0n || priceDen <= 0n) {
+    throw new Error("priceNum and priceDen must be positive");
+  }
+  let amount = (collateralQty * priceDen) / priceNum;
+  if (amount > principalTotal) amount = principalTotal;
+  while (amount > 0n) {
+    if (
+      allowedFill(amount, principalTotal, minFill) &&
+      requiredCollateral(amount, priceNum, priceDen) <= collateralQty
+    ) {
+      return amount;
+    }
+    amount -= 1n;
+  }
+  return 0n;
+}
+
 // Aiken prefixes validator titles with their module name, e.g.
 // "loan.loan.spend". We match on the "<validator>.<purpose>" suffix so the
 // lookup is independent of the module (file) name.

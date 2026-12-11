@@ -1,6 +1,5 @@
 import {
   MeshTxBuilder,
-  mConStr0,
   stringToHex,
   type BlockfrostProvider,
   type BrowserWallet,
@@ -8,7 +7,8 @@ import {
 import {
   TEST_DEMO_NFT_NAMES,
   TEST_KOL_ASSET_NAME,
-  testAssetsPlutusScript,
+  testAssetsForgeScript,
+  testAssetsFaucetKeyHash,
   type TestDemoNftName,
 } from "kolatra-off-chain";
 
@@ -47,7 +47,7 @@ export function assertPreprodOnly(network: CardanoNetwork): void {
   }
 }
 
-/** Shared public preprod test-assets policy id (always-true Aiken mint). */
+/** Shared faucet-gated preprod test-assets policy id. */
 export function sharedTestAssetsPolicyId(): string {
   return PREPROD_DEPLOYMENT.testAssets.policyId;
 }
@@ -95,6 +95,16 @@ export type MintTestAssetsResult = {
   kolQty: bigint;
 };
 
+export type FaucetEligibilityResponse = {
+  eligible: boolean;
+  reason?: "cooldown" | "kol_cap" | null;
+  message?: string;
+  retryAfterMs?: number | null;
+  kolBalance?: string;
+  policyId?: string;
+  error?: string;
+};
+
 type MintDeps = {
   wallet: Pick<
     BrowserWallet,
@@ -102,56 +112,116 @@ type MintDeps = {
   >;
   provider: BlockfrostProvider;
   network: CardanoNetwork;
+  /** Optional: units already held (skip minting those NFTs). */
+  heldNftNames?: readonly string[];
+  fetchImpl?: typeof fetch;
 };
 
+export async function fetchFaucetEligibility(
+  address: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<FaucetEligibilityResponse> {
+  const res = await fetchImpl(
+    `/api/test-assets/eligibility?address=${encodeURIComponent(address)}`,
+  );
+  const body = (await res.json()) as FaucetEligibilityResponse;
+  if (!res.ok) {
+    return {
+      eligible: false,
+      message: body.error ?? body.message ?? `Eligibility failed (${res.status})`,
+      error: body.error,
+    };
+  }
+  return body;
+}
+
+async function cosignMintTx(
+  address: string,
+  unsignedTx: string,
+  fetchImpl: typeof fetch,
+): Promise<{ signedTx: string; mintNfts: string[] }> {
+  const res = await fetchImpl("/api/test-assets/cosign", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ address, unsignedTx }),
+  });
+  const body = (await res.json()) as {
+    ok?: boolean;
+    signedTx?: string;
+    mintNfts?: string[];
+    error?: string;
+    message?: string;
+    reason?: string;
+    retryAfterMs?: number | null;
+  };
+  if (!res.ok || !body.signedTx) {
+    const err = new Error(
+      body.error ?? body.message ?? `Faucet cosign refused (${res.status})`,
+    ) as Error & { reason?: string; retryAfterMs?: number | null };
+    err.reason = body.reason;
+    err.retryAfterMs = body.retryAfterMs ?? null;
+    throw err;
+  }
+  return {
+    signedTx: body.signedTx,
+    mintNfts: body.mintNfts ?? [...TEST_DEMO_NFT_NAMES],
+  };
+}
+
 /**
- * Mint 1000 `$KOL` + the three fixed demo NFTs under the **shared** preprod
- * minting policy (any wallet). Preprod only.
+ * Build + faucet-cosign + wallet-sign mint of 1000 `$KOL` + missing demo NFTs
+ * under the shared faucet-gated policy. Preprod only.
  */
 export async function mintTestAssets(
   deps: MintDeps,
 ): Promise<MintTestAssetsResult> {
   assertPreprodOnly(deps.network);
+  const fetchImpl = deps.fetchImpl ?? fetch;
 
   const changeAddress = await deps.wallet.getChangeAddress();
+  const eligibility = await fetchFaucetEligibility(changeAddress, fetchImpl);
+  if (!eligibility.eligible) {
+    throw new Error(
+      eligibility.message ??
+        eligibility.error ??
+        "Not eligible for Get test assets",
+    );
+  }
+
   const utxos = await deps.wallet.getUtxos();
   if (!utxos.length) {
     throw new Error("No UTxOs in wallet — fund preprod tADA first.");
   }
 
-  const script = testAssetsPlutusScript();
+  const forgeScript = testAssetsForgeScript();
   const policyId = sharedTestAssetsPolicyId();
-  if (script.code.length === 0) {
-    throw new Error("Shared test-assets minting script missing from blueprint.");
+  if (testAssetsFaucetKeyHash() !== PREPROD_DEPLOYMENT.testAssets.faucetKeyHash) {
+    throw new Error("Faucet key hash drift vs preprod deployment");
   }
+  if (forgeScript.length === 0) {
+    throw new Error("Shared test-assets minting script missing");
+  }
+
   const kolName = TEST_KOL_ASSET_NAME;
   const kolHex = stringToHex(kolName);
-  const nftNames = [...TEST_DEMO_NFT_NAMES];
+  const held = new Set(deps.heldNftNames ?? []);
+  const nftNames = TEST_DEMO_NFT_NAMES.filter((n) => !held.has(n));
   const kolUnit = `${policyId}${kolHex}`;
-  const nftUnits = nftNames.map(
-    (name) => `${policyId}${stringToHex(name)}`,
-  );
+  const nftUnits = nftNames.map((name) => `${policyId}${stringToHex(name)}`);
 
   const metadata = buildTestAssetsMetadata(policyId, kolName, nftNames);
-  const redeemer = mConStr0([]);
 
   let builder = new MeshTxBuilder({
     fetcher: deps.provider,
     submitter: deps.provider,
   })
     .setNetwork(deps.network)
-    .mintPlutusScriptV3()
     .mint(TEST_KOL_QTY.toString(), policyId, kolHex)
-    .mintingScript(script.code)
-    .mintRedeemerValue(redeemer);
+    .mintingScript(forgeScript);
 
   for (const name of nftNames) {
     const nftHex = stringToHex(name);
-    builder = builder
-      .mintPlutusScriptV3()
-      .mint("1", policyId, nftHex)
-      .mintingScript(script.code)
-      .mintRedeemerValue(redeemer);
+    builder = builder.mint("1", policyId, nftHex).mintingScript(forgeScript);
   }
 
   const unsignedTx = await builder
@@ -165,13 +235,20 @@ export async function mintTestAssets(
     .selectUtxosFrom(utxos)
     .complete();
 
-  const signedTx = await deps.wallet.signTx(unsignedTx);
+  const { signedTx: faucetSigned, mintNfts } = await cosignMintTx(
+    changeAddress,
+    unsignedTx,
+    fetchImpl,
+  );
+
+  // partialSign=true: unsigned body already includes the faucet witness
+  const signedTx = await deps.wallet.signTx(faucetSigned, true);
   const txHash = await deps.wallet.submitTx(signedTx);
   return {
     txHash,
     policyId,
     kolAssetName: kolName,
-    nftAssetNames: nftNames,
+    nftAssetNames: mintNfts.length ? mintNfts : nftNames,
     kolQty: TEST_KOL_QTY,
   };
 }

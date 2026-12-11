@@ -128,6 +128,10 @@ reseed-preprod: build-off-chain
     @echo '{{BOLD + CYAN}}▶ preprod · reseed market offers{{NORMAL}}'
     @just -f off-chain/Justfile reseed-preprod
 
+keeper-preprod: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ preprod · market keeper top-up{{NORMAL}}'
+    @just -f off-chain/Justfile keeper-preprod
+
 cancel-v1-offers: build-off-chain
     @echo '{{BOLD + CYAN}}▶ preprod · cancel legacy v1 offers{{NORMAL}}'
     @just -f off-chain/Justfile cancel-v1-offers
