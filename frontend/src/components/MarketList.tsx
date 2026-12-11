@@ -43,11 +43,11 @@ export function MarketList({ onBorrowed }: Props) {
   const [pending, setPending] = useState<PendingBorrow | null>(null);
   const [lastTx, setLastTx] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (bust = false) => {
     setLoading(true);
     setError(null);
     try {
-      const body = await fetchMarketAggregate();
+      const body = await fetchMarketAggregate({ bust });
       setOffers(marketOffersFromAggregate(body));
       setLoanAddress(body.loanAddress);
       if (body.stale) {
@@ -61,7 +61,7 @@ export function MarketList({ onBorrowed }: Props) {
   }, []);
 
   useEffect(() => {
-    void reload();
+    void reload(false);
   }, [reload]);
 
   const prepareBorrow = (row: MarketOfferRow) => {
@@ -147,7 +147,7 @@ export function MarketList({ onBorrowed }: Props) {
             borrow against collateral.
           </p>
         </div>
-        <button type="button" className="btn ghost" onClick={() => void reload()} disabled={loading}>
+        <button type="button" className="btn ghost" onClick={() => void reload(true)} disabled={loading}>
           Refresh
         </button>
       </header>
