@@ -172,7 +172,18 @@ export function MarketList() {
         offerKey,
       });
     } catch (err) {
-      setError(formatWalletError(err));
+      const message = formatWalletError(err);
+      setError(message);
+      // eUTxO contention: offer just consumed — refresh market and clear pending.
+      if (
+        /no longer available|already spent|utxo.*spent|consumed/i.test(message)
+      ) {
+        setPending(null);
+        setError(
+          `${message} Market refreshed — pick the continuing offer if principal remains.`,
+        );
+        void reload(true);
+      }
     } finally {
       setBusyId(null);
     }

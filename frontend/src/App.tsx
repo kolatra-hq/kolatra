@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { AnalyticsConsentBanner } from "./components/AnalyticsConsentBanner";
 import { ConnectWallet } from "./components/ConnectWallet";
 import { CreateOffer } from "./components/CreateOffer";
-import { GetTestCollateral } from "./components/GetTestCollateral";
+import { GetTestAssets } from "./components/GetTestAssets";
 import { HistoryList } from "./components/HistoryList";
 import { MarketList } from "./components/MarketList";
 import { MyLoans } from "./components/MyLoans";
@@ -107,7 +107,7 @@ export default function App() {
             {address && tab === "mine" ? (
               <MyLoans refreshKey={listRefreshKey} />
             ) : null}
-            <GetTestCollateral />
+            <GetTestAssets />
           </>
         ) : null}
       </main>

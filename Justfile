@@ -63,10 +63,10 @@ frontend: build-on-chain build-off-chain
     node scripts/prepare-frontend-env.mjs
     @just -f frontend/Justfile dev
 
-# Preprod-only: mint KolatraTestCollateral NFT (MNEMONIC + provider key).
-mint-test-collateral: build-off-chain
-    @echo '{{BOLD + CYAN}}▶ preprod · mint test collateral NFT{{NORMAL}}'
-    @just -f off-chain/Justfile mint-test-collateral
+# Preprod-only: mint 1000 $KOL + one Kolatra test NFT (MNEMONIC + provider key).
+mint-test-assets: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ preprod · mint test assets ($KOL + NFT){{NORMAL}}'
+    @just -f off-chain/Justfile mint-test-assets
 
 # Static marketing site for kolatra.com (separate CF Pages project from the dApp).
 landing:
