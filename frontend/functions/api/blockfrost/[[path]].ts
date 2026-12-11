@@ -5,9 +5,9 @@ import { proxyBlockfrostRequest, type ProxyEnv } from "./proxy-logic";
  * Cloudflare Pages Function: same-origin Blockfrost-compatible proxy.
  * Secrets (never VITE_): prefer `DEMETER_API_KEY`, else `BLOCKFROST_PROJECT_ID`.
  * Optional: `BLOCKFROST_NETWORK` or `VITE_CARDANO_NETWORK`.
- * Best-effort per-IP rate limit via `PROXY_RATE_LIMIT_PER_MIN` (default 300; `0` = off)
- * using `CF-Connecting-IP` — isolate-local only; also set a CF rate-limit rule in prod.
- * Successful GETs are stored in the Cache API (immutable long TTL; list/addr ~20s).
+ * Soft per-IP limit via `PROXY_RATE_LIMIT_PER_MIN` (default 2000; `0` = off).
+ * Outbound pace via `UPSTREAM_RPS` (default 15 req/s per isolate).
+ * 429s carry `X-Kolatra-Limit: proxy|upstream`. Cache API on successful GETs.
  */
 type Env = ProxyEnv;
 

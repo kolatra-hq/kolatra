@@ -262,10 +262,16 @@ export type ProxyEnv = {
   BLOCKFROST_NETWORK?: string;
   VITE_CARDANO_NETWORK?: string;
   /**
-   * Requests per IP per minute. Default 300 (Mesh multi-calls + shared
-   * wrangler/pages-dev IP); `0` disables. Isolate-local only.
+   * Soft per-IP ceiling (anti-abuse). Default 2000 so normal Market/History
+   * reloads (shared judge IP) never trip this — pacing is the upstream
+   * token-bucket. `0` disables. Isolate-local only.
    */
   PROXY_RATE_LIMIT_PER_MIN?: string;
+  /**
+   * Outbound pace to Demeter/Blockfrost (req/s per isolate). Default 15
+   * (leave headroom under a ~20 r/s upstream key). `0` disables.
+   */
+  UPSTREAM_RPS?: string;
 };
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -273,8 +279,19 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 /** Prune expired buckets once the map grows past this size. */
 export const RATE_LIMIT_PRUNE_THRESHOLD = 10_000;
 
-/** Default when `PROXY_RATE_LIMIT_PER_MIN` is unset/invalid. */
-export const DEFAULT_PROXY_RATE_LIMIT_PER_MIN = 300;
+/**
+ * Soft per-IP default — high enough for History (~20 txs × enrichment) plus
+ * Market refreshes from a shared judge IP without proxy 429s.
+ */
+export const DEFAULT_PROXY_RATE_LIMIT_PER_MIN = 2_000;
+
+/** Default outbound pace (req/s) toward Demeter/Blockfrost per isolate. */
+export const DEFAULT_UPSTREAM_RPS = 15;
+
+/** Header distinguishing our gates from Demeter/Blockfrost 429s. */
+export const KOLATRA_LIMIT_HEADER = "X-Kolatra-Limit";
+
+export type KolatraLimitSource = "proxy" | "upstream";
 
 export type RateLimitBucket = {
   count: number;
@@ -318,7 +335,7 @@ export function clientIpFromRequest(request: Request): string {
 }
 
 /**
- * Parse `PROXY_RATE_LIMIT_PER_MIN`. Empty/invalid → default 300. `0` means off.
+ * Parse `PROXY_RATE_LIMIT_PER_MIN`. Empty/invalid → default. `0` means off.
  */
 export function parseProxyRateLimitPerMin(
   value: string | undefined | null,
@@ -330,6 +347,91 @@ export function parseProxyRateLimitPerMin(
   const n = Number.parseInt(String(value).trim(), 10);
   if (!Number.isFinite(n) || n < 0) return defaultLimit;
   return n;
+}
+
+/** Parse `UPSTREAM_RPS`. Empty/invalid → default 15. `0` means off. */
+export function parseUpstreamRps(
+  value: string | undefined | null,
+  defaultRps = DEFAULT_UPSTREAM_RPS,
+): number {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    return defaultRps;
+  }
+  const n = Number.parseFloat(String(value).trim());
+  if (!Number.isFinite(n) || n < 0) return defaultRps;
+  return n;
+}
+
+export type UpstreamTokenBucket = {
+  tokens: number;
+  lastRefillMs: number;
+};
+
+const defaultUpstreamBucket: UpstreamTokenBucket = {
+  tokens: DEFAULT_UPSTREAM_RPS,
+  lastRefillMs: 0,
+};
+
+export function resetUpstreamTokenBucket(
+  bucket: UpstreamTokenBucket = defaultUpstreamBucket,
+  rps = DEFAULT_UPSTREAM_RPS,
+): void {
+  bucket.tokens = rps;
+  bucket.lastRefillMs = 0;
+}
+
+export type UpstreamTokenDecision = {
+  allowed: boolean;
+  /** Suggested wait before retrying when denied (ms). */
+  retryAfterMs: number;
+  tokens: number;
+};
+
+/**
+ * Token-bucket pace for outbound upstream calls (isolate-local).
+ * `rps === 0` disables. Burst equals `rps` (one second of tokens).
+ */
+export function consumeUpstreamToken(
+  nowMs = Date.now(),
+  rps = DEFAULT_UPSTREAM_RPS,
+  bucket: UpstreamTokenBucket = defaultUpstreamBucket,
+): UpstreamTokenDecision {
+  if (rps === 0) {
+    return { allowed: true, retryAfterMs: 0, tokens: Number.MAX_SAFE_INTEGER };
+  }
+  if (bucket.lastRefillMs === 0) {
+    bucket.tokens = rps;
+    bucket.lastRefillMs = nowMs;
+  } else {
+    const elapsedSec = Math.max(0, (nowMs - bucket.lastRefillMs) / 1000);
+    bucket.tokens = Math.min(rps, bucket.tokens + elapsedSec * rps);
+    bucket.lastRefillMs = nowMs;
+  }
+  if (bucket.tokens >= 1) {
+    bucket.tokens -= 1;
+    return { allowed: true, retryAfterMs: 0, tokens: bucket.tokens };
+  }
+  const need = 1 - bucket.tokens;
+  const retryAfterMs = Math.max(1, Math.ceil((need / rps) * 1000));
+  return { allowed: false, retryAfterMs, tokens: bucket.tokens };
+}
+
+/** Build a 429 response tagged as proxy or upstream. */
+export function rateLimitResponse(
+  source: KolatraLimitSource,
+  retryAfterSec: number,
+  cors: Headers = new Headers(),
+  detail = "",
+): Response {
+  const headers = new Headers(cors);
+  headers.set(KOLATRA_LIMIT_HEADER, source);
+  headers.set("Retry-After", String(Math.max(1, retryAfterSec)));
+  headers.set("Content-Type", "text/plain; charset=utf-8");
+  const body =
+    source === "proxy"
+      ? `Too Many Requests (proxy)${detail ? `: ${detail}` : ""}`
+      : `Too Many Requests (upstream)${detail ? `: ${detail}` : ""}`;
+  return new Response(body, { status: 429, headers });
 }
 
 export type RateLimitDecision = {
@@ -401,6 +503,10 @@ export type ProxyRequestOptions = {
   cache?: CacheLike | null;
   /** Schedule background cache.put without blocking the response. */
   waitUntil?: (promise: Promise<unknown>) => void;
+  /** Isolate-local upstream pace bucket (injectable for tests). */
+  upstreamBucket?: UpstreamTokenBucket;
+  /** Sleep helper for brief token waits (injectable for tests). */
+  sleep?: (ms: number) => Promise<void>;
 };
 
 export async function proxyBlockfrostRequest(
@@ -418,6 +524,10 @@ export async function proxyBlockfrostRequest(
   const nowMs = options.nowMs ?? Date.now();
   const cache = options.cache ?? null;
   const waitUntil = options.waitUntil;
+  const upstreamBucket = options.upstreamBucket ?? defaultUpstreamBucket;
+  const sleep =
+    options.sleep ??
+    ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
   if (!isSameOriginRequest(request)) {
     return new Response("Cross-origin requests are not allowed", { status: 403 });
@@ -483,10 +593,34 @@ export async function proxyBlockfrostRequest(
     rateLimitStore,
   );
   if (!decision.allowed) {
-    const headers = sameOriginCorsHeaders(request);
-    headers.set("Retry-After", String(decision.retryAfterSec));
-    headers.set("Content-Type", "text/plain; charset=utf-8");
-    return new Response("Too Many Requests", { status: 429, headers });
+    return rateLimitResponse(
+      "proxy",
+      decision.retryAfterSec,
+      sameOriginCorsHeaders(request),
+      "per-IP",
+    );
+  }
+
+  // Pace outbound calls (~15 r/s) under a ~20 r/s Demeter key; brief wait then
+  // 429 (proxy) if still starved — client History keeps 429 backoff+jitter.
+  const upstreamRps = parseUpstreamRps(env.UPSTREAM_RPS);
+  let paceNow = nowMs;
+  let paced = consumeUpstreamToken(paceNow, upstreamRps, upstreamBucket);
+  if (!paced.allowed) {
+    const waitMs = Math.min(250, paced.retryAfterMs);
+    if (waitMs > 0) {
+      await sleep(waitMs);
+      paceNow = options.nowMs !== undefined ? paceNow + waitMs : Date.now();
+      paced = consumeUpstreamToken(paceNow, upstreamRps, upstreamBucket);
+    }
+  }
+  if (!paced.allowed) {
+    return rateLimitResponse(
+      "proxy",
+      Math.max(1, Math.ceil(paced.retryAfterMs / 1000)),
+      sameOriginCorsHeaders(request),
+      "upstream-pace",
+    );
   }
 
   const upstreamUrl = buildUpstreamUrl(
@@ -517,6 +651,13 @@ export async function proxyBlockfrostRequest(
     clientHeaders.set(key, value);
   });
 
+  if (upstream.status === 429) {
+    clientHeaders.set(KOLATRA_LIMIT_HEADER, "upstream");
+    if (!clientHeaders.has("Retry-After")) {
+      clientHeaders.set("Retry-After", "1");
+    }
+  }
+
   if (cacheableGet && upstream.status >= 200 && upstream.status < 300) {
     clientHeaders.set("Cache-Control", cacheControlForGetPath(path));
     clientHeaders.set("X-Kolatra-Cache", "MISS");
@@ -528,7 +669,11 @@ export async function proxyBlockfrostRequest(
   if (contentType.includes("application/json") || contentType.includes("text/")) {
     const text = new TextDecoder().decode(raw);
     const scrubbed = sanitizeErrorBody(text, upstreamConfig.secret);
-    response = new Response(scrubbed, {
+    const body =
+      upstream.status === 429 && !/\(upstream\)/i.test(scrubbed)
+        ? `Too Many Requests (upstream)\n${scrubbed}`
+        : scrubbed;
+    response = new Response(body, {
       status: upstream.status,
       statusText: upstream.statusText,
       headers: clientHeaders,
