@@ -49,6 +49,7 @@ html .data-table th { font-variant-numeric: tabular-nums; }
 html .wallet-address,
 html code { font-family: var(--k-font-mono); font-size: 0.9em; }
 html .brand-mark .logo { height: 2.25rem; width: auto; }
+html .hero-title { font-family: var(--k-font-display); color: var(--k-text); }
 html .hero-lede { color: var(--k-text-muted); }
 html .wallet-connect-head h2 { font-family: var(--k-font-display); }
 html .topbar {
