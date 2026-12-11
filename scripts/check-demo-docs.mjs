@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * Assert every 64-hex tx hash in docs/demo.md appears in deployments/preprod.json.
- * Also require Cardanoscan preprod links for those hashes. No network calls.
+ * Docs integrity (no network):
+ * 1) Every 64-hex tx hash in docs/demo.md appears in deployments/preprod.json
+ *    and has a Cardanoscan preprod link.
+ * 2) Relative markdown links in docs/judges.md resolve to existing paths.
  */
-import { readFileSync, existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const demoPath = join(root, "docs", "demo.md");
+const judgesPath = join(root, "docs", "judges.md");
 const deploymentPath = join(root, "deployments", "preprod.json");
 const errors = [];
 
@@ -82,6 +85,75 @@ for (const key of ["claim", "cancel"]) {
   }
 }
 
+/** Markdown links: [label](target) — ignore http(s), mailto, pure anchors. */
+function extractRelativeMarkdownTargets(markdown) {
+  const re = /\[[^\]]*\]\(([^)]+)\)/g;
+  const out = [];
+  let m;
+  while ((m = re.exec(markdown)) !== null) {
+    let target = m[1].trim();
+    // Strip optional title: (path "title")
+    const space = target.search(/\s+/);
+    if (space >= 0) target = target.slice(0, space);
+    if (!target || target.startsWith("#")) continue;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue; // absolute URI
+    out.push(target);
+  }
+  return out;
+}
+
+function resolveDocLink(fromFile, target) {
+  const hashIdx = target.indexOf("#");
+  const pathPart = hashIdx >= 0 ? target.slice(0, hashIdx) : target;
+  if (!pathPart) return null; // same-file anchor only
+  const abs = normalize(join(dirname(fromFile), pathPart));
+  const rootNorm = normalize(root);
+  if (!abs.startsWith(rootNorm)) {
+    return { abs, ok: false, reason: "escapes repo root" };
+  }
+  if (!existsSync(abs)) {
+    return { abs, ok: false, reason: "missing" };
+  }
+  return { abs, ok: true, reason: "" };
+}
+
+if (!existsSync(judgesPath)) {
+  fail("missing docs/judges.md");
+} else {
+  const judges = readFileSync(judgesPath, "utf8");
+  const requiredCriteria = [
+    "Technical execution",
+    "Innovation",
+    "Completion",
+    "Security",
+    "cardano-init",
+  ];
+  for (const label of requiredCriteria) {
+    if (!judges.includes(label)) {
+      fail(`docs/judges.md missing criterion label: ${label}`);
+    }
+  }
+
+  const targets = extractRelativeMarkdownTargets(judges);
+  if (targets.length === 0) {
+    fail("docs/judges.md has no relative markdown links");
+  }
+  for (const target of targets) {
+    const resolved = resolveDocLink(judgesPath, target);
+    if (!resolved) continue;
+    if (!resolved.ok) {
+      fail(`docs/judges.md broken link (${resolved.reason}): ${target}`);
+      continue;
+    }
+    // Directories and files both OK (e.g. ../on-chain/).
+    try {
+      statSync(resolved.abs);
+    } catch {
+      fail(`docs/judges.md unreadable link target: ${target}`);
+    }
+  }
+}
+
 if (errors.length) {
   console.error("demo docs check failed:");
   for (const e of errors) console.error(`  - ${e}`);
@@ -89,5 +161,5 @@ if (errors.length) {
 }
 
 console.log(
-  `demo docs check ok (${demoHashes.length} tx hash(es) ⊆ deployments/preprod.json)`,
+  `demo docs check ok (${demoHashes.length} tx hash(es) ⊆ deployments/preprod.json; judges.md links ok)`,
 );

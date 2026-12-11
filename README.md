@@ -162,7 +162,7 @@ Interest:
 | `just test-e2e` | Yaci DevKit lifecycle + pause / double-script-input rejection |
 | `just test-frontend` | Vitest + Testing Library (UI + proxy logic) |
 | `just check-landing` | Static landing HTML / link smoke |
-| `just check-demo-docs` | Assert every tx hash in `docs/demo.md` is in `deployments/preprod.json` |
+| `just check-demo-docs` | Demo tx hashes ⊆ `deployments/preprod.json`; `docs/judges.md` relative links exist |
 | CI `pages-build` | `bash scripts/pages-build-frontend.sh` in plain `node:22` (no `just`) |
 
 CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-ok`.
@@ -195,16 +195,17 @@ CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-o
 ## Prior work
 
 Only **new work** in this repository is judged (loan validator, Mesh builders, dApp,
-landing, deploy path). Prior work:
+landing, deploy path).
 
-- **First commit:** scaffold from
-  [cardano-init](https://github.com/input-output-hk/cardano-init); the gift-card
-  example was replaced by the Kolatra loan validator and Mesh builders.
-- **Settings:** IOG
-  [contracts-library](https://github.com/input-output-hk/contracts-library)
-  (`@contracts-library/meshjs`).
-- Wallet / tx building: [MeshJS](https://meshjs.dev); validators:
-  [Aiken](https://aiken-lang.org).
+| Kind | Component | Notes |
+|------|-----------|-------|
+| **Reused** | [cardano-init](https://github.com/input-output-hk/cardano-init) scaffold | First commit; repo layout, `just` aggregation, Yaci DevKit wiring. Gift-card example removed. |
+| **Reused** | IOG [contracts-library](https://github.com/input-output-hk/contracts-library) Settings | `@contracts-library/meshjs` **0.2.0** (off-chain); `input-output-hk/contracts-library-aiken` **v0.1.0** (on-chain). Pause NFT for Borrow. |
+| **Reused** | [MeshJS](https://meshjs.dev) / [Aiken](https://aiken-lang.org) | `@meshsdk/core` **2.0.1**; Aiken **v1.1.24** (CI / Pages pin). |
+| **Original** | Loan validator + Mesh loan builders | `on-chain/` loan spending validator; `off-chain/` Offer / Borrow / Repay / Claim / Cancel. |
+| **Original** | dApp + landing + preprod deploy path | `frontend/` CIP-30 UI + Pages proxy; `landing/`; `deployments/preprod.*`; `docs/demo.md`. |
+
+Judge-oriented artifact map: [`docs/judges.md`](docs/judges.md).
 
 ## Team
 
@@ -247,4 +248,5 @@ Full env / secrets: [`frontend/README.md`](frontend/README.md),
 
 - Protocol: [`spec/loan.md`](spec/loan.md)
 - Threat model: [`spec/threat-model.md`](spec/threat-model.md)
+- Judge artifact map: [`docs/judges.md`](docs/judges.md)
 - Changes: [`CHANGELOG.md`](CHANGELOG.md)
