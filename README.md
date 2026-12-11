@@ -159,6 +159,8 @@ CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-o
 - **Pause:** Settings `pause_protocol` blocks **Borrow** only; Repay / Claim / Cancel still work.
 - **Settings:** IOG contracts-library (beta, **not audited**); script hashes may change on v0.x.
 - **Known limitation:** no thread / auth token — see [`spec/loan.md`](spec/loan.md).
+- **Threat model:** attack surface, mitigations, and fuzz property coverage —
+  [`spec/threat-model.md`](spec/threat-model.md).
 - **Proxy:** same-origin `/api/blockfrost` keeps keys server-side (`DEMETER_API_KEY` preferred).
   Origin-less clients can still hit the proxy — prefer a Cloudflare rate-limit on
   `/api/blockfrost*` in production. Never put chain keys in `VITE_*` or committed `.env`.
@@ -217,4 +219,5 @@ Full env / secrets: [`frontend/README.md`](frontend/README.md),
 ## Spec & changelog
 
 - Protocol: [`spec/loan.md`](spec/loan.md)
+- Threat model: [`spec/threat-model.md`](spec/threat-model.md)
 - Changes: [`CHANGELOG.md`](CHANGELOG.md)

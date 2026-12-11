@@ -875,3 +875,256 @@ test fail_cancel_underpaying_lender() fail {
   }
   run_spend(offer, Cancel, tx)
 }
+
+test fail_cancel_by_non_lender() fail {
+  let offer = offer_datum(5_000_000, 500, 86_400_000, 8_000_000)
+  let tx = cancel_tx(offer, 5_000_000)
+    |> fn(t) { Transaction { ..t, extra_signatories: [borrower_vkh] } }
+  run_spend(offer, Cancel, tx)
+}
+
+// ----- Property-based security tests (aiken/fuzz) -----------------------------
+
+fn repay_underpay_inputs() -> Fuzzer<(Int, Int, Int, Int)> {
+  fuzz.map4(
+    fuzz.int_between(1_000_000, 20_000_000),
+    fuzz.int_between(1, 5_000),
+    fuzz.int_between(1, max_validity_width_ms),
+    fuzz.int_between(1, 5_000_000),
+    fn(principal, rate_bps, width, shortfall) {
+      (principal, rate_bps, width, shortfall)
+    },
+  )
+}
+
+/// Underpaying the lender on Repay must be rejected for any positive shortfall.
+test prop_repay_rejects_underpay(
+  (principal, rate_bps, width, shortfall) via repay_underpay_inputs(),
+) {
+  let start = 1_700_000_000_000
+  let lower = start + 1_000
+  let upper = lower + width
+  let collateral = principal + 5_000_000
+  let active = active_datum(principal, rate_bps, start, 86_400_000, collateral)
+  let owed = principal + interest(principal, rate_bps, upper - start)
+  let paid = if owed > shortfall {
+    owed - shortfall
+  } else {
+    0
+  }
+  !run_spend(active, Repay, repay_tx(active, collateral, paid, lower, upper))
+}
+
+fn claim_before_inputs() -> Fuzzer<(Int, Int)> {
+  fuzz.map2(
+    fuzz.int_between(1_000, 86_400_000),
+    fuzz.int_between(0, 86_400_000),
+    fn(duration_ms, offset) {
+      let clamped = if offset <= duration_ms {
+        offset
+      } else {
+        duration_ms
+      }
+      (duration_ms, clamped)
+    },
+  )
+}
+
+/// Claim validity must be entirely after the deadline (at-or-before lower bound fails).
+test prop_claim_rejects_before_or_at_deadline(
+  (duration_ms, offset) via claim_before_inputs(),
+) {
+  let start = 1_700_000_000_000
+  let active = active_datum(5_000_000, 1_000, start, duration_ms, 8_000_000)
+  !run_spend(active, Claim, claim_tx(active, 8_000_000, start + offset))
+}
+
+fn cancel_non_lender_inputs() -> Fuzzer<(Int, Int)> {
+  fuzz.map2(
+    fuzz.int_between(1_000_000, 20_000_000),
+    fuzz.int_between(0, 10_000),
+    fn(principal, rate_bps) { (principal, rate_bps) },
+  )
+}
+
+/// Cancel signed by anyone other than the Offer lender must fail.
+test prop_cancel_rejects_non_lender(
+  (principal, rate_bps) via cancel_non_lender_inputs(),
+) {
+  let offer = offer_datum(principal, rate_bps, 86_400_000, principal + 1)
+  let tx = cancel_tx(offer, principal)
+    |> fn(t) { Transaction { ..t, extra_signatories: [borrower_vkh] } }
+  !run_spend(offer, Cancel, tx)
+}
+
+fn double_satisfaction_inputs() -> Fuzzer<(Int, Int)> {
+  fuzz.map2(
+    fuzz.int_between(1_000_000, 15_000_000),
+    fuzz.int_between(1, 2_000),
+    fn(principal, rate_bps) { (principal, rate_bps) },
+  )
+}
+
+/// Two script inputs + one lender payout must not satisfy Repay (double satisfaction).
+test prop_repay_rejects_double_script_input(
+  (principal, rate_bps) via double_satisfaction_inputs(),
+) {
+  let start = 1_700_000_000_000
+  let lower = start + 1_000
+  let upper = lower + max_validity_width_ms
+  let collateral = principal + 5_000_000
+  let active = active_datum(principal, rate_bps, start, 86_400_000, collateral)
+  let owed_one = principal + interest(principal, rate_bps, upper - start)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      loan_input(mock_output_reference(0), active, collateral),
+      loan_input(mock_output_reference(1), active, collateral),
+    ],
+    outputs: [pay(lender_vkh, owed_one), pay(borrower_vkh, collateral * 2)],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(lower, upper),
+  }
+  !run_spend_at(0, active, Repay, tx)
+}
+
+fn validity_width_inputs() -> Fuzzer<(Int, Int)> {
+  fuzz.map2(
+    fuzz.int_between(1_000_000, 10_000_000),
+    fuzz.int_between(max_validity_width_ms + 1, max_validity_width_ms * 2),
+    fn(principal, width) { (principal, width) },
+  )
+}
+
+/// Borrow with a validity window wider than 1h must abort (expect in bounded_validity).
+test prop_borrow_rejects_overwide_validity(
+  (principal, width) via validity_width_inputs(),
+) fail {
+  let offer = offer_datum(principal, 1_000, 86_400_000, principal + 1_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(
+    principal,
+    1_000,
+    now,
+    86_400_000,
+    principal + 1_000_000,
+  )
+  run_spend(
+    offer,
+    Borrow,
+    borrow_tx(
+      offer,
+      active,
+      principal + 1_000_000,
+      principal,
+      now,
+      now + width,
+      False,
+    ),
+  )
+}
+
+/// Repay with a validity window wider than 1h must abort.
+test prop_repay_rejects_overwide_validity(
+  (principal, width) via validity_width_inputs(),
+) fail {
+  let start = 1_700_000_000_000
+  let lower = start + 1
+  let upper = lower + width
+  let collateral = principal + 5_000_000
+  let active = active_datum(principal, 1_000, start, 86_400_000, collateral)
+  let owed = principal + interest(principal, 1_000, upper - start)
+  run_spend(active, Repay, repay_tx(active, collateral, owed, lower, upper))
+}
+
+fn allowed_width_inputs() -> Fuzzer<Int> {
+  fuzz.int_between(1, max_validity_width_ms)
+}
+
+/// Within the 1h cap, Repay that pays interest to the upper bound must succeed.
+test prop_repay_accepts_bounded_validity(width via allowed_width_inputs()) {
+  let start = 1_700_000_000_000
+  let principal = 10_000_000
+  let rate = 1_000
+  let lower = start + 1_000
+  let upper = lower + width
+  let collateral = 15_000_000
+  let active = active_datum(principal, rate, start, 86_400_000, collateral)
+  let owed = principal + interest(principal, rate, upper - start)
+  run_spend(active, Repay, repay_tx(active, collateral, owed, lower, upper))
+}
+
+fn malformed_redeemer_inputs() -> Fuzzer<(Int, Int)> {
+  fuzz.map2(
+    fuzz.int_between(1_000_000, 10_000_000),
+    fuzz.int_between(0, 5_000),
+    fn(principal, rate_bps) { (principal, rate_bps) },
+  )
+}
+
+/// Cancel must not spend an Active datum (wrong shape → expect abort).
+test prop_cancel_rejects_active_datum(
+  (principal, rate_bps) via malformed_redeemer_inputs(),
+) fail {
+  let start = 1_700_000_000_000
+  let active = active_datum(
+    principal,
+    rate_bps,
+    start,
+    86_400_000,
+    principal + 1,
+  )
+  run_spend(active, Cancel, cancel_tx(active, principal))
+}
+
+/// Repay must not spend an Offer datum (wrong shape → expect abort).
+test prop_repay_rejects_offer_datum(
+  (principal, rate_bps) via malformed_redeemer_inputs(),
+) fail {
+  let offer = offer_datum(principal, rate_bps, 86_400_000, principal + 1)
+  let lower = 1_700_000_000_000
+  let upper = lower + max_validity_width_ms
+  run_spend(
+    offer,
+    Repay,
+    repay_tx(offer, principal + 1, principal, lower, upper),
+  )
+}
+
+/// Missing inline datum must abort (malformed spend).
+test prop_spend_rejects_missing_datum(
+  (principal, rate_bps) via malformed_redeemer_inputs(),
+) fail {
+  let offer = offer_datum(principal, rate_bps, 86_400_000, principal + 1)
+  let own_ref = mock_output_reference(0)
+  let tx = cancel_tx(offer, principal)
+  loan.spend(
+    test_settings_policy,
+    test_settings_token_name,
+    None,
+    Cancel,
+    own_ref,
+    tx,
+  )
+}
+
+/// Interest paid on Repay equals ceil formula against the Finite upper bound.
+test prop_repay_interest_matches_upper_bound(
+  (principal, rate_bps, width, _) via repay_underpay_inputs(),
+) {
+  let start = 1_700_000_000_000
+  let lower = start + 500
+  let upper = lower + width
+  let elapsed = upper - start
+  let expected = interest(principal, rate_bps, elapsed)
+  let floor_num = principal * rate_bps * elapsed
+  let denom = bps_denominator * ms_per_year
+  and {
+    expected >= 0,
+    if floor_num == 0 {
+      expected == 0
+    } else {
+      expected * denom >= floor_num && ( expected - 1 ) * denom < floor_num
+    },
+  }
+}
