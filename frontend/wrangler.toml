@@ -1,0 +1,6 @@
+# Cloudflare Pages (kolatra-app). Dashboard root_dir is `frontend`.
+# Mesh/CBOR pull Node builtins (`stream`); Functions need nodejs_compat.
+name = "kolatra-app"
+compatibility_date = "2026-12-11"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"

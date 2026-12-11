@@ -43,3 +43,6 @@ Thumbs.db
 
 # Local scratch (judge clones, temporary audits)
 .tmp/
+
+# Wrangler local cache / state
+.wrangler/

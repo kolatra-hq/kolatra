@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const scriptPath = join(root, "scripts", "pages-build-frontend.sh");
+const wranglerToml = join(root, "frontend", "wrangler.toml");
 const errors = [];
 
 function fail(msg) {
@@ -17,6 +18,14 @@ function fail(msg) {
 }
 
 if (!existsSync(scriptPath)) fail("missing scripts/pages-build-frontend.sh");
+if (!existsSync(wranglerToml)) {
+  fail("missing frontend/wrangler.toml (Pages Functions nodejs_compat)");
+} else {
+  const toml = readFileSync(wranglerToml, "utf8");
+  if (!toml.includes("nodejs_compat")) {
+    fail("frontend/wrangler.toml must enable nodejs_compat");
+  }
+}
 
 const script = existsSync(scriptPath) ? readFileSync(scriptPath, "utf8") : "";
 

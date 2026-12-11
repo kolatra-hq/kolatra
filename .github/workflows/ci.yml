@@ -240,6 +240,10 @@ jobs:
       - name: Pages frontend build (no just)
         run: bash scripts/pages-build-frontend.sh
 
+      # Catches Mesh/CBOR Node `stream` resolution before Cloudflare deploy.
+      - name: Pages Functions bundle (nodejs_compat)
+        run: node scripts/pages-functions-bundle.test.mjs
+
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
