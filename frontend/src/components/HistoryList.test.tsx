@@ -29,6 +29,22 @@ describe("formatHistoryCollateral", () => {
     ).toBe("Min fill 1.00 ₳");
   });
 
+  it("labels Cancelled Offer min_fill in ADA (not native units)", () => {
+    expect(
+      formatHistoryCollateral({
+        type: "Cancelled",
+        txHash: "zz",
+        blockTime: 1,
+        principal: 5_000_000n,
+        rateBps: 1_000n,
+        durationMs: 3_600_000n,
+        collateral: 1_000_000n,
+        collateralName: "4b4f4c",
+        collateralPolicy: "dd".repeat(28),
+      }),
+    ).toBe("Min fill 1.00 ₳");
+  });
+
   it("shows native units + asset name for Borrowed/Claimed/Repaid", () => {
     expect(
       formatHistoryCollateral({
@@ -154,6 +170,41 @@ describe("HistoryList", () => {
     });
     expect(screen.getByTestId("history-collateral").textContent).toBe(
       "667 KOL",
+    );
+  });
+
+  it("renders Min fill ADA for Cancelled rows (not lovelace as KOL)", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          events: [
+            {
+              type: "Cancelled",
+              txHash: "bb".repeat(32),
+              blockTime: 1_700_000_100,
+              principal: "5000000",
+              rateBps: "1000",
+              durationMs: "3600000",
+              collateral: "1000000",
+              collateralName: "4b4f4c",
+              collateralPolicy: "dd".repeat(28),
+            },
+          ],
+          exhausted: true,
+          fetchedAt: Date.now(),
+          stale: false,
+          loanAddress: "addr_test1wz_loan",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    render(<HistoryList />);
+    await waitFor(() => {
+      expect(screen.getByTestId("history-table")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("history-type-Cancelled")).toBeInTheDocument();
+    expect(screen.getByTestId("history-collateral").textContent).toBe(
+      "Min fill 1.00 ₳",
     );
   });
 

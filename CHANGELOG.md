@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- History Cancelled rows (2026-12-11): render Offer `min_fill` as ADA
+  (`Min fill 1.00 ₳`), not lovelace as native units (`1000000 KOL`).
+
 - History cold path (2026-12-11): durable last-good snapshot in Cache API (7d);
   `/api/history` never returns 503 to browsers on upstream failure (STALE /
   LAST_GOOD / EMPTY 200); client silent-retries under a loading state with no
