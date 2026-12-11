@@ -15,6 +15,19 @@ export const PREPROD_DEPLOYMENT = {
     scriptHash: "45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e",
     address: "addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy",
   },
+  /**
+   * Shared always-true minting policy for `$KOL` + `KolatraDemoNft*`.
+   * Preprod/demo only — Get test assets and seed offers must use this id.
+   */
+  testAssets: {
+    policyId: "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+    kolAssetName: "KOL",
+    demoNftNames: [
+      "KolatraDemoNft1",
+      "KolatraDemoNft2",
+      "KolatraDemoNft3",
+    ] as const,
+  },
 } as const;
 
 /** @deprecated Use PREPROD_DEPLOYMENT.loan — kept for call-site clarity. */

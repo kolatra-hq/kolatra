@@ -130,64 +130,113 @@
   "reseed": {
     "network": "preprod",
     "protocol": "v2",
-    "at": "2026-12-11T16:49:40.946Z",
-    "mintTx": "914e38a159d1a4e6ca53e340b50d590caf933d67fe2e391606120454a30bd8e7",
+    "at": "2026-12-11T17:38:20.802Z",
+    "sharedPolicyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+    "mintTx": "e1008b8799901654d1aafa5f7932b03fabc7b59a6a7b34a5d50cdb11fb0a273e",
+    "cancelTxs": [
+      "df32e98adbfcb9f1aa749257e4ccfa2219cb4f1c0b66605430e61e39b34eab1e",
+      "19544bccfa6561bcfe250fa0038c8d7511c10b0a3b8764eae5da0ded6f463d6d",
+      "5e5ce15dcd2f6800e8bbf1b29f412efbbe01943b28e9ce0ce2f01e5995f98305",
+      "20a3d0a4da5893112d2a9f618d5c29951a7b7037c528096bad1b49c62a392e31"
+    ],
     "offers": [
       {
-        "id": "kol_fast_low",
-        "txHash": "bee449e64f5638b00c550fa12f424bdd41cefadf11b79887f98cdfabd2835a27",
+        "id": "kol_1h_low",
+        "txHash": "21f38b44f04a420ad76da8c559bdd62700c32109390d0c94de634f70f9805a19",
         "principalTotal": "15000000",
         "rateBps": "500",
         "durationMs": "3600000",
         "minFill": "5000000",
         "collateralLabel": "KOL",
-        "collateralPolicyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
+        "collateralPolicyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
         "collateralAssetName": "4b4f4c",
         "priceNum": "2",
         "priceDen": "1000000",
-        "cardanoscan": "https://preprod.cardanoscan.io/transaction/bee449e64f5638b00c550fa12f424bdd41cefadf11b79887f98cdfabd2835a27"
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/21f38b44f04a420ad76da8c559bdd62700c32109390d0c94de634f70f9805a19"
       },
       {
-        "id": "kol_mid",
-        "txHash": "e72da88db09a802eb30f20f124ac609bf7bcd8f68828cf425f7fb841ee8808b3",
+        "id": "kol_1d_mid",
+        "txHash": "9121fc877bcb4f07eb3d2aeb7d1ca6302b8de20262512219232be81fb8969b87",
         "principalTotal": "25000000",
         "rateBps": "1000",
+        "durationMs": "86400000",
+        "minFill": "5000000",
+        "collateralLabel": "KOL",
+        "collateralPolicyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+        "collateralAssetName": "4b4f4c",
+        "priceNum": "2",
+        "priceDen": "1000000",
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/9121fc877bcb4f07eb3d2aeb7d1ca6302b8de20262512219232be81fb8969b87"
+      },
+      {
+        "id": "kol_3d_high",
+        "txHash": "e39d71dac45258f38889f518c0511a9d6da62ef443e90072150deb8c99926a3d",
+        "principalTotal": "20000000",
+        "rateBps": "2000",
+        "durationMs": "259200000",
+        "minFill": "5000000",
+        "collateralLabel": "KOL",
+        "collateralPolicyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+        "collateralAssetName": "4b4f4c",
+        "priceNum": "2",
+        "priceDen": "1000000",
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/e39d71dac45258f38889f518c0511a9d6da62ef443e90072150deb8c99926a3d"
+      },
+      {
+        "id": "kol_2h_mid",
+        "txHash": "8813efd28ed6bfc2b3644337131e3e96ff99dc8be0934905dc2f616b0e4704a2",
+        "principalTotal": "30000000",
+        "rateBps": "750",
         "durationMs": "7200000",
         "minFill": "5000000",
         "collateralLabel": "KOL",
-        "collateralPolicyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
+        "collateralPolicyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
         "collateralAssetName": "4b4f4c",
         "priceNum": "2",
         "priceDen": "1000000",
-        "cardanoscan": "https://preprod.cardanoscan.io/transaction/e72da88db09a802eb30f20f124ac609bf7bcd8f68828cf425f7fb841ee8808b3"
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/8813efd28ed6bfc2b3644337131e3e96ff99dc8be0934905dc2f616b0e4704a2"
       },
       {
-        "id": "kol_high_rate",
-        "txHash": "c7e7428f5476eac72541bc79b48511a138c3b67aaa942564ad744b50e7651cbf",
-        "principalTotal": "20000000",
-        "rateBps": "2000",
-        "durationMs": "3600000",
-        "minFill": "5000000",
-        "collateralLabel": "KOL",
-        "collateralPolicyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
-        "collateralAssetName": "4b4f4c",
-        "priceNum": "2",
-        "priceDen": "1000000",
-        "cardanoscan": "https://preprod.cardanoscan.io/transaction/c7e7428f5476eac72541bc79b48511a138c3b67aaa942564ad744b50e7651cbf"
-      },
-      {
-        "id": "nft_single",
-        "txHash": "3e8693c028dca17d57336cfced03e9cd558d9821aa0d115c6cc6b6d415c304a2",
+        "id": "nft_KolatraDemoNft1",
+        "txHash": "00ea0f1630e4ebd4ad59df3f87f810047e1b3336b83d4c2cf4d3cbf9c9c88cb8",
         "principalTotal": "10000000",
         "rateBps": "1000",
-        "durationMs": "3600000",
+        "durationMs": "86400000",
         "minFill": "10000000",
-        "collateralLabel": "KolatraTestNft97007514",
-        "collateralPolicyId": "159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259",
-        "collateralAssetName": "4b6f6c61747261546573744e66743937303037353134",
+        "collateralLabel": "KolatraDemoNft1",
+        "collateralPolicyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+        "collateralAssetName": "4b6f6c6174726144656d6f4e667431",
         "priceNum": "1",
         "priceDen": "10000000",
-        "cardanoscan": "https://preprod.cardanoscan.io/transaction/3e8693c028dca17d57336cfced03e9cd558d9821aa0d115c6cc6b6d415c304a2"
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/00ea0f1630e4ebd4ad59df3f87f810047e1b3336b83d4c2cf4d3cbf9c9c88cb8"
+      },
+      {
+        "id": "nft_KolatraDemoNft2",
+        "txHash": "9789528d2020bf5606aed89c6c675cf910001e827ea36d0a9dc7ddd63acdddc5",
+        "principalTotal": "11000000",
+        "rateBps": "1000",
+        "durationMs": "86400000",
+        "minFill": "11000000",
+        "collateralLabel": "KolatraDemoNft2",
+        "collateralPolicyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+        "collateralAssetName": "4b6f6c6174726144656d6f4e667432",
+        "priceNum": "1",
+        "priceDen": "11000000",
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/9789528d2020bf5606aed89c6c675cf910001e827ea36d0a9dc7ddd63acdddc5"
+      },
+      {
+        "id": "nft_KolatraDemoNft3",
+        "txHash": "c2578e5479a9630a40e082d8e97a3de69a41f5a0771e0750ed201ceb5d02c189",
+        "principalTotal": "12000000",
+        "rateBps": "1000",
+        "durationMs": "86400000",
+        "minFill": "12000000",
+        "collateralLabel": "KolatraDemoNft3",
+        "collateralPolicyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+        "collateralAssetName": "4b6f6c6174726144656d6f4e667433",
+        "priceNum": "1",
+        "priceDen": "12000000",
+        "cardanoscan": "https://preprod.cardanoscan.io/transaction/c2578e5479a9630a40e082d8e97a3de69a41f5a0771e0750ed201ceb5d02c189"
       }
     ]
   },
@@ -199,5 +248,15 @@
       "f9b1e22d97e4f0103b425c93b73b23c51351a046d8d25ce4a19a325dded2c889",
       "0f2c2b6dbbaaa2415cb3c7d443e0c9de70052f57b3ced913882f6ebbcd29d9d0"
     ]
+  },
+  "testAssets": {
+    "policyId": "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+    "kolAssetName": "KOL",
+    "demoNftNames": [
+      "KolatraDemoNft1",
+      "KolatraDemoNft2",
+      "KolatraDemoNft3"
+    ],
+    "note": "Preprod-only always-true minting policy (Aiken test_assets). Anyone may mint."
   }
 }

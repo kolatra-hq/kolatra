@@ -1,20 +1,39 @@
 #!/usr/bin/env node
 /**
- * Preprod-only: mint 1000 $KOL + one Kolatra test NFT via ForgeScript.withOneSignature.
- * Needs DEMETER_API_KEY (or BLOCKFROST_PROJECT_ID) + MNEMONIC. Never prints secrets.
+ * Preprod-only: mint 1000 $KOL + KolatraDemoNft1–3 under the **shared**
+ * always-true test_assets policy (any wallet). Never prints secrets.
  */
 import {
-  ForgeScript,
   MeshTxBuilder,
-  resolveScriptHash,
+  mConStr0,
   stringToHex,
 } from "@meshsdk/core";
 
 import { createWalletFromEnv, loadEnv } from "../dist/node.js";
+import {
+  TEST_DEMO_NFT_NAMES,
+  TEST_KOL_ASSET_NAME,
+  testAssetsPlutusScript,
+  testAssetsPolicyId,
+} from "../dist/test-assets.js";
 
-const KOL_NAME = "KOL";
 const KOL_QTY = "1000";
-const NFT_PREFIX = "KolatraTestNft";
+
+function cip25Text(value) {
+  const bytes = Buffer.from(value, "utf8");
+  if (bytes.length <= 64) return value;
+  const chunks = [];
+  for (let i = 0; i < bytes.length; ) {
+    let end = Math.min(i + 64, bytes.length);
+    while (end > i && end < bytes.length && (bytes[end] & 0xc0) === 0x80) {
+      end -= 1;
+    }
+    if (end === i) end = Math.min(i + 64, bytes.length);
+    chunks.push(bytes.subarray(i, end).toString("utf8"));
+    i = end;
+  }
+  return chunks;
+}
 
 const env = loadEnv();
 if (!env.ok) {
@@ -40,64 +59,56 @@ if (!utxos.length) {
 console.log(`mint_wallet=${changeAddress}`);
 console.log("network=preprod");
 
-const forgingScript = ForgeScript.withOneSignature(changeAddress);
-const policyId = resolveScriptHash(forgingScript);
-const kolHex = stringToHex(KOL_NAME);
-const nftName = `${NFT_PREFIX}${Math.floor(Date.now() / 1000)
-  .toString()
-  .slice(-8)}`;
-const nftHex = stringToHex(nftName);
+const script = testAssetsPlutusScript();
+const policyId = testAssetsPolicyId();
+const kolHex = stringToHex(TEST_KOL_ASSET_NAME);
+const nftNames = [...TEST_DEMO_NFT_NAMES];
 const kolUnit = `${policyId}${kolHex}`;
-const nftUnit = `${policyId}${nftHex}`;
+const nftUnits = nftNames.map((n) => `${policyId}${stringToHex(n)}`);
+const redeemer = mConStr0([]);
 
-/** CIP-25: every metadata string ≤64 UTF-8 bytes (chunk longer text). */
-function cip25Text(value) {
-  const bytes = Buffer.from(value, "utf8");
-  if (bytes.length <= 64) return value;
-  const chunks = [];
-  for (let i = 0; i < bytes.length; ) {
-    let end = Math.min(i + 64, bytes.length);
-    while (end > i && end < bytes.length && (bytes[end] & 0xc0) === 0x80) {
-      end -= 1;
-    }
-    if (end === i) end = Math.min(i + 64, bytes.length);
-    chunks.push(bytes.subarray(i, end).toString("utf8"));
-    i = end;
-  }
-  return chunks;
-}
-
-const metadata = {
-  [policyId]: {
-    [KOL_NAME]: {
-      name: cip25Text("$KOL"),
-      description: cip25Text(
-        "Preprod-only Kolatra $KOL test token for loan collateral.",
-      ),
-    },
-    [nftName]: {
-      name: cip25Text(nftName),
-      description: cip25Text(
-        "Preprod-only Kolatra test NFT for loan collateral QA.",
-      ),
-    },
+const assets = {
+  [TEST_KOL_ASSET_NAME]: {
+    name: cip25Text("$KOL"),
+    description: cip25Text(
+      "Preprod-only Kolatra $KOL test token for loan collateral.",
+    ),
   },
 };
+for (const nftName of nftNames) {
+  assets[nftName] = {
+    name: cip25Text(nftName),
+    description: cip25Text(
+      "Preprod-only Kolatra demo NFT for seeded market offers.",
+    ),
+  };
+}
+const metadata = { [policyId]: assets };
 
-const unsignedTx = await new MeshTxBuilder({
+let builder = new MeshTxBuilder({
   fetcher: provider,
   submitter: provider,
 })
   .setNetwork("preprod")
+  .mintPlutusScriptV3()
   .mint(KOL_QTY, policyId, kolHex)
-  .mintingScript(forgingScript)
-  .mint("1", policyId, nftHex)
-  .mintingScript(forgingScript)
+  .mintingScript(script.code)
+  .mintRedeemerValue(redeemer);
+
+for (const name of nftNames) {
+  builder = builder
+    .mintPlutusScriptV3()
+    .mint("1", policyId, stringToHex(name))
+    .mintingScript(script.code)
+    .mintRedeemerValue(redeemer);
+}
+
+const unsignedTx = await builder
   .metadataValue(721, metadata)
   .txOut(changeAddress, [
     { unit: "lovelace", quantity: "2000000" },
     { unit: kolUnit, quantity: KOL_QTY },
-    { unit: nftUnit, quantity: "1" },
+    ...nftUnits.map((unit) => ({ unit, quantity: "1" })),
   ])
   .changeAddress(changeAddress)
   .selectUtxosFrom(utxos)
@@ -106,8 +117,8 @@ const unsignedTx = await new MeshTxBuilder({
 const signedTx = await wallet.signTx(unsignedTx);
 const txHash = await wallet.submitTx(signedTx);
 
-console.log(`kol_asset=${KOL_NAME}`);
-console.log(`nft_asset=${nftName}`);
+console.log(`kol_asset=${TEST_KOL_ASSET_NAME}`);
+console.log(`nft_assets=${nftNames.join(",")}`);
 console.log(`policy_id=${policyId}`);
 console.log(`tx_mint=${txHash}`);
 console.log(

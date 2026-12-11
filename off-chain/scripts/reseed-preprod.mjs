@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * Reseed preprod market with several $KOL offers (partial-fill sized) + one NFT
- * offer. Mints assets if needed. Never prints secrets.
+ * Cancel open v2 Offer UTxOs owned by the seed wallet, mint shared-policy
+ * $KOL + KolatraDemoNft1–3, then reseed market offers (KOL mix + 3 NFT offers).
+ * Never prints secrets.
  */
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  ForgeScript,
   MeshTxBuilder,
-  resolveScriptHash,
+  mConStr0,
   stringToHex,
 } from "@meshsdk/core";
 
@@ -21,8 +21,14 @@ import {
   resolveNetwork,
   waitForTx,
 } from "../dist/node.js";
-import { LoanContract } from "../dist/contract.js";
+import { LoanContract, decodeLoanDatum } from "../dist/contract.js";
 import { settingsRefFor } from "../dist/settings.js";
+import {
+  TEST_DEMO_NFT_NAMES,
+  TEST_KOL_ASSET_NAME,
+  testAssetsPlutusScript,
+  testAssetsPolicyId,
+} from "../dist/test-assets.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const offChainRoot = resolve(here, "..");
@@ -31,9 +37,23 @@ const deploymentJson = resolve(repoRoot, "deployments/preprod.json");
 
 const PRICE_NUM = 2n;
 const PRICE_DEN = 1_000_000n;
-const KOL_NAME = "KOL";
-const KOL_MINT = 5_000n;
-const NFT_PREFIX = "KolatraTestNft";
+const KOL_MINT = 50_000n;
+
+function cip25Text(value) {
+  const bytes = Buffer.from(value, "utf8");
+  if (bytes.length <= 64) return value;
+  const chunks = [];
+  for (let i = 0; i < bytes.length; ) {
+    let end = Math.min(i + 64, bytes.length);
+    while (end > i && end < bytes.length && (bytes[end] & 0xc0) === 0x80) {
+      end -= 1;
+    }
+    if (end === i) end = Math.min(i + 64, bytes.length);
+    chunks.push(bytes.subarray(i, end).toString("utf8"));
+    i = end;
+  }
+  return chunks;
+}
 
 async function signAndSubmit(built) {
   await built.sign();
@@ -41,67 +61,90 @@ async function signAndSubmit(built) {
   return built.txHash;
 }
 
-async function mintAssets(provider, wallet, network) {
+async function cancelOwnOffers(loan, wallet, provider, address) {
+  const { address: scriptAddress } = loan.getScripts();
+  const utxos = await provider.fetchAddressUTxOs(scriptAddress);
+  const cancelled = [];
+  for (const utxo of utxos) {
+    if (!utxo.output.plutusData) continue;
+    let datum;
+    try {
+      datum = decodeLoanDatum(utxo);
+    } catch {
+      continue;
+    }
+    if (datum.kind !== "Offer") continue;
+    // Only cancel offers this wallet can cancel (lender key).
+    try {
+      console.log(
+        `cancel_candidate=${utxo.input.txHash}#${utxo.input.outputIndex} principal=${datum.principalTotal}`,
+      );
+      const built = await loan.cancel(wallet, utxo);
+      const txHash = await signAndSubmit(built);
+      await waitForTx(provider, txHash, address);
+      console.log(`tx_cancel=${txHash}`);
+      cancelled.push(txHash);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.log(`cancel_skip=${utxo.input.txHash.slice(0, 16)} reason=${msg}`);
+    }
+  }
+  return cancelled;
+}
+
+async function mintSharedAssets(provider, wallet, network) {
   const changeAddress = await wallet.getChangeAddress();
   const utxos = await wallet.getUtxos();
-  const forgingScript = ForgeScript.withOneSignature(changeAddress);
-  const policyId = resolveScriptHash(forgingScript);
-  const kolHex = stringToHex(KOL_NAME);
-  const nftName = `${NFT_PREFIX}${Math.floor(Date.now() / 1000)
-    .toString()
-    .slice(-8)}`;
-  const nftHex = stringToHex(nftName);
+  const script = testAssetsPlutusScript();
+  const policyId = testAssetsPolicyId();
+  const kolHex = stringToHex(TEST_KOL_ASSET_NAME);
+  const nftNames = [...TEST_DEMO_NFT_NAMES];
   const kolUnit = `${policyId}${kolHex}`;
-  const nftUnit = `${policyId}${nftHex}`;
+  const nftUnits = nftNames.map((n) => `${policyId}${stringToHex(n)}`);
+  const redeemer = mConStr0([]);
 
-  /** CIP-25: every metadata string ≤64 UTF-8 bytes (chunk longer text). */
-  function cip25Text(value) {
-    const bytes = Buffer.from(value, "utf8");
-    if (bytes.length <= 64) return value;
-    const chunks = [];
-    for (let i = 0; i < bytes.length; ) {
-      let end = Math.min(i + 64, bytes.length);
-      while (end > i && end < bytes.length && (bytes[end] & 0xc0) === 0x80) {
-        end -= 1;
-      }
-      if (end === i) end = Math.min(i + 64, bytes.length);
-      chunks.push(bytes.subarray(i, end).toString("utf8"));
-      i = end;
-    }
-    return chunks;
-  }
-
-  const metadata = {
-    [policyId]: {
-      [KOL_NAME]: {
-        name: cip25Text("$KOL"),
-        description: cip25Text(
-          "Preprod-only Kolatra $KOL test token for market seeds.",
-        ),
-      },
-      [nftName]: {
-        name: cip25Text(nftName),
-        description: cip25Text(
-          "Preprod-only Kolatra test NFT seed offer collateral.",
-        ),
-      },
+  const assets = {
+    [TEST_KOL_ASSET_NAME]: {
+      name: cip25Text("$KOL"),
+      description: cip25Text(
+        "Preprod-only Kolatra $KOL test token for market seeds.",
+      ),
     },
   };
+  for (const nftName of nftNames) {
+    assets[nftName] = {
+      name: cip25Text(nftName),
+      description: cip25Text(
+        "Preprod-only Kolatra demo NFT for seeded market offers.",
+      ),
+    };
+  }
+  const metadata = { [policyId]: assets };
 
-  const unsignedTx = await new MeshTxBuilder({
+  let builder = new MeshTxBuilder({
     fetcher: provider,
     submitter: provider,
   })
     .setNetwork(typeof network === "string" ? network : "preprod")
+    .mintPlutusScriptV3()
     .mint(KOL_MINT.toString(), policyId, kolHex)
-    .mintingScript(forgingScript)
-    .mint("1", policyId, nftHex)
-    .mintingScript(forgingScript)
+    .mintingScript(script.code)
+    .mintRedeemerValue(redeemer);
+
+  for (const name of nftNames) {
+    builder = builder
+      .mintPlutusScriptV3()
+      .mint("1", policyId, stringToHex(name))
+      .mintingScript(script.code)
+      .mintRedeemerValue(redeemer);
+  }
+
+  const unsignedTx = await builder
     .metadataValue(721, metadata)
     .txOut(changeAddress, [
       { unit: "lovelace", quantity: "2000000" },
       { unit: kolUnit, quantity: KOL_MINT.toString() },
-      { unit: nftUnit, quantity: "1" },
+      ...nftUnits.map((unit) => ({ unit, quantity: "1" })),
     ])
     .changeAddress(changeAddress)
     .selectUtxosFrom(utxos)
@@ -112,8 +155,17 @@ async function mintAssets(provider, wallet, network) {
   await waitForTx(provider, txHash, changeAddress);
   return {
     txHash,
-    kol: { policyId, assetName: kolHex, label: KOL_NAME },
-    nft: { policyId, assetName: nftHex, label: nftName },
+    policyId,
+    kol: {
+      policyId,
+      assetName: kolHex,
+      label: TEST_KOL_ASSET_NAME,
+    },
+    nfts: nftNames.map((label) => ({
+      policyId,
+      assetName: stringToHex(label),
+      label,
+    })),
   };
 }
 
@@ -136,49 +188,58 @@ const loan = new LoanContract({ provider, network, settings });
 const address = await wallet.getChangeAddress();
 console.log(`reseed_wallet=${address}`);
 
-console.log("step=mint_seed_assets");
-const minted = await mintAssets(provider, wallet, network);
+console.log("step=cancel_open_offers");
+const cancelTxs = await cancelOwnOffers(loan, wallet, provider, address);
+console.log(`cancelled_count=${cancelTxs.length}`);
+
+console.log("step=mint_shared_assets");
+const minted = await mintSharedAssets(provider, wallet, network);
 console.log(`tx_mint_seed=${minted.txHash}`);
-console.log(`kol_policy_id=${minted.kol.policyId}`);
-console.log(`nft_asset=${minted.nft.label}`);
+console.log(`shared_policy_id=${minted.policyId}`);
 
 const seeds = [
   {
-    id: "kol_fast_low",
+    id: "kol_1h_low",
     principalTotal: 15_000_000n,
     rateBps: 500n,
-    durationMs: 3_600_000n,
+    durationMs: 3_600_000n, // 1h
     minFill: 5_000_000n,
     collateral: minted.kol,
   },
   {
-    id: "kol_mid",
+    id: "kol_1d_mid",
     principalTotal: 25_000_000n,
     rateBps: 1_000n,
-    durationMs: 7_200_000n,
+    durationMs: 86_400_000n, // 1 day
     minFill: 5_000_000n,
     collateral: minted.kol,
   },
   {
-    id: "kol_high_rate",
+    id: "kol_3d_high",
     principalTotal: 20_000_000n,
     rateBps: 2_000n,
-    durationMs: 3_600_000n,
+    durationMs: 259_200_000n, // 3 days
     minFill: 5_000_000n,
     collateral: minted.kol,
   },
   {
-    id: "nft_single",
-    principalTotal: 10_000_000n,
-    rateBps: 1_000n,
-    durationMs: 3_600_000n,
-    // NFT qty 1: single fill; min_fill = principal
-    minFill: 10_000_000n,
-    collateral: minted.nft,
-    // 1 NFT unit for the full 10 ADA principal
-    priceNum: 1n,
-    priceDen: 10_000_000n,
+    id: "kol_2h_mid",
+    principalTotal: 30_000_000n,
+    rateBps: 750n,
+    durationMs: 7_200_000n, // 2h
+    minFill: 5_000_000n,
+    collateral: minted.kol,
   },
+  ...minted.nfts.map((nft, i) => ({
+    id: `nft_${nft.label}`,
+    principalTotal: 10_000_000n + BigInt(i) * 1_000_000n,
+    rateBps: 1_000n,
+    durationMs: 86_400_000n, // 1 day
+    minFill: 10_000_000n + BigInt(i) * 1_000_000n,
+    collateral: nft,
+    priceNum: 1n,
+    priceDen: 10_000_000n + BigInt(i) * 1_000_000n,
+  })),
 ];
 
 const offers = [];
@@ -219,13 +280,21 @@ const reseed = {
   network: "preprod",
   protocol: "v2",
   at: new Date().toISOString(),
+  sharedPolicyId: minted.policyId,
   mintTx: minted.txHash,
+  cancelTxs,
   offers,
 };
 
 if (existsSync(deploymentJson)) {
   const record = JSON.parse(readFileSync(deploymentJson, "utf8"));
   record.reseed = reseed;
+  record.testAssets = {
+    policyId: minted.policyId,
+    kolAssetName: TEST_KOL_ASSET_NAME,
+    demoNftNames: [...TEST_DEMO_NFT_NAMES],
+    note: "Preprod-only always-true minting policy (Aiken test_assets). Anyone may mint.",
+  };
   writeFileSync(deploymentJson, `${JSON.stringify(record, null, 2)}\n`);
   console.log(`updated=${deploymentJson}`);
 }

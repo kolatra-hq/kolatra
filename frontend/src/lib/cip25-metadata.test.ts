@@ -8,10 +8,10 @@ import {
 } from "./cip25-metadata";
 import {
   buildTestAssetsMetadata,
+  TEST_DEMO_NFT_NAMES,
   TEST_KOL_ASSET_NAME,
   TEST_KOL_DESCRIPTION,
   TEST_NFT_DESCRIPTION,
-  TEST_NFT_PREFIX,
 } from "./mint-test-assets";
 
 describe("cip25Text", () => {
@@ -52,11 +52,10 @@ describe("cip25Text", () => {
 describe("Get test assets CIP-25 metadata", () => {
   it("emits no metadata string longer than 64 bytes", () => {
     const policyId = "a".repeat(56);
-    const nftName = `${TEST_NFT_PREFIX}12345678`;
     const metadata = buildTestAssetsMetadata(
       policyId,
       TEST_KOL_ASSET_NAME,
-      nftName,
+      TEST_DEMO_NFT_NAMES,
     );
     const strings = collectCip25Strings(metadata);
     expect(strings.length).toBeGreaterThan(0);

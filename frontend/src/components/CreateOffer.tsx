@@ -8,9 +8,9 @@ import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
 import { cardanoscanTxUrl } from "../lib/explorer";
 import { formatAda, formatApr, formatDuration, parseAda } from "../lib/format";
 import {
+  TEST_DEMO_NFT_NAMES,
   TEST_KOL_ASSET_NAME,
-  TEST_NFT_PREFIX,
-  testAssetsPolicyId,
+  sharedTestAssetsPolicyId,
 } from "../lib/mint-test-assets";
 import { formatWalletError } from "../lib/wallet-errors";
 
@@ -39,8 +39,9 @@ export function CreateOffer() {
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(LAST_POLICY_KEY);
-      if (stored && !policyId) setPolicyId(stored);
+      const shared = sharedTestAssetsPolicyId();
+      if (!policyId) setPolicyId(shared);
+      localStorage.setItem(LAST_POLICY_KEY, shared);
       const nft = localStorage.getItem(LAST_NFT_KEY);
       if (assetMode === "nft" && nft) setAssetName(nft);
     } catch {
@@ -58,30 +59,23 @@ export function CreateOffer() {
       setMinFillAda(principalAda);
       try {
         const nft = localStorage.getItem(LAST_NFT_KEY);
-        setAssetName(nft && nft.startsWith(TEST_NFT_PREFIX) ? nft : `${TEST_NFT_PREFIX}…`);
+        setAssetName(
+          nft && TEST_DEMO_NFT_NAMES.includes(nft as (typeof TEST_DEMO_NFT_NAMES)[number])
+            ? nft
+            : TEST_DEMO_NFT_NAMES[0],
+        );
       } catch {
-        setAssetName(`${TEST_NFT_PREFIX}…`);
+        setAssetName(TEST_DEMO_NFT_NAMES[0]);
       }
     }
   }, [assetMode, principalAda]);
 
   const resolvePolicy = async (): Promise<string> => {
-    if (assetMode === "custom" || policyId.trim()) {
+    if (assetMode === "custom" && policyId.trim()) {
       return policyId.trim().toLowerCase();
     }
-    if (wallet) {
-      const addr = await wallet.getChangeAddress();
-      return testAssetsPolicyId(addr);
-    }
-    try {
-      const stored = localStorage.getItem(LAST_POLICY_KEY);
-      if (stored) return stored;
-    } catch {
-      // ignore
-    }
-    throw new Error(
-      "Mint test assets once (or paste a policy ID) before creating a curated offer.",
-    );
+    // Curated $KOL / demo NFT modes always use the shared public policy.
+    return sharedTestAssetsPolicyId();
   };
 
   const onSubmit = async (event: FormEvent) => {

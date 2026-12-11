@@ -9,3 +9,4 @@
 export * from "./contract.js";
 export * from "./settings.js";
 export * from "./preprod-status.js";
+export * from "./test-assets.js";
