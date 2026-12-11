@@ -7,6 +7,7 @@ import { loadEnv, type Plugin } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { defineConfig } from "vitest/config";
 
+import { aggregateDevPlugin } from "./src/lib/dev-aggregate-plugin";
 import { blockfrostDevCachePlugin } from "./src/lib/dev-blockfrost-cache-plugin";
 import { mergeEnvRecords, resolveProxy } from "./src/lib/dev-proxy-env";
 
@@ -132,6 +133,22 @@ export default defineConfig(({ mode }) => {
       }),
       // Local GET cache with the same TTLs as CF Cache API (immutable / ~20s lists).
       ...(proxy ? [blockfrostDevCachePlugin(proxy)] : []),
+      // /api/history + /api/market aggregators (same handlers as Pages Functions).
+      ...(proxy
+        ? [
+            aggregateDevPlugin(proxy, {
+              DEMETER_API_KEY: env.DEMETER_API_KEY,
+              BLOCKFROST_PROJECT_ID: env.BLOCKFROST_PROJECT_ID,
+              LOAN_SCRIPT_ADDRESS: env.LOAN_SCRIPT_ADDRESS,
+              LOAN_SCRIPT_HASH: env.LOAN_SCRIPT_HASH,
+              VITE_LOAN_SCRIPT_ADDRESS: env.VITE_LOAN_SCRIPT_ADDRESS,
+              VITE_LOAN_SCRIPT_HASH: env.VITE_LOAN_SCRIPT_HASH,
+              BLOCKFROST_NETWORK:
+                env.BLOCKFROST_NETWORK ?? env.VITE_CARDANO_NETWORK,
+              VITE_CARDANO_NETWORK: env.VITE_CARDANO_NETWORK,
+            }),
+          ]
+        : []),
     ],
     define: {
       ...viteDefines,

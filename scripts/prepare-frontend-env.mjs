@@ -83,7 +83,16 @@ if (existsSync(deploymentPath)) {
   if (settings.policyId) updates.VITE_SETTINGS_POLICY_ID = String(settings.policyId);
   if (settings.tokenName) updates.VITE_SETTINGS_TOKEN_NAME = String(settings.tokenName);
   if (settings.address) updates.VITE_SETTINGS_ADDRESS = String(settings.address);
-  console.log(`Applied public Settings from ${deploymentPath}`);
+  const loan = record.loan ?? {};
+  if (loan.address) {
+    updates.LOAN_SCRIPT_ADDRESS = String(loan.address);
+    updates.VITE_LOAN_SCRIPT_ADDRESS = String(loan.address);
+  }
+  if (loan.scriptHash) {
+    updates.LOAN_SCRIPT_HASH = String(loan.scriptHash);
+    updates.VITE_LOAN_SCRIPT_HASH = String(loan.scriptHash);
+  }
+  console.log(`Applied public Settings + loan scripts from ${deploymentPath}`);
 } else {
   console.log(
     `No ${deploymentPath} yet — set VITE_SETTINGS_* in .env.local after deploy.`,
