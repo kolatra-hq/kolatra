@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Market + History aggregators (2026-12-11): `GET /api/history` and
+  `GET /api/market` Pages Functions (and matching Vite middleware) fetch loan
+  txs server-side, decode with the existing datum/redeemer classifier, and
+  return one JSON each. Cache API ~60s SWR (stale on upstream error; never
+  cache errors; immutable per-tx TTL; serialize under ~15 r/s). Clients issue
+  **one** request per tab. Unit tests cover aggregator + cache/stale. QA.md
+  updated for the single-request flow.
 - Blockfrost limit clarity (2026-12-11): 429s set `X-Kolatra-Limit: proxy|upstream`;
   soft per-IP default raised to **2000**/min so shared-IP History never trips
   proxy; isolate outbound token-bucket default **15** req/s (`UPSTREAM_RPS`);

@@ -4,26 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearHistoryCacheForTests, saveHistoryCache } from "../lib/history-cache";
 import { HistoryList } from "./HistoryList";
 
-const getMock = vi.fn();
+const fetchMock = vi.fn();
 const useAppMock = vi.fn();
 
 vi.mock("../hooks/useAppContext", () => ({
   useApp: () => useAppMock(),
 }));
 
-/** Pass-through getter so suite does not wait on real 429 backoff. */
-vi.mock("../lib/limited-get", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../lib/limited-get")>();
-  return {
-    ...actual,
-    createLimitedGetter: (get: (path: string) => Promise<unknown>) => get,
-  };
-});
-
 describe("HistoryList", () => {
   beforeEach(() => {
     clearHistoryCacheForTests();
-    getMock.mockReset();
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
     useAppMock.mockReturnValue({
       config: { network: "preprod" },
       contract: {
@@ -32,24 +24,40 @@ describe("HistoryList", () => {
           scriptHash: "b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936",
         }),
       },
-      provider: { get: getMock },
+      provider: { get: vi.fn() },
     });
   });
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("shows empty state", async () => {
-    getMock.mockResolvedValueOnce([]);
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          events: [],
+          exhausted: true,
+          fetchedAt: Date.now(),
+          stale: false,
+          loanAddress: "addr_test1wz_loan",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
     render(<HistoryList />);
     await waitFor(() => {
       expect(screen.getByTestId("history-empty")).toBeInTheDocument();
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/history/);
   });
 
   it("shows error banner for hard failures", async () => {
-    getMock.mockRejectedValueOnce(new Error("proxy down"));
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "proxy down" }), { status: 502 }),
+    );
     render(<HistoryList />);
     await waitFor(() => {
       expect(screen.getByTestId("history-error")).toBeInTheDocument();
@@ -75,8 +83,8 @@ describe("HistoryList", () => {
       fetchedAt: Date.now(),
       exhausted: true,
     });
-    getMock.mockRejectedValue(
-      Object.assign(new Error("429 Too Many Requests"), { status: 429 }),
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: "busy" }), { status: 429 }),
     );
     render(<HistoryList />);
     await waitFor(() => {

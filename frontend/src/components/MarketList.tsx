@@ -3,12 +3,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../hooks/useAppContext";
 import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
 import { LoanStateBadge } from "./LoanStateBadge";
-import { cardanoscanTxUrl } from "../lib/explorer";
 import {
-  filterOffers,
-  fetchLoanUtxos,
-  type LoanUtxo,
-} from "../lib/loans";
+  fetchMarketAggregate,
+  marketOffersFromAggregate,
+  offerRowToLoanUtxo,
+  type MarketOfferRow,
+} from "../lib/aggregate-api";
+import { cardanoscanTxUrl } from "../lib/explorer";
+import { fetchLoanUtxos, type LoanUtxo } from "../lib/loans";
 import type { OfferDatum } from "kolatra-off-chain";
 import {
   formatAda,
@@ -25,14 +27,15 @@ type Props = {
 
 type PendingBorrow = {
   id: string;
-  item: LoanUtxo<OfferDatum>;
+  row: MarketOfferRow;
   collateral: bigint;
 };
 
 export function MarketList({ onBorrowed }: Props) {
   const { config, contract, provider, wallet, address, canTransact } = useApp();
   const network = config?.network ?? "preprod";
-  const [offers, setOffers] = useState<LoanUtxo<OfferDatum>[]>([]);
+  const [offers, setOffers] = useState<MarketOfferRow[]>([]);
+  const [loanAddress, setLoanAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -41,41 +44,44 @@ export function MarketList({ onBorrowed }: Props) {
   const [lastTx, setLastTx] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
-    if (!contract || !provider) return;
     setLoading(true);
     setError(null);
     try {
-      const loans = await fetchLoanUtxos(contract, provider);
-      setOffers(filterOffers(loans));
+      const body = await fetchMarketAggregate();
+      setOffers(marketOffersFromAggregate(body));
+      setLoanAddress(body.loanAddress);
+      if (body.stale) {
+        setError(null);
+      }
     } catch (err) {
       setError(formatWalletError(err));
     } finally {
       setLoading(false);
     }
-  }, [contract, provider]);
+  }, []);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  const prepareBorrow = (item: LoanUtxo<OfferDatum>) => {
+  const prepareBorrow = (row: MarketOfferRow) => {
     if (!canTransact) {
       setError("Connect a wallet on the configured network to borrow.");
       return;
     }
-    const id = `${item.utxo.input.txHash}#${item.utxo.input.outputIndex}`;
+    const id = `${row.txHash}#${row.outputIndex}`;
     const raw = collateralAda[id] ?? "";
     try {
       const collateral = raw.trim()
         ? parseAda(raw)
-        : item.datum.minCollateral;
-      if (collateral < item.datum.minCollateral) {
+        : row.minCollateral;
+      if (collateral < row.minCollateral) {
         throw new Error(
-          `Collateral must be at least ${formatAda(item.datum.minCollateral)}`,
+          `Collateral must be at least ${formatAda(row.minCollateral)}`,
         );
       }
       setError(null);
-      setPending({ id, item, collateral });
+      setPending({ id, row, collateral });
     } catch (err) {
       setError(formatWalletError(err));
     }
@@ -89,14 +95,37 @@ export function MarketList({ onBorrowed }: Props) {
     setError(null);
     try {
       await assertBorrowNotPaused(provider, config.settings);
-      const built = await contract.borrow(
+      // Prefer live Mesh UTxO (full datum) when available; fall back to aggregate row.
+      let item: LoanUtxo<OfferDatum> | null = null;
+      try {
+        const loans = await fetchLoanUtxos(contract, provider);
+        const hit = loans.find(
+          (l) =>
+            l.datum.kind === "Offer" &&
+            l.utxo.input.txHash === pending.row.txHash &&
+            l.utxo.input.outputIndex === pending.row.outputIndex,
+        );
+        if (hit && hit.datum.kind === "Offer") {
+          item = hit as LoanUtxo<OfferDatum>;
+        }
+      } catch {
+        // fall through to aggregate-built UTxO
+      }
+      if (!item) {
+        const built = offerRowToLoanUtxo(
+          pending.row,
+          loanAddress || contract.getScripts().address,
+        );
+        item = built;
+      }
+      const builtTx = await contract.borrow(
         wallet,
-        pending.item.utxo,
+        item.utxo,
         pending.collateral,
       );
-      await built.sign();
-      await built.submit();
-      setLastTx(built.txHash);
+      await builtTx.sign();
+      await builtTx.submit();
+      setLastTx(builtTx.txHash);
       setPending(null);
       trackEvent(ANALYTICS_EVENTS.borrow_submitted);
       onBorrowed?.();
@@ -147,11 +176,11 @@ export function MarketList({ onBorrowed }: Props) {
         >
           <h3>Review before signing</h3>
           <p>
-            Borrow <strong>{formatAda(pending.item.datum.principal)}</strong> @{" "}
-            <span className="k-rate">{formatApr(pending.item.datum.rateBps)}</span>{" "}
+            Borrow <strong>{formatAda(pending.row.principal)}</strong> @{" "}
+            <span className="k-rate">{formatApr(pending.row.rateBps)}</span>{" "}
             for{" "}
             <span className="k-term">
-              {formatDuration(pending.item.datum.durationMs)}
+              {formatDuration(pending.row.durationMs)}
             </span>
             .
           </p>
@@ -202,17 +231,17 @@ export function MarketList({ onBorrowed }: Props) {
             </thead>
             <tbody>
               {offers.map((item) => {
-                const id = `${item.utxo.input.txHash}#${item.utxo.input.outputIndex}`;
+                const id = `${item.txHash}#${item.outputIndex}`;
                 return (
                   <tr key={id} data-testid="offer-row">
                     <td>
                       <LoanStateBadge state="open" />
                     </td>
-                    <td className="k-rate">{formatApr(item.datum.rateBps)}</td>
-                    <td>{formatAda(item.datum.principal)}</td>
-                    <td className="k-term">{formatDuration(item.datum.durationMs)}</td>
+                    <td className="k-rate">{formatApr(item.rateBps)}</td>
+                    <td>{formatAda(item.principal)}</td>
+                    <td className="k-term">{formatDuration(item.durationMs)}</td>
                     <td className="k-collateral">
-                      {formatAda(item.datum.minCollateral)}
+                      {formatAda(item.minCollateral)}
                     </td>
                     <td className="actions">
                       <label className="sr-only" htmlFor={`col-${id}`}>

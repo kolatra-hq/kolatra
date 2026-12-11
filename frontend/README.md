@@ -59,6 +59,7 @@ Connected on **preprod**, the dApp shows **Get test collateral** (mint
 | Optional server env | `PROXY_RATE_LIMIT_PER_MIN` | Soft per-IP anti-abuse ceiling (default **2000**; **`0` = off**). Sized so normal Market/History reloads on a shared judge IP never trip it. 429 responses set `X-Kolatra-Limit: proxy`. |
 | Optional server env | `UPSTREAM_RPS` | Isolate-local outbound token-bucket (default **15** req/s; **`0` = off**) under a ~20 r/s Demeter key. Pace denials also use `X-Kolatra-Limit: proxy`; Demeter/Blockfrost 429s use `upstream`. |
 | Public (default) | `VITE_BLOCKFROST_API_URL=/api/blockfrost` | Mesh base URL → proxy |
+| Public aggregators | `GET /api/history`, `GET /api/market` | Server-decoded one-JSON payloads (~60s SWR); clients fetch once each |
 | Local-dev fallback | `VITE_BLOCKFROST_PROJECT_ID` | Only when proxy URL is empty; **do not commit** |
 
 Local Vite can use the same `/api/blockfrost` path. In **gitignored** root

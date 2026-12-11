@@ -1,10 +1,13 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MarketList } from "./MarketList";
 
+const fetchMock = vi.fn();
+
 vi.mock("../hooks/useAppContext", () => ({
   useApp: () => ({
+    config: { network: "preprod" },
     contract: {
       getScripts: () => ({ address: "addr_test1_script" }),
     },
@@ -18,11 +21,34 @@ vi.mock("../hooks/useAppContext", () => ({
 }));
 
 describe("MarketList", () => {
-  it("shows empty market state", async () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          offers: [],
+          fetchedAt: Date.now(),
+          stale: false,
+          loanAddress: "addr_test1_script",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows empty market state via one /api/market request", async () => {
     render(<MarketList />);
     expect(screen.getByTestId("market-list")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText(/no open offers/i)).toBeInTheDocument();
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/market/);
   });
 });
