@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- dApp layout (2026-12-11): reuse landing brand tokens / lockup; single brand
+  mark in the header (no duplicate Kolatra hero); tighter hero → Connect wallet
+  spacing; centred main container at `--k-max` for desktop and mobile.
+
 ### Fixed
 
 - dApp gtag stub (2026-12-11): queue `arguments` (IArguments) into `dataLayer`

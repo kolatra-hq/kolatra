@@ -108,9 +108,21 @@ async function main() {
       .first()
       .isVisible()
       .catch(() => false);
+    const brandVisible = await page
+      .getByRole("link", { name: "Kolatra" })
+      .first()
+      .isVisible()
+      .catch(() => false);
+    const heroTitleCount = await page.locator("h1").count();
 
     if (!rootText || !rootText.trim()) {
       fail("empty #root after production preview load");
+    }
+    if (!brandVisible) {
+      fail("brand mark not visible (expected link named Kolatra)");
+    }
+    if (heroTitleCount > 0) {
+      fail(`expected no hero h1 brand duplicate (found ${heroTitleCount} h1)`);
     }
     if (!connectVisible) {
       fail('connect-wallet UI not visible (expected text "Connect wallet")');

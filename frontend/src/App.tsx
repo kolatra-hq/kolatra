@@ -16,27 +16,43 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const bump = () => setRefreshKey((n) => n + 1);
+  const network = config?.network ?? "preprod";
 
   return (
     <div className="app-shell">
       <div className="atmosphere" aria-hidden />
       <AnalyticsConsentBanner />
       <header className="topbar">
-        <div className="brand-block">
-          <p className="brand">Kolatra</p>
-          <p className="tagline">Fixed-rate collateralised lending</p>
-        </div>
-        <div className="topbar-meta">
-          {config ? (
-            <span className="pill" data-testid="network-pill">
-              {config.network}
-            </span>
-          ) : null}
-          {address ? <ConnectWallet /> : null}
+        <div className="wrap topbar-inner">
+          <a className="brand-mark" href="/" aria-label="Kolatra">
+            <img
+              className="logo logo--light"
+              src="/brand/lockup-horizontal-light.svg"
+              alt="Kolatra"
+              height={36}
+              width={111}
+            />
+            <img
+              className="logo logo--dark"
+              src="/brand/lockup-horizontal-dark.svg"
+              alt=""
+              height={36}
+              width={111}
+              aria-hidden
+            />
+          </a>
+          <div className="topbar-meta">
+            {config ? (
+              <span className="pill" data-testid="network-pill">
+                {config.network}
+              </span>
+            ) : null}
+            {address ? <ConnectWallet /> : null}
+          </div>
         </div>
       </header>
 
-      <main className="main">
+      <main className="main wrap">
         {configErrors.length > 0 ? (
           <div className="banner error" role="alert" data-testid="config-error">
             <strong>Configuration required</strong>
@@ -53,11 +69,10 @@ export default function App() {
         ) : null}
 
         {!address ? (
-          <section className="hero-connect">
-            <h1>Kolatra</h1>
-            <p>
+          <section className="hero-connect" aria-labelledby="hero-lede">
+            <p id="hero-lede" className="hero-lede">
               Browse open offers, lock principal as a lender, or manage your
-              active loans on Cardano {config?.network ?? "preprod"}.
+              active loans on Cardano {network}.
             </p>
             <ConnectWallet />
           </section>
@@ -96,10 +111,11 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <span>
-          Fixed-rate loans for lenders and borrowers on Cardano{" "}
-          {config?.network ?? "preprod"}.
-        </span>
+        <div className="wrap">
+          <span>
+            Fixed-rate loans for lenders and borrowers on Cardano {network}.
+          </span>
+        </div>
       </footer>
     </div>
   );
