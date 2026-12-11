@@ -77,6 +77,10 @@ check-landing:
     @echo '{{BOLD + CYAN}}▶ landing · HTML / link check{{NORMAL}}'
     @just -f landing/Justfile check
 
+build-landing:
+    @echo '{{BOLD + CYAN}}▶ landing · Direct Upload bundle · landing/.deploy{{NORMAL}}'
+    @just -f landing/Justfile build
+
 # Assert docs/demo.md tx hashes ⊆ deployments/preprod.json and docs/judges.md
 # relative links resolve (no network).
 check-demo-docs:

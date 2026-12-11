@@ -11,6 +11,9 @@ on-chain/plutus.json
 # Cloudflare Pages build cache (pinned Aiken tarball + extract)
 .pages-build/
 
+# Landing Direct Upload bundle (GA id may be injected)
+landing/.deploy/
+
 # Dependencies
 node_modules/
 

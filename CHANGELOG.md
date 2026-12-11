@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Landing polish (2026-12-11): hero “Fixed-rate collateralised lending on
+  Cardano” (preprod); How it works Offer → Borrow → Repay or Claim; CTAs Launch
+  app / public History / GitHub; footer BUSL-1.1; Lace is recommended and tested
+  (no Mesh). Consent-gated GA4 via `analytics.js` + empty `analytics-config.js`
+  (id from `GA_MEASUREMENT_ID` / `LANDING_GA_MEASUREMENT_ID` at
+  `scripts/build-landing.mjs` / CF Pages env — never hardcoded). Added
+  `robots.txt` + `sitemap.xml`. Brand favicons/og already matched `brand/`.
+
 ### Added
 
 - Public **Market** + **History** without wallet (2026-12-11): tabs readable via

@@ -9,3 +9,6 @@ serve:
 
 check:
     node "{{justfile_directory()}}/../scripts/check-landing.mjs"
+
+build:
+    node "{{justfile_directory()}}/../scripts/build-landing.mjs"
