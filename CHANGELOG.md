@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Header balance / coin selection vs Lace CIP-30 (2026-12-11): verified that
+  Lace/`getBalance` can still include a **spent** UTxO (e.g. 998.604161 +
+  984.464727 → header 1983.06 while stake holds 984.464727). Header lovelace
+  now sums **on-chain** UTxOs via `/api/blockfrost` (`accounts/{stake}/utxos`
+  or address UTxOs) with `?fresh=1` cache bypass — never CIP-30 alone. Wallet
+  passed to Mesh is wrapped so `getUtxos` drops outputs absent on-chain (coin
+  selection). Also: optimistic Market/My loans after submit, Market/History
+  `?fresh=1`, poll tx ≤~2 min, balance refresh on account/Refresh, `formatAda`
+  2dp truncated. Unit tests cover the stale-UTxO case + optimistic reducer.
+
 ### Changed
 
 - Market + History aggregators (2026-12-11): `GET /api/history` and

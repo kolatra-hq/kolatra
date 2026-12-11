@@ -102,7 +102,7 @@ Do cases in this order so the 90s claim wait overlaps other work:
 | **ID** | QA-02 |
 | **Preconditions** | QA-01 OK; Lace unlocked on **Preprod**. |
 | **Steps** | 1. Click top-bar **Connect wallet**. 2. In the picker modal, confirm subtitle *Any CIP-30 wallet. Lace is recommended and tested; other wallets should work but haven't been tested yet.* (no word “Mesh”), Lace badge **Recommended**, and **Retry**. 3. Click **Lace**. 4. Approve the connection in the Lace extension. |
-| **Expected** | Modal closes; shortened `addr_test1…` address visible; optional ADA balance; **Disconnect** available; tabs **Market**, **History**, **Create offer**, **My loans** appear; header network pill shows `preprod`. |
+| **Expected** | Modal closes; shortened `addr_test1…` address visible; header ADA = **on-chain** spendable via proxy UTxOs (2dp truncated) — may be **lower** than Lace if Lace still shows a spent UTxO; **Disconnect** available; tabs **Market**, **History**, **Create offer**, **My loans**; pill `preprod`. After submit: optimistic Market/My loans, `?fresh=1` list+balance refresh, pending clears when tx is on-chain (~2 min). |
 | **PASS when** | Connected address visible **and** tab **Market** is clickable. |
 | **FAIL** | No error and no connect; wrong-network banner while Lace is Preprod; silent reject. |
 | **Screenshots** | `QA-02_lace_connected.png` |

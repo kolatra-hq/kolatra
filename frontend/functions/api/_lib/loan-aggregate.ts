@@ -653,6 +653,10 @@ export async function handleHistoryAggregate(
   }
 
   const url = new URL(request.url);
+  const fresh =
+    url.searchParams.get("fresh") === "1" ||
+    request.headers.get("cache-control")?.toLowerCase().includes("no-cache") ===
+      true;
   const limit = Math.min(
     HISTORY_TX_CAP,
     Math.max(
@@ -669,7 +673,8 @@ export async function handleHistoryAggregate(
     keyUrl,
     now,
   );
-  if (cached && cached.ageMs < AGGREGATE_FRESH_MS) {
+  // `?fresh=1` / Cache-Control: no-cache bypasses edge HIT (post-submit refresh).
+  if (!fresh && cached && cached.ageMs < AGGREGATE_FRESH_MS) {
     const parsed = JSON.parse(cached.body) as HistoryAggregateBody;
     parsed.stale = false;
     return jsonResponse(parsed, { cacheStatus: "HIT" });
@@ -738,6 +743,11 @@ export async function handleMarketAggregate(
     return friendlyAggregateError("market");
   }
 
+  const url = new URL(request.url);
+  const fresh =
+    url.searchParams.get("fresh") === "1" ||
+    request.headers.get("cache-control")?.toLowerCase().includes("no-cache") ===
+      true;
   const keyUrl = marketKeyUrl(scripts.loanAddress);
   const now = options.nowMs?.() ?? Date.now();
   const cached = await readCachedAggregate(
@@ -746,7 +756,8 @@ export async function handleMarketAggregate(
     keyUrl,
     now,
   );
-  if (cached && cached.ageMs < AGGREGATE_FRESH_MS) {
+  // `?fresh=1` / Cache-Control: no-cache bypasses edge HIT (post-submit refresh).
+  if (!fresh && cached && cached.ageMs < AGGREGATE_FRESH_MS) {
     const parsed = JSON.parse(cached.body) as MarketAggregateBody;
     parsed.stale = false;
     return jsonResponse(parsed, { cacheStatus: "HIT" });

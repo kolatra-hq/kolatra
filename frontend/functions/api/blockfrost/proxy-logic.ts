@@ -564,12 +564,19 @@ export async function proxyBlockfrostRequest(
   }
 
   const incoming = new URL(request.url);
+  const fresh =
+    incoming.searchParams.get("fresh") === "1" ||
+    request.headers.get("cache-control")?.toLowerCase().includes("no-cache") ===
+      true;
+  // Normalize cache key without `fresh` so ?fresh=1 still refreshes the shared entry.
+  const cacheUrl = new URL(incoming.toString());
+  cacheUrl.searchParams.delete("fresh");
   const cacheableGet = method === "GET" || method === "HEAD";
   const cacheKey = cacheableGet
-    ? new Request(incoming.toString(), { method: "GET" })
+    ? new Request(cacheUrl.toString(), { method: "GET" })
     : null;
 
-  if (cache && cacheKey) {
+  if (cache && cacheKey && !fresh) {
     const hit = await cache.match(cacheKey);
     if (hit) {
       const headers = new Headers(hit.headers);

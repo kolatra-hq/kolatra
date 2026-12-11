@@ -2,7 +2,10 @@ import { MS_PER_YEAR } from "kolatra-off-chain";
 
 const ADA = 1_000_000n;
 
-/** Format lovelace as ADA with up to `digits` fraction digits. */
+/**
+ * Format lovelace as ADA with `digits` fraction digits.
+ * Truncates (floor toward zero) — never rounds up (e.g. 984.999 → 984.99).
+ */
 export function formatAda(lovelace: bigint, digits = 2): string {
   const neg = lovelace < 0n;
   const abs = neg ? -lovelace : lovelace;

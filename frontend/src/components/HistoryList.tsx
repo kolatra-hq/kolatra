@@ -31,11 +31,16 @@ function formatBlockTime(unixSec: number): string {
   });
 }
 
+type Props = {
+  /** When bumped (post-submit), reload with `?fresh=1`. */
+  refreshKey?: number;
+};
+
 /**
  * Public read-only History via GET /api/history (one request; server-aggregated).
  * No wallet required. Stale aggregate notice when the server serves cache.
  */
-export function HistoryList() {
+export function HistoryList({ refreshKey = 0 }: Props) {
   const { config, contract } = useApp();
   const network = config?.network ?? "preprod";
   const [events, setEvents] = useState<HistoryEvent[]>([]);
@@ -57,7 +62,7 @@ export function HistoryList() {
     setHardError(null);
     setNotice(null);
     try {
-      const body = await fetchHistoryAggregate(12, { bust });
+      const body = await fetchHistoryAggregate(12, { bust, fresh: bust });
       const next = historyEventsFromAggregate(body);
       setEvents(next);
       saveHistoryCache(scriptHash, {
@@ -105,8 +110,8 @@ export function HistoryList() {
 
   useEffect(() => {
     applyCache();
-    void reload(false);
-  }, [applyCache, reload]);
+    void reload(refreshKey > 0);
+  }, [applyCache, reload, refreshKey]);
 
   return (
     <section className="panel" data-testid="history-list">

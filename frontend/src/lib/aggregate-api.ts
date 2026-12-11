@@ -120,14 +120,27 @@ export function offerRowToLoanUtxo(
  * Keeps the promise memo for a short window after settle.
  */
 const CLIENT_MEMO_MS = 2_500;
+/** Min gap between server `?fresh=1` rebuilds (rate-limit post-submit bursts). */
+const FRESH_MIN_INTERVAL_MS = 5_000;
 type Memo<T> = { at: number; promise: Promise<T> };
 const historyMemo = new Map<number, Memo<HistoryAggregateResponse>>();
 let marketMemo: Memo<MarketAggregateResponse> | null = null;
+let lastFreshHistoryAt = 0;
+let lastFreshMarketAt = 0;
 
 /** Test helper — drop client-side coalesce memos. */
 export function clearClientAggregateMemoForTests(): void {
   historyMemo.clear();
   marketMemo = null;
+  lastFreshHistoryAt = 0;
+  lastFreshMarketAt = 0;
+}
+
+async function waitForFreshSlot(lastAt: number): Promise<void> {
+  const wait = FRESH_MIN_INTERVAL_MS - (Date.now() - lastAt);
+  if (wait > 0) {
+    await new Promise<void>((r) => setTimeout(r, wait));
+  }
 }
 
 function alive<T>(memo: Memo<T> | null | undefined): memo is Memo<T> {
@@ -167,17 +180,30 @@ function throwFriendlyAggregateError(
 
 export async function fetchHistoryAggregate(
   limit = 12,
-  opts?: { bust?: boolean },
+  opts?: { bust?: boolean; fresh?: boolean },
 ): Promise<HistoryAggregateResponse> {
-  if (!opts?.bust) {
+  const wantFresh = Boolean(opts?.bust || opts?.fresh);
+  if (!wantFresh) {
     const existing = historyMemo.get(limit);
     if (alive(existing)) return existing.promise;
+  } else {
+    await waitForFreshSlot(lastFreshHistoryAt);
+    lastFreshHistoryAt = Date.now();
+    historyMemo.delete(limit);
   }
 
   const promise = (async () => {
-    const res = await fetch(`/api/history?limit=${limit}`, {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (wantFresh) qs.set("fresh", "1");
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (wantFresh) {
+      headers["Cache-Control"] = "no-cache";
+      headers.Pragma = "no-cache";
+    }
+    const res = await fetch(`/api/history?${qs.toString()}`, {
       method: "GET",
-      headers: { accept: "application/json" },
+      headers,
+      cache: wantFresh ? "no-store" : "default",
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
@@ -204,13 +230,27 @@ export async function fetchHistoryAggregate(
 
 export async function fetchMarketAggregate(opts?: {
   bust?: boolean;
+  fresh?: boolean;
 }): Promise<MarketAggregateResponse> {
-  if (!opts?.bust && alive(marketMemo)) return marketMemo.promise;
+  const wantFresh = Boolean(opts?.bust || opts?.fresh);
+  if (!wantFresh && alive(marketMemo)) return marketMemo.promise;
+  if (wantFresh) {
+    await waitForFreshSlot(lastFreshMarketAt);
+    lastFreshMarketAt = Date.now();
+    marketMemo = null;
+  }
 
   const promise = (async () => {
-    const res = await fetch("/api/market", {
+    const url = wantFresh ? "/api/market?fresh=1" : "/api/market";
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (wantFresh) {
+      headers["Cache-Control"] = "no-cache";
+      headers.Pragma = "no-cache";
+    }
+    const res = await fetch(url, {
       method: "GET",
-      headers: { accept: "application/json" },
+      headers,
+      cache: wantFresh ? "no-store" : "default",
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");

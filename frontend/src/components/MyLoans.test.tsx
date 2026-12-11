@@ -26,6 +26,14 @@ vi.mock("../hooks/useAppContext", () => ({
       return appState.keyHash;
     },
     canTransact: true,
+    refreshBalance: vi.fn(),
+    listRefreshKey: 0,
+    optimistic: {
+      removedOfferKeys: [],
+      pendingLoanKeys: [],
+      pending: [],
+    },
+    afterSubmit: vi.fn(),
   }),
 }));
 

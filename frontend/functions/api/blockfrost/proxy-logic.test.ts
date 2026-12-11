@@ -480,6 +480,48 @@ describe("proxyBlockfrostRequest", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("bypasses Cache API HIT when ?fresh=1", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ live: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const store = new Map<string, Response>();
+    const cache: CacheLike = {
+      match: async (req) => store.get(new URL(req.url).toString()),
+      put: async (req, res) => {
+        store.set(new URL(req.url).toString(), res);
+      },
+    };
+    const base = "https://app.example/api/blockfrost/blocks/latest";
+    await cache.put(
+      new Request(base),
+      new Response(JSON.stringify({ cached: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const response = await proxyBlockfrostRequest(
+      new Request(`${base}?fresh=1`, {
+        method: "GET",
+        headers: { Origin: "https://app.example" },
+      }),
+      ["blocks", "latest"],
+      { BLOCKFROST_PROJECT_ID: "preprodSecretKey" },
+      {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        cache,
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Kolatra-Cache")).toBe("MISS");
+    expect(await response.json()).toEqual({ live: true });
+    expect(fetchImpl).toHaveBeenCalled();
+  });
+
   it("stores successful GETs in Cache API with Cache-Control", async () => {
     const fetchImpl = vi.fn(
       async () =>
