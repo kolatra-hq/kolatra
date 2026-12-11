@@ -118,6 +118,7 @@ node scripts/pages-build-frontend.test.mjs   # pin/contract smoke (any OS)
 | `VITE_SETTINGS_POLICY_ID` | Build | yes\* | Settings NFT policy id |
 | `VITE_SETTINGS_TOKEN_NAME` | Build | yes\* | Usually `73657474696e6773` |
 | `VITE_SETTINGS_ADDRESS` | Build | yes\* | Address holding the Settings NFT |
+| `VITE_GA_MEASUREMENT_ID` | Build | no | Optional GA4 id. Empty = no gtag and no consent banner. Public; do not commit a real production id in the repo. Consent Mode v2 defaults denied; tag loads only after Accept. Events are generic only (no addresses, tx hashes, or amounts). |
 | `DEMETER_API_KEY` | **Secret** | preferred | Pages Function proxy (Demeter host key) |
 | `BLOCKFROST_PROJECT_ID` | **Secret** | fallback | Pages Function proxy (blockfrost.io) |
 | `BLOCKFROST_NETWORK` | Runtime | no | Override network slug if needed |
@@ -127,3 +128,13 @@ node scripts/pages-build-frontend.test.mjs   # pin/contract smoke (any OS)
 
 Vite inlines `VITE_*` at build time. Keep `DEMETER_API_KEY` /
 `BLOCKFROST_PROJECT_ID` as Pages **secrets** — never as `VITE_` vars.
+
+### Optional analytics (GA4)
+
+Set `VITE_GA_MEASUREMENT_ID` in the Pages build env (or local `.env.local`) to
+enable a minimal Accept/Decline banner. With an empty id the dApp never loads
+gtag. Consent Mode v2 starts denied; the Google tag is injected only after
+**Accept** (choice persisted in `localStorage`). Tracked signals: automatic
+`page_view` plus generic events `wallet_connected`, `offer_created`,
+`borrow_submitted`, `repay_submitted` — never wallet addresses, transaction
+hashes, or amounts.

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { useApp } from "../hooks/useAppContext";
 import { LoanStateBadge } from "./LoanStateBadge";
+import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
 import { cardanoscanTxUrl } from "../lib/explorer";
 import { formatAda, formatApr, formatDuration, parseAda } from "../lib/format";
 import { formatWalletError } from "../lib/wallet-errors";
@@ -66,6 +67,7 @@ export function CreateOffer({ onCreated }: Props) {
       await built.submit();
       setOkTx(built.txHash);
       setPending(null);
+      trackEvent(ANALYTICS_EVENTS.offer_created);
       onCreated?.();
     } catch (err) {
       setError(formatWalletError(err));

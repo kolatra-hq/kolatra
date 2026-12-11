@@ -425,6 +425,31 @@ code {
   color: var(--ok);
 }
 
+.banner.consent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+  margin: 0.75rem clamp(1rem, 3vw, 2.5rem) 0;
+  background: rgba(15, 107, 92, 0.08);
+  border: 1px solid rgba(15, 107, 92, 0.22);
+}
+
+.banner.consent .consent-copy {
+  flex: 1 1 16rem;
+}
+
+.banner.consent .consent-copy p {
+  margin: 0.35rem 0 0;
+}
+
+.banner.consent .consent-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
 .muted,
 .empty,
 .tip {
