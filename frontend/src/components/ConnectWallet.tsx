@@ -18,7 +18,11 @@ export function ConnectWallet() {
   if (wallet && address) {
     return (
       <div className="wallet-bar" data-testid="wallet-connected">
-        <span className="wallet-address" title={address} data-testid="wallet-address">
+        <span
+          className="wallet-address"
+          title={address}
+          data-testid="wallet-address"
+        >
           {shorten(address, 10, 8)}
         </span>
         {balanceLovelace !== null ? (
@@ -38,8 +42,8 @@ export function ConnectWallet() {
       <div className="wallet-connect-head">
         <h2>Connect wallet</h2>
         <p>
-          Any CIP-30 browser wallet via Mesh. Lace and Eternl are recommended
-          for preprod (tested with Lace).
+          Any CIP-30 wallet. Lace is recommended and tested; other wallets
+          should work but haven&apos;t been tested yet.
         </p>
       </div>
       {wallets.length === 0 ? (
@@ -90,7 +94,11 @@ export function ConnectWallet() {
         </button>
       </div>
       {connectError ? (
-        <p className="banner error" role="alert" data-testid="wallet-connect-error">
+        <p
+          className="banner error"
+          role="alert"
+          data-testid="wallet-connect-error"
+        >
           {connectError}
         </p>
       ) : null}

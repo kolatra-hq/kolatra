@@ -20,7 +20,8 @@ On-chain: Aiken · Off-chain: MeshJS · dApp: Vite + React (CIP-30) · Network d
 | **https://kolatra.com** | Marketing site (static), when deployed |
 | Local dApp | `just frontend` after a Demeter or Blockfrost key (below) |
 
-**Wallet:** Lace or Eternl on **Preprod**. Fund from the
+**Wallet:** any CIP-30 wallet on **Preprod** (Lace recommended and tested). Fund
+from the
 [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 
 ```bash
@@ -86,7 +87,7 @@ just preprod-status
       [yaci-devkit](https://www.npmjs.com/package/@bloxbean/yaci-devkit) (`npm i -g @bloxbean/yaci-devkit`)
       and **JDK 21**. Shortcut without Yaci: `just test-unit`
 - [ ] `cp .env.example .env.local` → paste `DEMETER_API_KEY` (recommended) or temporary `BLOCKFROST_PROJECT_ID`
-- [ ] `just frontend` → connect Lace/Eternl on Preprod → Offer / Borrow / Repay
+- [ ] `just frontend` → connect Lace on Preprod (recommended) → Offer / Borrow / Repay
 - [ ] Skim [`docs/demo.md`](docs/demo.md) (~3 min preprod walkthrough) and [`spec/loan.md`](spec/loan.md)
 - [ ] Confirm smoke txs on Cardanoscan ([Preprod deployment](#preprod-deployment))
 

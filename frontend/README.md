@@ -1,11 +1,11 @@
 # Kolatra frontend
 
-Vite + React + TypeScript dApp for Kolatra fixed-rate loans. Wallet connect uses
-MeshJS CIP-30 (`BrowserWallet`) and accepts **any** installed CIP-30 wallet.
-**Lace** and **Eternl** are recommended (preprod support); Lace is listed first
-in the picker. Tested with Lace. After connect, the app checks
-`getNetworkId()` against `VITE_CARDANO_NETWORK` and blocks transactions on
-mismatch (e.g. “Switch your wallet to Preprod”).
+Vite + React + TypeScript dApp for Kolatra fixed-rate loans. Wallet connect
+accepts **any** installed CIP-30 wallet. **Lace is recommended and tested**
+(listed first with a Recommended badge); other wallets should work but have not
+been tested yet. After `enable()`, the app checks `getNetworkId()` **and** the
+bech32 address prefix (`addr1` / `addr_test1`) against `VITE_CARDANO_NETWORK`
+and refuses to connect on mismatch (e.g. mainnet wallet → preprod dApp).
 
 Chain reads/submits go through a **same-origin Blockfrost proxy**
 (`functions/api/blockfrost/[[path]].ts`) so the project id stays server-side.
@@ -65,8 +65,8 @@ Local Vite can use the same `/api/blockfrost` path. In **gitignored** root
 | `BLOCKFROST_PROJECT_ID` | `cardano-<network>.blockfrost.io` |
 
 From the repo root, `just frontend` prepares root `.env.local` (public Settings
-from `deployments/preprod.json` when present) and starts Vite. Use **Lace** or
-**Eternl** on Preprod; faucet:
+from `deployments/preprod.json` when present) and starts Vite. Use a CIP-30
+wallet on **Preprod** (Lace recommended and tested); faucet:
 https://docs.cardano.org/cardano-testnets/tools/faucet
 
 ### Same-origin CORS and quota

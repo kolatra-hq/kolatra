@@ -9,16 +9,20 @@ export type InstalledWallet = {
   id: string;
   name: string;
   icon: string;
-  /** Lace and Eternl are recommended for preprod support. */
+  /** Lace only — recommended and tested for preprod. */
   recommended: boolean;
 };
 
-/** Recommended CIP-30 wallets (preprod support). Lace is listed first in the picker. */
-export const RECOMMENDED_WALLET_IDS = ["lace", "eternl"] as const;
+/** Recommended CIP-30 wallets (hackathon organisers). Lace only. */
+export const RECOMMENDED_WALLET_IDS = ["lace"] as const;
 
 /** Poll window.cardano after load — extensions inject asynchronously. */
 export const WALLET_POLL_INTERVAL_MS = 300;
 export const WALLET_POLL_DURATION_MS = 3_000;
+
+/** Exact copy when a mainnet wallet tries to join a preprod dApp. */
+export const ERR_WALLET_ON_MAINNET_FOR_PREPROD =
+  "This wallet is on Mainnet. Switch it to Preprod and connect again.";
 
 export function isRecommendedWallet(walletId: string): boolean {
   return (RECOMMENDED_WALLET_IDS as readonly string[]).includes(walletId);
@@ -29,6 +33,19 @@ export function expectedWalletNetworkId(network: CardanoNetwork): 0 | 1 {
   return network === "mainnet" ? 1 : 0;
 }
 
+/**
+ * Infer network from a bech32 payment address prefix.
+ * `addr1…` = mainnet; `addr_test1…` = testnet (preview/preprod).
+ */
+export function addressNetworkKind(
+  address: string,
+): "mainnet" | "testnet" | null {
+  const a = address.trim().toLowerCase();
+  if (a.startsWith("addr_test1")) return "testnet";
+  if (a.startsWith("addr1")) return "mainnet";
+  return null;
+}
+
 export function isWalletNetworkCompatible(
   walletNetworkId: number,
   network: CardanoNetwork,
@@ -36,24 +53,68 @@ export function isWalletNetworkCompatible(
   return walletNetworkId === expectedWalletNetworkId(network);
 }
 
-/** Banner copy when the connected wallet is on the wrong network. */
-export function walletNetworkMismatchMessage(network: CardanoNetwork): string {
-  if (network === "preprod") return "Switch your wallet to Preprod";
-  if (network === "preview") return "Switch your wallet to Preview";
-  return "Switch your wallet to Mainnet";
+/**
+ * Wallet-agnostic guard: CIP-30 network id AND bech32 prefix must match the
+ * app network (identical for Lace, Eternl, or any CIP-30 wallet).
+ */
+export function assertWalletMatchesAppNetwork(
+  appNetwork: CardanoNetwork,
+  walletNetworkId: number,
+  bech32Address: string,
+): void {
+  const prefix = addressNetworkKind(bech32Address);
+  const expectId = expectedWalletNetworkId(appNetwork);
+  const idOk = walletNetworkId === expectId;
+  const prefixOk =
+    prefix === null
+      ? true
+      : appNetwork === "mainnet"
+        ? prefix === "mainnet"
+        : prefix === "testnet";
+
+  if (idOk && prefixOk) return;
+
+  if (
+    (appNetwork === "preprod" || appNetwork === "preview") &&
+    (walletNetworkId === 1 || prefix === "mainnet")
+  ) {
+    if (appNetwork === "preprod") {
+      throw new Error(ERR_WALLET_ON_MAINNET_FOR_PREPROD);
+    }
+    throw new Error(
+      "This wallet is on Mainnet. Switch it to Preview and connect again.",
+    );
+  }
+
+  if (
+    appNetwork === "mainnet" &&
+    (walletNetworkId === 0 || prefix === "testnet")
+  ) {
+    throw new Error(
+      "This wallet is on a testnet. Switch it to Mainnet and connect again.",
+    );
+  }
+
+  throw new Error(walletNetworkMismatchMessage(appNetwork));
 }
 
-/** Lace first, then Eternl, then other CIP-30 wallets alphabetically. */
+/** Banner / reconnect copy when the wallet is on the wrong network. */
+export function walletNetworkMismatchMessage(network: CardanoNetwork): string {
+  if (network === "preprod") return ERR_WALLET_ON_MAINNET_FOR_PREPROD;
+  if (network === "preview") {
+    return "This wallet is on Mainnet. Switch it to Preview and connect again.";
+  }
+  return "This wallet is on a testnet. Switch it to Mainnet and connect again.";
+}
+
+/** Lace (recommended) first; all others alphabetical. */
 export function sortWalletsForPicker(
   wallets: InstalledWallet[],
 ): InstalledWallet[] {
-  const rank = (id: string): number => {
-    const index = (RECOMMENDED_WALLET_IDS as readonly string[]).indexOf(id);
-    return index === -1 ? RECOMMENDED_WALLET_IDS.length : index;
-  };
   return [...wallets].sort((a, b) => {
-    const byRank = rank(a.id) - rank(b.id);
-    if (byRank !== 0) return byRank;
+    const aRec = isRecommendedWallet(a.id) ? 0 : 1;
+    const bRec = isRecommendedWallet(b.id) ? 0 : 1;
+    if (aRec !== bRec) return aRec - bRec;
     return a.name.localeCompare(b.name);
   });
 }
@@ -97,7 +158,6 @@ export function unwrapEnableError(err: unknown, walletId: string): Error {
       `Could not connect to ${walletId}. Approve the request in the wallet, or unlock it and try again.`,
     );
   }
-  // Mesh often embeds CIP-30 `{code, info}` via JSON.stringify
   const jsonMatch = raw.match(/during enable:\s*(\{.*\})\s*\.?$/i);
   if (jsonMatch?.[1]) {
     try {
@@ -115,7 +175,9 @@ export function unwrapEnableError(err: unknown, walletId: string): Error {
       // fall through
     }
   }
-  return err instanceof Error ? err : new Error(raw || `Could not connect to ${walletId}.`);
+  return err instanceof Error
+    ? err
+    : new Error(raw || `Could not connect to ${walletId}.`);
 }
 
 /** Enable a CIP-30 wallet by Mesh id (e.g. `lace`, `eternl`). */
@@ -137,4 +199,61 @@ export async function connectWallet(
   } catch (err) {
     throw unwrapEnableError(err, walletId);
   }
+}
+
+type AccountChangeApi = {
+  on?: (event: string, cb: (...args: unknown[]) => void) => void;
+  experimental?: {
+    on?: (event: string, cb: (...args: unknown[]) => void) => void;
+  };
+};
+
+/**
+ * Subscribe to CIP-30 account/network change hooks when a wallet exposes them.
+ * Returns an unsubscribe function (no-op when unsupported).
+ */
+export function subscribeWalletAccountChanges(
+  wallet: BrowserWalletType,
+  onChange: () => void,
+): () => void {
+  const instance = (
+    wallet as unknown as { _walletInstance?: AccountChangeApi }
+  )._walletInstance;
+  if (!instance) return () => {};
+
+  const handlers: Array<{ off: () => void }> = [];
+  const tryOn = (
+    target: AccountChangeApi | undefined,
+    event: string,
+  ): void => {
+    if (!target?.on) return;
+    try {
+      target.on(event, onChange);
+      handlers.push({
+        off: () => {
+          const maybe = target as AccountChangeApi & {
+            off?: (e: string, cb: () => void) => void;
+            removeListener?: (e: string, cb: () => void) => void;
+          };
+          maybe.off?.(event, onChange);
+          maybe.removeListener?.(event, onChange);
+        },
+      });
+    } catch {
+      // Wallet-specific event APIs vary; ignore unsupported events.
+    }
+  };
+
+  for (const event of [
+    "accountChange",
+    "networkChange",
+    "accountsChanged",
+  ]) {
+    tryOn(instance, event);
+    tryOn(instance.experimental, event);
+  }
+
+  return () => {
+    for (const h of handlers) h.off();
+  };
 }
