@@ -48,7 +48,19 @@ html .data-table td,
 html .data-table th { font-variant-numeric: tabular-nums; }
 html .wallet-address,
 html code { font-family: var(--k-font-mono); font-size: 0.9em; }
-html .brand, html .hero-connect h1 { letter-spacing: -0.03em; }
+html .brand-mark .logo { height: 2.25rem; width: auto; }
+html .hero-lede { color: var(--k-text-muted); }
+html .wallet-connect-head h2 { font-family: var(--k-font-display); }
+html .topbar {
+  background: color-mix(in srgb, var(--k-bg) 88%, transparent);
+  border-bottom-color: var(--k-border);
+}
+html .footer { border-top-color: var(--k-border); }
+html .banner.consent {
+  background: var(--k-primary-subtle);
+  border-color: var(--k-primary);
+  width: min(100% - 2rem, var(--k-max));
+}
 
 /* focus */
 html :focus-visible {
