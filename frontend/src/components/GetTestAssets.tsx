@@ -1,44 +1,68 @@
+import { stringToHex } from "@meshsdk/core";
 import { useState } from "react";
 
 import { useApp } from "../hooks/useAppContext";
 import { cardanoscanTxUrl } from "../lib/explorer";
 import {
-  isTestCollateralAvailable,
-  mintTestCollateral,
-} from "../lib/mint-test-collateral";
+  isTestAssetsAvailable,
+  mintTestAssets,
+} from "../lib/mint-test-assets";
 import { formatWalletError } from "../lib/wallet-errors";
 
+const LAST_POLICY_KEY = "kolatra.preprodTestAssetsPolicy";
+
 /**
- * Preprod-only secondary control: mint a one-signature test NFT (Lace).
- * Compact footer-style strip — not a full panel.
+ * Preprod-only: mint 1000 $KOL + one Kolatra test NFT (Lace).
+ * Replaces the old Get test collateral control.
  */
-export function GetTestCollateral() {
+export function GetTestAssets() {
   const { config, wallet, provider, canTransact, address, afterSubmit } =
     useApp();
   const network = config?.network ?? "preprod";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [okTx, setOkTx] = useState<string | null>(null);
+  const [lastPolicy, setLastPolicy] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LAST_POLICY_KEY);
+    } catch {
+      return null;
+    }
+  });
 
-  if (!isTestCollateralAvailable(network)) {
+  if (!isTestAssetsAvailable(network)) {
     return null;
   }
 
   const onMint = async () => {
     if (!wallet || !provider || !canTransact) {
-      setError("Connect Lace on Preprod to mint test collateral.");
+      setError("Connect Lace on Preprod to mint test assets.");
       return;
     }
     setBusy(true);
     setError(null);
     setOkTx(null);
     try {
-      const result = await mintTestCollateral({
+      const result = await mintTestAssets({
         wallet,
         provider,
         network,
       });
       setOkTx(result.txHash);
+      setLastPolicy(result.policyId);
+      try {
+        localStorage.setItem(LAST_POLICY_KEY, result.policyId);
+        localStorage.setItem(
+          "kolatra.preprodTestKolHex",
+          stringToHex(result.kolAssetName),
+        );
+        localStorage.setItem(
+          "kolatra.preprodTestNftName",
+          result.nftAssetName,
+        );
+      } catch {
+        // ignore storage errors
+      }
       void afterSubmit({ txHash: result.txHash, kind: "mint" });
     } catch (err) {
       setError(formatWalletError(err));
@@ -48,23 +72,28 @@ export function GetTestCollateral() {
   };
 
   return (
-    <div className="secondary-strip" data-testid="get-test-collateral">
+    <div className="secondary-strip" data-testid="get-test-assets">
       <div className="secondary-strip-row">
         <p className="muted tip" data-testid="mint-connect-hint">
           {address
-            ? "Optional QA mint (KolatraTestCollateral NFT — not loan ADA)."
-            : "Connect Lace on Preprod to enable Get test collateral."}
+            ? "Preprod-only: mint 1000 $KOL + one Kolatra test NFT for collateral QA."
+            : "Connect Lace on Preprod to enable Get test assets."}
         </p>
         <button
           type="button"
           className="btn ghost"
-          data-testid="mint-test-collateral"
+          data-testid="mint-test-assets"
           disabled={!canTransact || busy}
           onClick={() => void onMint()}
         >
-          {busy ? "Waiting for Lace…" : "Get test collateral"}
+          {busy ? "Waiting for Lace…" : "Get test assets"}
         </button>
       </div>
+      {lastPolicy ? (
+        <p className="muted tip" data-testid="mint-policy-hint">
+          Last test policy: {lastPolicy.slice(0, 12)}…
+        </p>
+      ) : null}
       {error ? (
         <p className="banner error" role="alert">
           {error}
