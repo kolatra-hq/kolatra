@@ -1,45 +1,138 @@
 /**
- * Map Mesh / CIP-30 / browser wallet failures to short, actionable copy.
+ * Map Mesh / CIP-30 / browser wallet / proxy failures to short, actionable copy.
  * Falls back to the original message when nothing matches.
  */
+
+export const ERR_WALLET_REJECTED =
+  "You rejected the transaction in the wallet. Nothing was submitted.";
+
+export const ERR_WRONG_NETWORK =
+  "Wallet is on the wrong network. Switch to the network shown in the app header, then reconnect.";
+
+export const ERR_INSUFFICIENT_COLLATERAL =
+  "Collateral is below this offer’s minimum. Enter at least the minimum collateral and try again.";
+
+export const ERR_INSUFFICIENT_BALANCE =
+  "Insufficient ADA in the wallet for this transaction (principal, collateral, and fees).";
+
+export const ERR_BORROW_PAUSED =
+  "Borrow is paused by protocol Settings. Repay, Claim, and Cancel still work; try Borrow again after unpause.";
+
+export const ERR_PROVIDER_RATE_LIMITED =
+  "Chain provider rate-limited this request (HTTP 429). Wait a moment and try again.";
+
+function rawMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  return String(err ?? "Unknown error");
+}
+
+/** True when the message indicates Settings pause_protocol blocked Borrow. */
+export function isBorrowPausedError(text: string): boolean {
+  const lower = text.toLowerCase();
+  if (lower.includes("borrow is paused")) return true;
+  if (lower.includes("pause_protocol")) return true;
+  if (lower.includes("protocol is paused") || lower.includes("protocol paused")) {
+    return true;
+  }
+  if (lower.includes("paused") && lower.includes("borrow")) return true;
+  return false;
+}
+
+/**
+ * Map Mesh / CIP-30 / browser wallet failures to short, actionable copy.
+ */
 export function formatWalletError(err: unknown): string {
-  const raw =
-    err instanceof Error
-      ? err.message
-      : typeof err === "string"
-        ? err
-        : String(err ?? "Unknown error");
-  const text = raw.replace(/\s+/g, " ").trim();
+  const text = rawMessage(err).replace(/\s+/g, " ").trim();
   const lower = text.toLowerCase();
 
+  // Wallet reject / cancel
   if (
     lower.includes("user denied") ||
     lower.includes("user declined") ||
     lower.includes("user rejected") ||
-    lower.includes("refused") ||
-    lower.includes("canceled") ||
-    lower.includes("cancelled")
+    lower.includes("user canceled") ||
+    lower.includes("user cancelled") ||
+    (lower.includes("rejected") && lower.includes("sign")) ||
+    (lower.includes("refused") && (lower.includes("sign") || lower.includes("tx")))
   ) {
-    return "Transaction cancelled in the wallet.";
+    return ERR_WALLET_REJECTED;
+  }
+  if (
+    (lower.includes("canceled") || lower.includes("cancelled")) &&
+    (lower.includes("user") || lower.includes("wallet") || lower.includes("sign"))
+  ) {
+    return ERR_WALLET_REJECTED;
   }
 
+  // Provider / proxy rate limit
   if (
-    lower.includes("insufficient") ||
-    lower.includes("not enough") ||
+    lower.includes("429") ||
+    lower.includes("too many requests") ||
+    lower.includes("rate limit") ||
+    lower.includes("rate-limit") ||
+    lower.includes("ratelimited")
+  ) {
+    return ERR_PROVIDER_RATE_LIMITED;
+  }
+
+  // Wrong network
+  if (
+    (lower.includes("network") &&
+      (lower.includes("mismatch") ||
+        lower.includes("wrong") ||
+        lower.includes("expected") ||
+        lower.includes("incorrect"))) ||
+    lower.includes("wrong network") ||
+    lower.includes("network-id")
+  ) {
+    return ERR_WRONG_NETWORK;
+  }
+
+  // Borrow paused (before generic script failure)
+  if (isBorrowPausedError(text)) {
+    return ERR_BORROW_PAUSED;
+  }
+
+  // Insufficient collateral (min) — before generic balance
+  if (
+    (lower.includes("collateral") &&
+      (lower.includes("min") ||
+        lower.includes("below") ||
+        lower.includes("at least") ||
+        lower.includes("minimum"))) ||
+    lower.includes("min_collateral") ||
+    lower.includes("mincollateral")
+  ) {
+    if (
+      lower.includes("must be at least") ||
+      lower.includes("below") ||
+      lower.includes("minimum") ||
+      lower.includes("min collateral") ||
+      lower.includes("min_collateral")
+    ) {
+      // Keep precise ADA amounts when the UI already formatted them.
+      if (/[₳0-9]/.test(text) && text.length <= 160) return text;
+      return ERR_INSUFFICIENT_COLLATERAL;
+    }
+  }
+
+  // Insufficient wallet balance / fees
+  if (
     lower.includes("insufficientfunds") ||
+    lower.includes("insufficient funds") ||
     lower.includes("insufficient ada") ||
-    lower.includes("lovelace")
+    lower.includes("not enough ada") ||
+    lower.includes("not enough lovelace") ||
+    (lower.includes("insufficient") &&
+      (lower.includes("lovelace") ||
+        lower.includes("ada") ||
+        lower.includes("balance") ||
+        lower.includes("fund"))) ||
+    (lower.includes("not enough") &&
+      (lower.includes("lovelace") || lower.includes("ada") || lower.includes("fund")))
   ) {
-    return "Insufficient ADA (or collateral) in the wallet for this transaction.";
-  }
-
-  if (
-    lower.includes("network") &&
-    (lower.includes("mismatch") ||
-      lower.includes("wrong") ||
-      lower.includes("expected"))
-  ) {
-    return "Wallet is on the wrong network. Switch to the network shown in the app header.";
+    return ERR_INSUFFICIENT_BALANCE;
   }
 
   if (
@@ -74,14 +167,9 @@ export function formatWalletError(err: unknown): string {
       lower.includes("phase2") ||
       lower.includes("validation"))
   ) {
-    return "On-chain validation failed. Check interest, deadline, collateral, and pause state.";
+    return "On-chain validation failed. Check interest, deadline, collateral, and whether Borrow is paused.";
   }
 
-  if (lower.includes("collateral") && lower.includes("min")) {
-    return text;
-  }
-
-  // Prefer a short first sentence over a Mesh stack dump.
   const first = text.split(/(?<=[.!?])\s+/)[0] ?? text;
   if (first.length > 220) return `${first.slice(0, 217)}…`;
   return first || "Something went wrong. Try again.";

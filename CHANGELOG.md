@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- dApp clear error copy (2026-12-11): distinct messages for wrong network,
+  insufficient collateral vs wallet balance, Borrow paused (Settings preflight),
+  wallet reject, and provider HTTP 429; Vitest coverage for each mapping.
 - `docs/judges.md` (2026-12-11): human-facing criterion→artifact map (technical
   execution, innovation/applicability, completion, security, cardano-init /
   contracts-library); linked from the root README. `check-demo-docs` also asserts
