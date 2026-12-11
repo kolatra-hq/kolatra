@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Preprod market keeper automation (2026-12-11): Cloudflare Worker
   `workers/kolatra-keeper` Cron `*/10 * * * *` acks Pages `/api/keeper`;
-  GitHub Actions `.github/workflows/keeper-preprod.yml` runs Mesh top-up
-  (Workers cannot generate Mesh Wasm). Docs: `docs/keeper.md`.
+  GitHub Actions `.github/workflows/keeper-preprod.yml` builds on-chain +
+  off-chain then runs Mesh top-up (Workers cannot generate Mesh Wasm).
+  Docs: `docs/keeper.md`.
 
 ### Fixed
 
