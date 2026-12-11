@@ -125,6 +125,11 @@ jobs:
       - name: Demo docs hash check
         run: just check-demo-docs
 
+      - name: Recorded demo printer
+        run: |
+          node scripts/demo-recorded.test.mjs
+          just demo
+
   e2e:
     name: e2e
     runs-on: ubuntu-latest

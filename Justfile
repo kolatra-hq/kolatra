@@ -78,6 +78,13 @@ check-demo-docs:
     @echo '{{BOLD + CYAN}}▶ docs · demo + judges link check{{NORMAL}}'
     node scripts/check-demo-docs.mjs
 
+# Read-only: print recorded preprod Settings→Offer→Borrow→Repay from
+# deployments/preprod.json (tx hash + Cardanoscan). No keys / MNEMONIC.
+demo:
+    @echo '{{BOLD + CYAN}}▶ docs · recorded preprod demo{{NORMAL}}'
+    node scripts/demo-recorded.mjs
+
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'

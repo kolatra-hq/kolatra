@@ -11,6 +11,7 @@ that file.
 
 | Mode | How |
 |------|-----|
+| **Recorded (read-only)** | `just demo` — prints each step, tx hash, and Cardanoscan link from `deployments/preprod.json` (no API key, no `MNEMONIC`) |
 | **dApp** | `just frontend` (local Vite) |
 | **CLI smoke** | Operators with funded `MNEMONIC`: `just smoke-preprod` (offer → borrow → repay) |
 
@@ -97,4 +98,5 @@ dApp and validator, but no Claim/Cancel transaction hashes are present in
 | Protocol rules | [`spec/loan.md`](../spec/loan.md) |
 
 Integrity check (local / CI): `just check-demo-docs` asserts every 64-hex tx hash
-in this file appears in `deployments/preprod.json`.
+in this file appears in `deployments/preprod.json`.  
+Terminal dump of the same steps: `just demo` (`scripts/demo-recorded.mjs`).
