@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  allowedFill,
   boundedValidityWindow,
   getBundledValidators,
   hasBundledBlueprint,
   interest,
   MAX_VALIDITY_WIDTH_MS,
   MS_PER_YEAR,
+  requiredCollateral,
 } from "./contract.js";
 import { settingsRefFor } from "./settings.js";
 
@@ -60,6 +62,19 @@ describe("loan interest (off-chain mirror)", () => {
     const elapsed = BigInt(MAX_VALIDITY_WIDTH_MS);
     const owedInterest = interest(principal, rate, elapsed);
     expect(owedInterest).toBeGreaterThan(0n);
+  });
+});
+
+describe("requiredCollateral / allowedFill", () => {
+  it("ceils amount * num / den", () => {
+    expect(requiredCollateral(5_000_000n, 2n, 1_000_000n)).toBe(10n);
+    expect(requiredCollateral(1_000_001n, 1n, 1_000_000n)).toBe(2n);
+  });
+
+  it("allows full remainder below minFill", () => {
+    expect(allowedFill(3_000_000n, 3_000_000n, 5_000_000n)).toBe(true);
+    expect(allowedFill(4_000_000n, 10_000_000n, 5_000_000n)).toBe(false);
+    expect(allowedFill(5_000_000n, 10_000_000n, 5_000_000n)).toBe(true);
   });
 });
 

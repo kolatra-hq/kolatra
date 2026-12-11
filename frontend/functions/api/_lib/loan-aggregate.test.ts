@@ -26,7 +26,13 @@ const OFFER_DATUM = {
       { int: 5_000_000 },
       { int: 1_000 },
       { int: 3_600_000 },
-      { int: 8_000_000 },
+      {
+        constructor: 0,
+        fields: [{ bytes: "dd".repeat(28) }, { bytes: "4b4f4c" }],
+      },
+      { int: 2 },
+      { int: 1_000_000 },
+      { int: 5_000_000 },
     ],
   },
 };
@@ -41,13 +47,17 @@ const ACTIVE_DATUM = {
       { int: 1_000 },
       { int: 1_700_000_000_000 },
       { int: 1_700_003_600_000 },
-      { int: 8_000_000 },
+      {
+        constructor: 0,
+        fields: [{ bytes: "dd".repeat(28) }, { bytes: "4b4f4c" }],
+      },
+      { int: 10 },
     ],
   },
 };
 
 const REDEEMER_BORROW = {
-  json_value: { constructor: 0, fields: [] },
+  json_value: { constructor: 0, fields: [{ int: 5_000_000 }] },
 };
 
 function baseEnv() {
@@ -624,11 +634,11 @@ describe("handleMarketAggregate", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      offers: { txHash: string; principal: string; minCollateral: string }[];
+      offers: { txHash: string; principal: string; minFill: string }[];
     };
     expect(body.offers).toHaveLength(1);
     expect(body.offers[0]?.txHash).toBe(txHash);
     expect(body.offers[0]?.principal).toBe("5000000");
-    expect(body.offers[0]?.minCollateral).toBe("8000000");
+    expect(body.offers[0]?.minFill).toBe("5000000");
   });
 });

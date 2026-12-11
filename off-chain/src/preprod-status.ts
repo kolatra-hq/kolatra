@@ -1,6 +1,7 @@
 import type { UTxO } from "@meshsdk/core";
 
 import {
+  assetUnit,
   decodeLoanDatum,
   lovelaceOf,
   type ActiveDatum,
@@ -22,10 +23,13 @@ export type LoanStatusRow = {
   lender: string;
   borrower?: string;
   durationMs?: string;
-  minCollateral?: string;
+  minFill?: string;
+  priceNum?: string;
+  priceDen?: string;
+  collateralAsset?: string;
   startTime?: string;
   deadline?: string;
-  collateral?: string;
+  collateralQty?: string;
 };
 
 /** Classify a decoded loan datum relative to chain tip (POSIX ms). */
@@ -50,11 +54,14 @@ function summarizeOffer(
     lovelace,
     state: "open",
     kind: "Offer",
-    principal: datum.principal.toString(),
+    principal: datum.principalTotal.toString(),
     rateBps: datum.rateBps.toString(),
     lender: shorten(datum.lender),
     durationMs: datum.durationMs.toString(),
-    minCollateral: datum.minCollateral.toString(),
+    minFill: datum.minFill.toString(),
+    priceNum: datum.priceNum.toString(),
+    priceDen: datum.priceDen.toString(),
+    collateralAsset: assetUnit(datum.collateral),
   };
 }
 
@@ -75,7 +82,8 @@ function summarizeActive(
     borrower: shorten(datum.borrower),
     startTime: new Date(datum.startTime).toISOString(),
     deadline: new Date(datum.deadline).toISOString(),
-    collateral: datum.collateral.toString(),
+    collateralAsset: assetUnit(datum.collateral),
+    collateralQty: datum.collateralQty.toString(),
   };
 }
 

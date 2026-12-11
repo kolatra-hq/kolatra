@@ -259,7 +259,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
             <p>
               Claim collateral{" "}
               <span className="k-collateral">
-                {formatAda(pending.item.datum.collateral)}
+                {pending.item.datum.collateralQty.toString()} units
               </span>{" "}
               after deadline{" "}
               <span className="k-term">{formatDeadline(pending.item.datum.deadline)}</span>.
@@ -268,7 +268,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
           {pending.kind === "cancel" ? (
             <p>
               Cancel open offer and withdraw{" "}
-              {formatAda(pending.item.datum.principal)} principal.
+              {formatAda(pending.item.datum.principalTotal)} principal.
             </p>
           ) : null}
           <div className="form-actions actions">
@@ -377,9 +377,9 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                       <div className="loan-row-meta">
                         <LoanStateBadge state={state} />
                         <strong className="k-collateral">
-                          {formatAda(item.datum.collateral)}
+                          {item.datum.collateralQty.toString()}
                         </strong>{" "}
-                        collateral
+                        collateral units
                       </div>
                       <div className="muted">
                         Principal {formatAda(item.datum.principal)} · deadline{" "}
@@ -446,14 +446,18 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                     <div>
                       <div className="loan-row-meta">
                         <LoanStateBadge state="open" />
-                        <strong>{formatAda(item.datum.principal)}</strong> @{" "}
+                        <strong>{formatAda(item.datum.principalTotal)}</strong> @{" "}
                         <span className="k-rate">{formatApr(item.datum.rateBps)}</span>
                       </div>
                       <div className="muted">
                         <span className="k-term">{formatDuration(item.datum.durationMs)}</span>
-                        {" · min collateral "}
+                        {" · remaining "}
                         <span className="k-collateral">
-                          {formatAda(item.datum.minCollateral)}
+                          {formatAda(item.datum.principalTotal)}
+                        </span>
+                        {" · min fill "}
+                        <span className="k-collateral">
+                          {formatAda(item.datum.minFill)}
                         </span>
                       </div>
                     </div>

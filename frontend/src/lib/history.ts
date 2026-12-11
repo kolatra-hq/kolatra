@@ -100,6 +100,10 @@ export function termsFromLoanDatum(data: unknown): LoanTerms {
         rateBps: null,
         durationMs: null,
         collateral: null,
+        priceNum: null,
+        priceDen: null,
+        collateralPolicy: null,
+        collateralName: null,
       };
     }
   }

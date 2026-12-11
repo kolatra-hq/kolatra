@@ -11,13 +11,40 @@ import {
 const LOAN = "addr_test1wz_loan_script";
 const SCRIPT = "b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936";
 
-/** Offer CBOR from live preprod tx b2ab794d… (5 ADA / 10% / 1h / min 8 ADA). */
-const OFFER_CBOR =
-  "d8799f581c8966589af168a533bbd5b66814afd67315f1884ee41c968331298aa61a004c4b401903e81a0036ee801a007a1200ff";
+// Typed as unknown so Object.prototype.constructor does not poison inference.
+const OFFER_JSON: unknown = {
+  constructor: 0,
+  fields: [
+    { bytes: "aa".repeat(28) },
+    { int: 5_000_000 },
+    { int: 1_000 },
+    { int: 3_600_000 },
+    {
+      constructor: 0,
+      fields: [{ bytes: "dd".repeat(28) }, { bytes: "4b4f4c" }],
+    },
+    { int: 2 },
+    { int: 1_000_000 },
+    { int: 5_000_000 },
+  ],
+};
 
-/** Active CBOR from live borrow 83825e22… */
-const ACTIVE_CBOR =
-  "d87a9f581c8966589af168a533bbd5b66814afd67315f1884ee41c968331298aa6581c8966589af168a533bbd5b66814afd67315f1884ee41c968331298aa61a004c4b401903e81b000001a264dc4d281b000001a265133ba81a007a1200ff";
+const ACTIVE_JSON: unknown = {
+  constructor: 1,
+  fields: [
+    { bytes: "aa".repeat(28) },
+    { bytes: "bb".repeat(28) },
+    { int: 5_000_000 },
+    { int: 1_000 },
+    { int: 1_700_000_000_000 },
+    { int: 1_700_003_600_000 },
+    {
+      constructor: 0,
+      fields: [{ bytes: "dd".repeat(28) }, { bytes: "4b4f4c" }],
+    },
+    { int: 10 },
+  ],
+};
 
 describe("historyTypeFromRedeemerIndex", () => {
   it("maps Borrow/Repay/Claim/Cancel constr indices", () => {
@@ -30,25 +57,27 @@ describe("historyTypeFromRedeemerIndex", () => {
 });
 
 describe("termsFromLoanDatum", () => {
-  it("decodes Offer CBOR from lifecycle Offer tx", () => {
-    const t = termsFromLoanDatum(OFFER_CBOR);
+  it("reads Blockfrost json_value Offer (v2)", () => {
+    const t = termsFromLoanDatum({ json_value: OFFER_JSON });
     expect(t.kind).toBe("Offer");
     expect(t.principal).toBe(5_000_000n);
     expect(t.rateBps).toBe(1_000n);
     expect(t.durationMs).toBe(3_600_000n);
-    expect(t.collateral).toBe(8_000_000n);
+    expect(t.collateral).toBe(5_000_000n);
+    expect(t.priceNum).toBe(2n);
+    expect(t.collateralPolicy).toBe("dd".repeat(28));
   });
 
-  it("decodes Active CBOR from lifecycle Borrow tx", () => {
-    const t = termsFromLoanDatum(ACTIVE_CBOR);
+  it("reads Blockfrost json_value Active (v2)", () => {
+    const t = termsFromLoanDatum({ json_value: ACTIVE_JSON });
     expect(t.kind).toBe("Active");
     expect(t.principal).toBe(5_000_000n);
     expect(t.rateBps).toBe(1_000n);
-    expect(t.collateral).toBe(8_000_000n);
+    expect(t.collateral).toBe(10n);
     expect(t.durationMs).toBeGreaterThan(0n);
   });
 
-  it("reads Blockfrost json_value Offer", () => {
+  it("reads nested Offer fields for larger principal", () => {
     const t = termsFromLoanDatum({
       json_value: {
         constructor: 0,
@@ -57,7 +86,13 @@ describe("termsFromLoanDatum", () => {
           { int: 10_000_000 },
           { int: 800 },
           { int: 86_400_000 },
-          { int: 15_000_000 },
+          {
+            constructor: 0,
+            fields: [{ bytes: "ee".repeat(28) }, { bytes: "4e4654" }],
+          },
+          { int: 1 },
+          { int: 1_000_000 },
+          { int: 5_000_000 },
         ],
       },
     });
@@ -65,7 +100,7 @@ describe("termsFromLoanDatum", () => {
     expect(t.principal).toBe(10_000_000n);
     expect(t.rateBps).toBe(800n);
     expect(t.durationMs).toBe(86_400_000n);
-    expect(t.collateral).toBe(15_000_000n);
+    expect(t.collateral).toBe(5_000_000n);
   });
 });
 
@@ -87,8 +122,6 @@ describe("redeemerIndexFromDatum", () => {
 });
 
 describe("classifyLoanTx", () => {
-  const emptyUtxos = (): BlockfrostTxUtxos => ({ inputs: [], outputs: [] });
-
   it("classifies Offer when script output has Offer datum and no redeemer", () => {
     const event = classifyLoanTx({
       txHash: "b2ab794d488ed6817563d03604023c52b9d420adf69243e6af1b7aa443884e61",
@@ -100,12 +133,14 @@ describe("classifyLoanTx", () => {
         outputs: [
           {
             address: LOAN,
-            inline_datum: OFFER_CBOR,
-            data_hash: "abc",
+            data_hash: "offerhash",
           },
         ],
       },
       redeemers: [],
+      datumByHash: {
+        offerhash: { json_value: OFFER_JSON },
+      },
     });
     expect(event?.type).toBe("Offer");
     expect(event?.txHash.startsWith("b2ab794d")).toBe(true);
@@ -121,7 +156,7 @@ describe("classifyLoanTx", () => {
       loanScriptHash: SCRIPT,
       utxos: {
         inputs: [{ address: LOAN, data_hash: "offerhash" }],
-        outputs: [{ address: LOAN, inline_datum: ACTIVE_CBOR }],
+        outputs: [{ address: LOAN, data_hash: "activehash" }],
       },
       redeemers: [
         {
@@ -132,7 +167,8 @@ describe("classifyLoanTx", () => {
         },
       ],
       datumByHash: {
-        rh: { json_value: { constructor: 0, fields: [] } },
+        rh: { json_value: { constructor: 0, fields: [{ int: 5_000_000 }] } },
+        activehash: { json_value: ACTIVE_JSON },
       },
     });
     expect(event?.type).toBe("Borrowed");
@@ -171,27 +207,7 @@ describe("classifyLoanTx", () => {
         datumByHash: {
           r: { json_value: { constructor: index, fields: [] } },
           spent: {
-            json_value: {
-              constructor: index === 3 ? 0 : 1,
-              fields:
-                index === 3
-                  ? [
-                      { bytes: "aa" },
-                      { int: 5_000_000 },
-                      { int: 1000 },
-                      { int: 90_000 },
-                      { int: 8_000_000 },
-                    ]
-                  : [
-                      { bytes: "aa" },
-                      { bytes: "bb" },
-                      { int: 5_000_000 },
-                      { int: 1000 },
-                      { int: 1 },
-                      { int: 2 },
-                      { int: 8_000_000 },
-                    ],
-            },
+            json_value: index === 3 ? OFFER_JSON : ACTIVE_JSON,
           },
         },
       });
@@ -207,7 +223,7 @@ describe("classifyLoanTx", () => {
         blockTime: 0,
         loanAddress: LOAN,
         loanScriptHash: SCRIPT,
-        utxos: emptyUtxos(),
+        utxos: { inputs: [], outputs: [] } satisfies BlockfrostTxUtxos,
         redeemers: [],
       }),
     ).toBeNull();

@@ -1,4 +1,6 @@
+import { stringToHex } from "@meshsdk/core";
 import { useState, type FormEvent } from "react";
+import type { OfferTerms } from "kolatra-off-chain";
 
 import { useApp } from "../hooks/useAppContext";
 import { LoanStateBadge } from "./LoanStateBadge";
@@ -7,12 +9,7 @@ import { cardanoscanTxUrl } from "../lib/explorer";
 import { formatAda, formatApr, formatDuration, parseAda } from "../lib/format";
 import { formatWalletError } from "../lib/wallet-errors";
 
-type PendingOffer = {
-  principal: bigint;
-  rateBps: bigint;
-  durationMs: bigint;
-  minCollateral: bigint;
-};
+type PendingOffer = OfferTerms;
 
 export function CreateOffer() {
   const { config, contract, wallet, canTransact, afterSubmit } = useApp();
@@ -20,7 +17,10 @@ export function CreateOffer() {
   const [principalAda, setPrincipalAda] = useState("5");
   const [aprPercent, setAprPercent] = useState("10");
   const [durationHours, setDurationHours] = useState("24");
-  const [minCollateralAda, setMinCollateralAda] = useState("8");
+  const [minFillAda, setMinFillAda] = useState("5");
+  const [policyId, setPolicyId] = useState("");
+  const [assetName, setAssetName] = useState("KOL");
+  const [unitsPerAda, setUnitsPerAda] = useState("2");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [okTx, setOkTx] = useState<string | null>(null);
@@ -35,8 +35,8 @@ export function CreateOffer() {
     setError(null);
     setOkTx(null);
     try {
-      const principal = parseAda(principalAda);
-      const minCollateral = parseAda(minCollateralAda);
+      const principalTotal = parseAda(principalAda);
+      const minFill = parseAda(minFillAda);
       const apr = Number(aprPercent);
       if (!Number.isFinite(apr) || apr < 0) {
         throw new Error("APR must be a non-negative number");
@@ -47,7 +47,27 @@ export function CreateOffer() {
         throw new Error("Duration must be a positive number of hours");
       }
       const durationMs = BigInt(Math.round(hours * 3_600_000));
-      setPending({ principal, rateBps, durationMs, minCollateral });
+      const pid = policyId.trim().toLowerCase();
+      if (!/^[0-9a-f]{56}$/.test(pid)) {
+        throw new Error("Collateral policy ID must be 56 hex characters");
+      }
+      const name = assetName.trim();
+      if (!name) throw new Error("Asset name is required");
+      const units = Number(unitsPerAda);
+      if (!Number.isFinite(units) || units <= 0) {
+        throw new Error("Units per ADA must be a positive number");
+      }
+      const priceNum = BigInt(Math.round(units));
+      const priceDen = 1_000_000n;
+      setPending({
+        principalTotal,
+        rateBps,
+        durationMs,
+        collateral: { policyId: pid, assetName: stringToHex(name) },
+        priceNum,
+        priceDen,
+        minFill,
+      });
     } catch (err) {
       setError(formatWalletError(err));
     }
@@ -77,7 +97,11 @@ export function CreateOffer() {
       <header className="panel-head">
         <div>
           <h2>Create offer</h2>
-          <p>Lock principal at the loan script. Borrowers can accept into an Active loan.</p>
+          <p>
+            Lock principal at the loan script. Collateral is a native asset
+            (never ADA). ~1.46 ₳ min-UTxO travels with the token and is not
+            collateral.
+          </p>
         </div>
       </header>
 
@@ -113,11 +137,40 @@ export function CreateOffer() {
           />
         </label>
         <label>
-          Min collateral (ADA)
+          Min fill (ADA)
           <input
             className="input"
-            value={minCollateralAda}
-            onChange={(e) => setMinCollateralAda(e.target.value)}
+            value={minFillAda}
+            onChange={(e) => setMinFillAda(e.target.value)}
+            inputMode="decimal"
+            required
+          />
+        </label>
+        <label>
+          Collateral policy ID
+          <input
+            className="input"
+            value={policyId}
+            onChange={(e) => setPolicyId(e.target.value)}
+            placeholder="56 hex chars"
+            required
+          />
+        </label>
+        <label>
+          Asset name
+          <input
+            className="input"
+            value={assetName}
+            onChange={(e) => setAssetName(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Collateral units per ADA
+          <input
+            className="input"
+            value={unitsPerAda}
+            onChange={(e) => setUnitsPerAda(e.target.value)}
             inputMode="decimal"
             required
           />
@@ -142,12 +195,13 @@ export function CreateOffer() {
         >
           <h3>Review before signing</h3>
           <p>
-            Lock <strong>{formatAda(pending.principal)}</strong> at{" "}
+            Lock <strong>{formatAda(pending.principalTotal)}</strong> at{" "}
             <span className="k-rate">{formatApr(pending.rateBps)}</span> for{" "}
             <span className="k-term">{formatDuration(pending.durationMs)}</span>
-            . Min collateral{" "}
-            <span className="k-collateral">{formatAda(pending.minCollateral)}</span>
-            . Deadline starts when a borrower accepts.
+            . Min fill{" "}
+            <span className="k-collateral">{formatAda(pending.minFill)}</span>.
+            Collateral asset {pending.collateral.policyId.slice(0, 8)}… /{" "}
+            {assetName} at {pending.priceNum.toString()} units per ADA.
           </p>
           <div className="form-actions actions">
             <button

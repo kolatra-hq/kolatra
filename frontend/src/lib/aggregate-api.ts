@@ -29,7 +29,11 @@ export type MarketOfferRow = {
   principal: bigint;
   rateBps: bigint;
   durationMs: bigint;
-  minCollateral: bigint;
+  minFill: bigint;
+  priceNum: bigint;
+  priceDen: bigint;
+  collateralPolicy: string;
+  collateralName: string;
   lovelace: bigint;
   inlineDatum: string | null;
 };
@@ -41,7 +45,11 @@ export type MarketAggregateResponse = {
     principal: string;
     rateBps: string;
     durationMs: string;
-    minCollateral: string;
+    minFill: string;
+    priceNum: string;
+    priceDen: string;
+    collateralPolicy: string;
+    collateralName: string;
     lovelace: string;
     inlineDatum: string | null;
   }>;
@@ -82,7 +90,11 @@ export function marketOffersFromAggregate(
     principal: BigInt(o.principal),
     rateBps: BigInt(o.rateBps),
     durationMs: BigInt(o.durationMs),
-    minCollateral: BigInt(o.minCollateral),
+    minFill: BigInt(o.minFill),
+    priceNum: BigInt(o.priceNum),
+    priceDen: BigInt(o.priceDen),
+    collateralPolicy: o.collateralPolicy,
+    collateralName: o.collateralName,
     lovelace: BigInt(o.lovelace),
     inlineDatum: o.inlineDatum,
   }));
@@ -96,10 +108,16 @@ export function offerRowToLoanUtxo(
   const datum: OfferDatum = {
     kind: "Offer",
     lender: "",
-    principal: row.principal,
+    principalTotal: row.principal,
     rateBps: row.rateBps,
     durationMs: row.durationMs,
-    minCollateral: row.minCollateral,
+    collateral: {
+      policyId: row.collateralPolicy,
+      assetName: row.collateralName,
+    },
+    priceNum: row.priceNum,
+    priceDen: row.priceDen,
+    minFill: row.minFill,
   };
   const utxo: UTxO = {
     input: {

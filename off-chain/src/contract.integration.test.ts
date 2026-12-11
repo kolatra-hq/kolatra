@@ -2,7 +2,11 @@ import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
 import {
+  ForgeScript,
+  MeshTxBuilder,
   MeshWallet,
+  resolveScriptHash,
+  stringToHex,
   YaciProvider,
   type BuiltTx,
   type NetworkInput,
@@ -10,10 +14,13 @@ import {
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
+  assetUnit,
   decodeLoanDatum,
   hasBundledBlueprint,
   LoanContract,
-  lovelaceOf,
+  quantityOf,
+  requiredCollateral,
+  type CollateralAsset,
 } from "./contract.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 import {
@@ -51,8 +58,11 @@ const E2E_VALIDITY_WIDTH_MS = 10_000;
 
 const PRINCIPAL = 5_000_000n;
 const RATE_BPS = 1_000n;
-const MIN_COLLATERAL = 8_000_000n;
-const COLLATERAL = 8_000_000n;
+/** 2 collateral units per ADA. */
+const PRICE_NUM = 2n;
+const PRICE_DEN = 1_000_000n;
+const ASSET_NAME = "KOL";
+const MINT_QTY = 1_000n;
 
 if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
   describe("Loan on a Yaci devnet", () => {
@@ -140,6 +150,41 @@ async function fundWallet(
   );
 }
 
+/** Mint fungible test tokens to the borrower via a one-signature forge script. */
+async function mintKol(
+  provider: YaciProvider,
+  wallet: MeshWallet,
+  network: NetworkInput,
+): Promise<CollateralAsset> {
+  const changeAddress = await wallet.getChangeAddress();
+  const utxos = await wallet.getUtxos();
+  const forgingScript = ForgeScript.withOneSignature(changeAddress);
+  const policyId = resolveScriptHash(forgingScript);
+  const assetName = stringToHex(ASSET_NAME);
+  const unit = `${policyId}${assetName}`;
+
+  const unsignedTx = await new MeshTxBuilder({
+    fetcher: provider,
+    submitter: provider,
+  })
+    .setNetwork(typeof network === "string" ? network : "preprod")
+    .mint(MINT_QTY.toString(), policyId, assetName)
+    .mintingScript(forgingScript)
+    .txOut(changeAddress, [
+      { unit: "lovelace", quantity: "2000000" },
+      { unit, quantity: MINT_QTY.toString() },
+    ])
+    .changeAddress(changeAddress)
+    .selectUtxosFrom(utxos)
+    .complete();
+
+  const signedTx = await wallet.signTx(unsignedTx);
+  const txHash = await wallet.submitTx(signedTx);
+  await waitForTx(provider, txHash);
+
+  return { policyId, assetName };
+}
+
 (canRun ? describe : describe.skip)("Loan on a Yaci devnet", () => {
   let provider: YaciProvider;
   let network: NetworkInput;
@@ -149,6 +194,7 @@ async function fundWallet(
   let lender: MeshWallet;
   let borrower: MeshWallet;
   let loan: LoanContract;
+  let collateral: CollateralAsset;
 
   beforeAll(async () => {
     provider = new YaciProvider(indexerUrl, adminUrl);
@@ -195,6 +241,8 @@ async function fundWallet(
       network,
       settings: settings.ref,
     });
+
+    collateral = await mintKol(provider, borrower, network);
   }, 600_000);
 
   async function setPaused(paused: boolean): Promise<void> {
@@ -209,21 +257,28 @@ async function fundWallet(
 
   async function makeOffer(
     terms: {
-      principal?: bigint;
+      principalTotal?: bigint;
       rateBps?: bigint;
       durationMs?: bigint;
-      minCollateral?: bigint;
+      minFill?: bigint;
+      priceNum?: bigint;
+      priceDen?: bigint;
     } = {},
   ) {
+    const principalTotal = terms.principalTotal ?? PRINCIPAL;
     const built = await loan.offer(lender, {
-      principal: terms.principal ?? PRINCIPAL,
+      principalTotal,
       rateBps: terms.rateBps ?? RATE_BPS,
       durationMs: terms.durationMs ?? E2E_DURATION_MS,
-      minCollateral: terms.minCollateral ?? MIN_COLLATERAL,
+      collateral,
+      priceNum: terms.priceNum ?? PRICE_NUM,
+      priceDen: terms.priceDen ?? PRICE_DEN,
+      // Full-fill offers for lifecycle tests unless overridden.
+      minFill: terms.minFill ?? principalTotal,
     });
     const txHash = await signAndSubmit(built);
     await waitForTx(provider, txHash);
-    const utxo = await loan.getLoanUtxo(txHash);
+    const utxo = await loan.getLoanUtxo(txHash, "Offer");
     expect(utxo).toBeDefined();
     const datum = decodeLoanDatum(utxo!);
     expect(datum.kind).toBe("Offer");
@@ -232,18 +287,21 @@ async function fundWallet(
 
   it("offer → borrow → repay", async () => {
     const offerUtxo = await makeOffer();
-    const borrowTx = await loan.borrow(borrower, offerUtxo, COLLATERAL, {
+    const borrowTx = await loan.borrow(borrower, offerUtxo, PRINCIPAL, {
       widthMs: E2E_VALIDITY_WIDTH_MS,
     });
     const borrowHash = await signAndSubmit(borrowTx);
     await waitForTx(provider, borrowHash);
-    const activeUtxo = await loan.getLoanUtxo(borrowHash);
+    const activeUtxo = await loan.getLoanUtxo(borrowHash, "Active");
     expect(activeUtxo).toBeDefined();
     const active = decodeLoanDatum(activeUtxo!);
     expect(active.kind).toBe("Active");
     if (active.kind !== "Active") throw new Error("unreachable");
     expect(active.principal).toBe(PRINCIPAL);
-    expect(lovelaceOf(activeUtxo!)).toBe(COLLATERAL);
+    const qty = requiredCollateral(PRINCIPAL, PRICE_NUM, PRICE_DEN);
+    expect(active.collateralQty).toBe(qty);
+    expect(quantityOf(activeUtxo!, collateral)).toBe(qty);
+    expect(assetUnit(active.collateral)).toBe(assetUnit(collateral));
 
     const repayTx = await loan.repay(borrower, activeUtxo!, {
       widthMs: E2E_VALIDITY_WIDTH_MS,
@@ -259,12 +317,12 @@ async function fundWallet(
 
   it("offer → borrow → claim after deadline", async () => {
     const offerUtxo = await makeOffer({ durationMs: E2E_DURATION_MS });
-    const borrowTx = await loan.borrow(borrower, offerUtxo, COLLATERAL, {
+    const borrowTx = await loan.borrow(borrower, offerUtxo, PRINCIPAL, {
       widthMs: E2E_VALIDITY_WIDTH_MS,
     });
     const borrowHash = await signAndSubmit(borrowTx);
     await waitForTx(provider, borrowHash);
-    const activeUtxo = await loan.getLoanUtxo(borrowHash);
+    const activeUtxo = await loan.getLoanUtxo(borrowHash, "Active");
     expect(activeUtxo).toBeDefined();
     const active = decodeLoanDatum(activeUtxo!);
     expect(active.kind).toBe("Active");
@@ -275,11 +333,32 @@ async function fundWallet(
     await waitForTx(provider, await signAndSubmit(claimTx));
   }, 600_000);
 
+  it("partial fill continues the offer", async () => {
+    const offerUtxo = await makeOffer({
+      principalTotal: 20_000_000n,
+      minFill: 5_000_000n,
+    });
+    const amount = 5_000_000n;
+    const borrowTx = await loan.borrow(borrower, offerUtxo, amount, {
+      widthMs: E2E_VALIDITY_WIDTH_MS,
+    });
+    const borrowHash = await signAndSubmit(borrowTx);
+    await waitForTx(provider, borrowHash);
+    const activeUtxo = await loan.getLoanUtxo(borrowHash, "Active");
+    const continueUtxo = await loan.getLoanUtxo(borrowHash, "Offer");
+    expect(activeUtxo).toBeDefined();
+    expect(continueUtxo).toBeDefined();
+    const cont = decodeLoanDatum(continueUtxo!);
+    expect(cont.kind).toBe("Offer");
+    if (cont.kind !== "Offer") throw new Error("unreachable");
+    expect(cont.principalTotal).toBe(15_000_000n);
+  }, 600_000);
+
   it("paused borrow is rejected", async () => {
     const offerUtxo = await makeOffer();
     await setPaused(true);
     await expect(
-      loan.borrow(borrower, offerUtxo, COLLATERAL, {
+      loan.borrow(borrower, offerUtxo, PRINCIPAL, {
         widthMs: E2E_VALIDITY_WIDTH_MS,
       }),
     ).rejects.toThrow();
@@ -290,7 +369,7 @@ async function fundWallet(
     const offerA = await makeOffer();
     const offerB = await makeOffer();
     await expect(
-      loan.buildDoubleScriptInputBorrow(borrower, offerA, offerB, COLLATERAL, {
+      loan.buildDoubleScriptInputBorrow(borrower, offerA, offerB, PRINCIPAL, {
         widthMs: E2E_VALIDITY_WIDTH_MS,
       }),
     ).rejects.toThrow();

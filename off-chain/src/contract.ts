@@ -37,6 +37,9 @@ import { bundledBlueprint } from "./blueprint.generated.js";
  */
 export const LOAN_VALIDITY_FROM_SKEW_MS = 2_000;
 
+/** Companion lovelace that travels with native-asset collateral (not collateral). */
+export const MIN_TOKEN_LOVELACE = 2_000_000n;
+
 /** The chain's "now": latest block time as POSIX ms. */
 async function chainTime(fetcher: IFetcher): Promise<number> {
   const block = await fetcher.get("blocks/latest");
@@ -82,12 +85,26 @@ export type SettingsRef = {
   address: string;
 };
 
+/** Native asset accepted as collateral (never ADA). */
+export type CollateralAsset = {
+  /** Hex policy id (56 chars). */
+  policyId: string;
+  /** Hex asset name (may be empty for some tokens; not ADA). */
+  assetName: string;
+};
+
 /** Terms locked into an Offer datum. */
 export type OfferTerms = {
-  principal: bigint;
+  /** Lovelace still available to borrow. */
+  principalTotal: bigint;
   rateBps: bigint;
   durationMs: bigint;
-  minCollateral: bigint;
+  collateral: CollateralAsset;
+  /** Collateral units per lovelace as exact ratio num/den. */
+  priceNum: bigint;
+  priceDen: bigint;
+  /** Minimum fill size (except when taking the whole remainder). */
+  minFill: bigint;
 };
 
 export type OfferDatum = OfferTerms & {
@@ -103,10 +120,44 @@ export type ActiveDatum = {
   rateBps: bigint;
   startTime: number;
   deadline: number;
-  collateral: bigint;
+  collateral: CollateralAsset;
+  collateralQty: bigint;
 };
 
 export type LoanDatum = OfferDatum | ActiveDatum;
+
+/** Mesh unit for a collateral asset (`policyId || assetName` hex). */
+export function assetUnit(asset: CollateralAsset): string {
+  return `${asset.policyId}${asset.assetName}`;
+}
+
+/**
+ * Required collateral units for a fill — mirrors `loan.ak`:
+ * `ceil(amount * price_num / price_den)`.
+ */
+export function requiredCollateral(
+  amount: bigint,
+  priceNum: bigint,
+  priceDen: bigint,
+): bigint {
+  if (amount <= 0n) throw new Error("amount must be positive");
+  if (priceNum <= 0n) throw new Error("priceNum must be positive");
+  if (priceDen <= 0n) throw new Error("priceDen must be positive");
+  return (amount * priceNum + priceDen - 1n) / priceDen;
+}
+
+/** Whether `amount` is an allowed fill against remaining principal / minFill. */
+export function allowedFill(
+  amount: bigint,
+  principalTotal: bigint,
+  minFill: bigint,
+): boolean {
+  return (
+    amount > 0n &&
+    amount <= principalTotal &&
+    (amount >= minFill || amount === principalTotal)
+  );
+}
 
 // Aiken prefixes validator titles with their module name, e.g.
 // "loan.loan.spend". We match on the "<validator>.<purpose>" suffix so the
@@ -222,6 +273,23 @@ export function lovelaceOf(utxo: UTxO): bigint {
   return 0n;
 }
 
+/** Quantity of a native asset in a UTxO. */
+export function quantityOf(utxo: UTxO, asset: CollateralAsset): bigint {
+  const unit = assetUnit(asset);
+  const amount = utxo.output.amount as unknown;
+  if (Array.isArray(amount)) {
+    const row = amount.find(
+      (a: { unit?: string; quantity?: string | number | bigint }) =>
+        a.unit === unit,
+    );
+    return BigInt(row?.quantity ?? 0);
+  }
+  if (amount && typeof amount === "object" && unit in amount) {
+    return BigInt((amount as Record<string, string | number | bigint>)[unit] ?? 0);
+  }
+  return 0n;
+}
+
 type DatumJson = {
   constructor?: number | bigint;
   alternative?: number | bigint;
@@ -266,6 +334,32 @@ function asNumber(data: unknown, what: string): number {
   return Number(asBigInt(data, what));
 }
 
+function decodeCollateralAsset(data: unknown, what: string): CollateralAsset {
+  const c = asConstr(data, what);
+  if (c.index !== 0 || c.fields.length !== 2) {
+    throw new Error(`Malformed ${what}: expected Constr 0 with 2 fields`);
+  }
+  return {
+    policyId: asBytes(c.fields[0], `${what}.policy`),
+    assetName: asBytes(c.fields[1], `${what}.name`),
+  };
+}
+
+function collateralAssetToData(asset: CollateralAsset): Data {
+  return mConStr0([asset.policyId, asset.assetName]);
+}
+
+function tokenValue(
+  lovelace: bigint,
+  asset: CollateralAsset,
+  qty: bigint,
+): Record<string, bigint> {
+  return {
+    lovelace,
+    [assetUnit(asset)]: qty,
+  };
+}
+
 /** Decode an inline loan datum from a UTxO. */
 export function decodeLoanDatum(utxo: UTxO): LoanDatum {
   if (!utxo.output.plutusData) {
@@ -278,21 +372,24 @@ export function decodeLoanDatum(utxo: UTxO): LoanDatum {
     "loan datum",
   );
   if (root.index === 0) {
-    if (root.fields.length !== 5) {
-      throw new Error("Malformed Offer datum: expected 5 fields");
+    if (root.fields.length !== 8) {
+      throw new Error("Malformed Offer datum: expected 8 fields");
     }
     return {
       kind: "Offer",
       lender: asBytes(root.fields[0], "lender"),
-      principal: asBigInt(root.fields[1], "principal"),
+      principalTotal: asBigInt(root.fields[1], "principal_total"),
       rateBps: asBigInt(root.fields[2], "rate_bps"),
       durationMs: asBigInt(root.fields[3], "duration_ms"),
-      minCollateral: asBigInt(root.fields[4], "min_collateral"),
+      collateral: decodeCollateralAsset(root.fields[4], "collateral"),
+      priceNum: asBigInt(root.fields[5], "price_num"),
+      priceDen: asBigInt(root.fields[6], "price_den"),
+      minFill: asBigInt(root.fields[7], "min_fill"),
     };
   }
   if (root.index === 1) {
-    if (root.fields.length !== 7) {
-      throw new Error("Malformed Active datum: expected 7 fields");
+    if (root.fields.length !== 8) {
+      throw new Error("Malformed Active datum: expected 8 fields");
     }
     return {
       kind: "Active",
@@ -302,7 +399,8 @@ export function decodeLoanDatum(utxo: UTxO): LoanDatum {
       rateBps: asBigInt(root.fields[3], "rate_bps"),
       startTime: asNumber(root.fields[4], "start_time"),
       deadline: asNumber(root.fields[5], "deadline"),
-      collateral: asBigInt(root.fields[6], "collateral"),
+      collateral: decodeCollateralAsset(root.fields[6], "collateral"),
+      collateralQty: asBigInt(root.fields[7], "collateral_qty"),
     };
   }
   throw new Error(`Unknown LoanDatum constructor ${root.index}`);
@@ -312,10 +410,13 @@ export function decodeLoanDatum(utxo: UTxO): LoanDatum {
 export function offerDatumToData(d: Omit<OfferDatum, "kind">): Data {
   return mConStr0([
     d.lender,
-    d.principal,
+    d.principalTotal,
     d.rateBps,
     d.durationMs,
-    d.minCollateral,
+    collateralAssetToData(d.collateral),
+    d.priceNum,
+    d.priceDen,
+    d.minFill,
   ]);
 }
 
@@ -328,12 +429,13 @@ export function activeDatumToData(d: Omit<ActiveDatum, "kind">): Data {
     d.rateBps,
     d.startTime,
     d.deadline,
-    d.collateral,
+    collateralAssetToData(d.collateral),
+    d.collateralQty,
   ]);
 }
 
 export const Redeemer = {
-  Borrow: (): Data => mConStr0([]),
+  Borrow: (amount: bigint): Data => mConStr0([amount]),
   Repay: (): Data => mConStr1([]),
   Claim: (): Data => mConStr2([]),
   Cancel: (): Data => mConStr3([]),
@@ -445,12 +547,17 @@ export class LoanContract {
     wallet: TxWallet,
     terms: OfferTerms,
   ): Promise<BuiltTx> => {
-    if (terms.principal <= 0n) throw new Error("principal must be positive");
-    if (terms.minCollateral <= 0n) {
-      throw new Error("minCollateral must be positive");
+    if (terms.principalTotal <= 0n) {
+      throw new Error("principalTotal must be positive");
     }
+    if (terms.minFill <= 0n) throw new Error("minFill must be positive");
     if (terms.durationMs <= 0n) throw new Error("durationMs must be positive");
     if (terms.rateBps < 0n) throw new Error("rateBps must be non-negative");
+    if (terms.priceNum <= 0n) throw new Error("priceNum must be positive");
+    if (terms.priceDen <= 0n) throw new Error("priceDen must be positive");
+    if (!terms.collateral.policyId) {
+      throw new Error("collateral must be a native asset (not ADA)");
+    }
 
     const { changeAddress } = await this.builder.readPayer(wallet);
     const lender = paymentKeyHash(changeAddress);
@@ -458,7 +565,7 @@ export class LoanContract {
       [
         output({
           address: this.scripts.address,
-          value: { lovelace: terms.principal },
+          value: { lovelace: terms.principalTotal },
           datum: {
             type: "inline",
             data: offerDatumToData({ lender, ...terms }),
@@ -471,23 +578,23 @@ export class LoanContract {
   };
 
   /**
-   * Accept an Offer: borrower signs; Settings attached as reference input;
-   * Finite validity width ≤ 1 h; continuing Active keeps the Offer's address;
-   * borrower receives ≥ principal; collateral locked.
+   * Partial or full fill of an Offer: borrower signs; Settings as reference;
+   * locks exact required collateral asset qty; optionally continues the Offer
+   * with reduced principal_total.
    */
   borrow = async (
     wallet: TxWallet,
     offerUtxo: UTxO,
-    collateral: bigint,
+    amount: bigint,
     opts?: { now?: number; widthMs?: number },
   ): Promise<BuiltTx> => {
     const offer = decodeLoanDatum(offerUtxo);
     if (offer.kind !== "Offer") {
       throw new Error("borrow requires an Offer UTxO");
     }
-    if (collateral < offer.minCollateral) {
+    if (!allowedFill(amount, offer.principalTotal, offer.minFill)) {
       throw new Error(
-        `collateral ${collateral} is below minCollateral ${offer.minCollateral}`,
+        `fill amount ${amount} not allowed for principalTotal ${offer.principalTotal} minFill ${offer.minFill}`,
       );
     }
 
@@ -499,52 +606,79 @@ export class LoanContract {
       );
     }
 
+    const qty = requiredCollateral(amount, offer.priceNum, offer.priceDen);
+    if (qty <= 0n) throw new Error("required collateral quantity must be positive");
+
     const tip = opts?.now ?? (await chainTime(this.provider));
     const window = boundedValidityWindow(tip, { widthMs: opts?.widthMs });
     const { changeAddress } = await this.builder.readPayer(wallet);
     const borrower = paymentKeyHash(changeAddress);
+    const remaining = offer.principalTotal - amount;
     const active = {
       lender: offer.lender,
       borrower,
-      principal: offer.principal,
+      principal: amount,
       rateBps: offer.rateBps,
       startTime: window.from,
       deadline: window.from + Number(offer.durationMs),
-      collateral,
+      collateral: offer.collateral,
+      collateralQty: qty,
     };
 
-    return this.builder.build(
-      [
-        guard.pubKey({ keyHash: borrower }),
-        spend.plutus({
-          utxo: offerUtxo,
-          script: this.plutusScript(),
-          redeemer: { data: Redeemer.Borrow() },
-          label: "loanOffer",
-        }),
-        referenceInput({ utxo: settingsUtxo, label: "settings" }),
-        // Continuing output must keep the spent Offer's full address.
+    const parts = [
+      guard.pubKey({ keyHash: borrower }),
+      spend.plutus({
+        utxo: offerUtxo,
+        script: this.plutusScript(),
+        redeemer: { data: Redeemer.Borrow(amount) },
+        label: "loanOffer",
+      }),
+      referenceInput({ utxo: settingsUtxo, label: "settings" }),
+      output({
+        address: offerUtxo.output.address,
+        value: tokenValue(MIN_TOKEN_LOVELACE, offer.collateral, qty),
+        datum: { type: "inline", data: activeDatumToData(active) },
+        label: "loanActive",
+      }),
+      output({
+        address: changeAddress,
+        value: { lovelace: amount },
+        label: "borrowerPrincipal",
+      }),
+      validity({ from: window.from, until: window.until }),
+    ];
+
+    if (remaining > 0n) {
+      parts.splice(
+        4,
+        0,
         output({
           address: offerUtxo.output.address,
-          value: { lovelace: collateral },
-          datum: { type: "inline", data: activeDatumToData(active) },
-          label: "loanActive",
+          value: { lovelace: remaining },
+          datum: {
+            type: "inline",
+            data: offerDatumToData({
+              lender: offer.lender,
+              principalTotal: remaining,
+              rateBps: offer.rateBps,
+              durationMs: offer.durationMs,
+              collateral: offer.collateral,
+              priceNum: offer.priceNum,
+              priceDen: offer.priceDen,
+              minFill: offer.minFill,
+            }),
+          },
+          label: "loanOfferContinue",
         }),
-        output({
-          address: changeAddress,
-          value: { lovelace: offer.principal },
-          label: "borrowerPrincipal",
-        }),
-        validity({ from: window.from, until: window.until }),
-      ],
-      { payer: wallet },
-    );
+      );
+    }
+
+    return this.builder.build(parts, { payer: wallet });
   };
 
   /**
    * Repay an Active loan: borrower signs; pays lender principal + interest
-   * accrued to the Finite upper bound; returns collateral to the borrower;
-   * no continuing script output; single script input.
+   * accrued to the Finite upper bound; returns collateral asset to borrower.
    */
   repay = async (
     wallet: TxWallet,
@@ -579,6 +713,8 @@ export class LoanContract {
       throw new Error("repay wallet is not the Active borrower");
     }
 
+    const companion = lovelaceOf(activeUtxo);
+
     return this.builder.build(
       [
         guard.pubKey({ keyHash: borrower }),
@@ -595,7 +731,7 @@ export class LoanContract {
         }),
         output({
           address: changeAddress,
-          value: { lovelace: active.collateral },
+          value: tokenValue(companion, active.collateral, active.collateralQty),
           label: "borrowerCollateral",
         }),
         validity({ from: window.from, until: window.until }),
@@ -633,6 +769,8 @@ export class LoanContract {
       throw new Error("claim wallet is not the Active lender");
     }
 
+    const companion = lovelaceOf(activeUtxo);
+
     return this.builder.build(
       [
         guard.pubKey({ keyHash: lender }),
@@ -644,7 +782,7 @@ export class LoanContract {
         }),
         output({
           address: changeAddress,
-          value: { lovelace: active.collateral },
+          value: tokenValue(companion, active.collateral, active.collateralQty),
           label: "lenderClaim",
         }),
         validity({ from }),
@@ -680,7 +818,7 @@ export class LoanContract {
         }),
         output({
           address: changeAddress,
-          value: { lovelace: offer.principal },
+          value: { lovelace: offer.principalTotal },
           label: "lenderCancel",
         }),
       ],
@@ -696,7 +834,7 @@ export class LoanContract {
     wallet: TxWallet,
     offerA: UTxO,
     offerB: UTxO,
-    collateral: bigint,
+    amount: bigint,
     opts?: { now?: number; widthMs?: number },
   ): Promise<BuiltTx> => {
     const a = decodeLoanDatum(offerA);
@@ -714,14 +852,16 @@ export class LoanContract {
     const window = boundedValidityWindow(tip, { widthMs: opts?.widthMs });
     const { changeAddress } = await this.builder.readPayer(wallet);
     const borrower = paymentKeyHash(changeAddress);
+    const qty = requiredCollateral(amount, a.priceNum, a.priceDen);
     const active = {
       lender: a.lender,
       borrower,
-      principal: a.principal,
+      principal: amount,
       rateBps: a.rateBps,
       startTime: window.from,
       deadline: window.from + Number(a.durationMs),
-      collateral,
+      collateral: a.collateral,
+      collateralQty: qty,
     };
 
     return this.builder.build(
@@ -730,25 +870,25 @@ export class LoanContract {
         spend.plutus({
           utxo: offerA,
           script: this.plutusScript(),
-          redeemer: { data: Redeemer.Borrow() },
+          redeemer: { data: Redeemer.Borrow(amount) },
           label: "loanOfferA",
         }),
         spend.plutus({
           utxo: offerB,
           script: this.plutusScript(),
-          redeemer: { data: Redeemer.Borrow() },
+          redeemer: { data: Redeemer.Borrow(amount) },
           label: "loanOfferB",
         }),
         referenceInput({ utxo: settingsUtxo, label: "settings" }),
         output({
           address: offerA.output.address,
-          value: { lovelace: collateral },
+          value: tokenValue(MIN_TOKEN_LOVELACE, a.collateral, qty),
           datum: { type: "inline", data: activeDatumToData(active) },
           label: "loanActive",
         }),
         output({
           address: changeAddress,
-          value: { lovelace: a.principal },
+          value: { lovelace: amount },
           label: "borrowerPrincipal",
         }),
         validity({ from: window.from, until: window.until }),
@@ -757,9 +897,19 @@ export class LoanContract {
     );
   };
 
-  /** Find the loan UTxO (inline datum) produced by a loan transaction. */
-  getLoanUtxo = async (txHash: string): Promise<UTxO | undefined> => {
+  /** Find all loan UTxOs (inline datum) produced by a transaction. */
+  getLoanUtxos = async (txHash: string): Promise<UTxO[]> => {
     const utxos = await this.provider.fetchUTxOs(txHash);
-    return utxos.find((u) => u.output.plutusData !== undefined);
+    return utxos.filter((u) => u.output.plutusData !== undefined);
+  };
+
+  /** Find the first loan UTxO of the given kind produced by a transaction. */
+  getLoanUtxo = async (
+    txHash: string,
+    kind?: "Offer" | "Active",
+  ): Promise<UTxO | undefined> => {
+    const utxos = await this.getLoanUtxos(txHash);
+    if (kind === undefined) return utxos[0];
+    return utxos.find((u) => decodeLoanDatum(u).kind === kind);
   };
 }
