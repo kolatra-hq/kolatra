@@ -134,8 +134,39 @@ function alive<T>(memo: Memo<T> | null | undefined): memo is Memo<T> {
   return Boolean(memo && Date.now() - memo.at < CLIENT_MEMO_MS);
 }
 
+function throwFriendlyAggregateError(
+  status: number,
+  text: string,
+  fallback: string,
+): never {
+  let message = fallback;
+  let retry = status === 429 || status === 503;
+  try {
+    const parsed = JSON.parse(text) as {
+      error?: string;
+      retry?: boolean;
+      code?: string;
+    };
+    if (parsed?.error && typeof parsed.error === "string") {
+      message = parsed.error;
+    }
+    if (parsed?.retry === true) retry = true;
+  } catch {
+    // Never surface raw CF/platform bodies ("error code: 502").
+    if (/error code:\s*\d+/i.test(text) || /<!doctype html/i.test(text)) {
+      message = fallback;
+      retry = true;
+    }
+  }
+  throw Object.assign(new Error(message), {
+    status,
+    retry,
+    code: "aggregate_unavailable",
+  });
+}
+
 export async function fetchHistoryAggregate(
-  limit = 50,
+  limit = 12,
   opts?: { bust?: boolean },
 ): Promise<HistoryAggregateResponse> {
   if (!opts?.bust) {
@@ -150,9 +181,10 @@ export async function fetchHistoryAggregate(
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw Object.assign(
-        new Error(text || `history ${res.status}`),
-        { status: res.status },
+      throwFriendlyAggregateError(
+        res.status,
+        text,
+        "History is briefly unavailable. Please retry in a moment.",
       );
     }
     return (await res.json()) as HistoryAggregateResponse;
@@ -182,9 +214,10 @@ export async function fetchMarketAggregate(opts?: {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw Object.assign(
-        new Error(text || `market ${res.status}`),
-        { status: res.status },
+      throwFriendlyAggregateError(
+        res.status,
+        text,
+        "Market is briefly unavailable. Please retry in a moment.",
       );
     }
     return (await res.json()) as MarketAggregateResponse;

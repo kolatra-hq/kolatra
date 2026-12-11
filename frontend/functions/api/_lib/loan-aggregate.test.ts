@@ -3,8 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AGGREGATE_FRESH_MS,
   AGGREGATE_STALE_MS,
+  HISTORY_TX_CAP,
+  MAX_UPSTREAM_CALLS_PER_BUILD,
   clearAggregateListCacheForTests,
+  clearAggregateListOnlyForTests,
   clearAggregateUpstreamMemoryForTests,
+  friendlyAggregateError,
   handleHistoryAggregate,
   handleMarketAggregate,
   PREPROD_LOAN_DEFAULTS,
@@ -73,7 +77,24 @@ describe("resolveLoanScripts", () => {
   });
 });
 
-describe("handleHistoryAggregate + cache/stale", () => {
+describe("friendlyAggregateError", () => {
+  it("returns 503 JSON with retry — never raw provider text", async () => {
+    const res = friendlyAggregateError("history");
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const body = (await res.json()) as {
+      error: string;
+      retry: boolean;
+      code: string;
+    };
+    expect(body.retry).toBe(true);
+    expect(body.code).toBe("aggregate_unavailable");
+    expect(body.error).toMatch(/retry/i);
+    expect(body.error).not.toMatch(/blockfrost|demeter|error code/i);
+  });
+});
+
+describe("handleHistoryAggregate + cache/stale/budget", () => {
   beforeEach(() => {
     clearAggregateListCacheForTests();
   });
@@ -174,6 +195,7 @@ describe("handleHistoryAggregate + cache/stale", () => {
       return new Response("not found", { status: 404 });
     });
 
+    const counter = { count: 0 };
     const res = await handleHistoryAggregate(
       new Request("https://app.example/api/history?limit=50"),
       baseEnv(),
@@ -182,6 +204,7 @@ describe("handleHistoryAggregate + cache/stale", () => {
         upstreamBucket: { tokens: 100, lastRefillMs: 0 },
         sleep: async () => {},
         nowMs: () => 1_000_000,
+        upstreamCallCounter: counter,
       },
     );
     expect(res.status).toBe(200);
@@ -189,10 +212,159 @@ describe("handleHistoryAggregate + cache/stale", () => {
     const body = (await res.json()) as {
       events: { type: string; txHash: string }[];
       stale: boolean;
+      upstreamCalls?: number;
     };
     expect(body.stale).toBe(false);
     expect(body.events.map((e) => e.type)).toEqual(["Borrowed", "Offer"]);
     expect(body.events[0]?.txHash).toBe(borrowTx);
+    expect(counter.count).toBeLessThan(45);
+    expect(counter.count).toBeLessThanOrEqual(MAX_UPSTREAM_CALLS_PER_BUILD);
+  });
+
+  it("cold build with many address txs stays under 45 upstream calls", async () => {
+    const txs = Array.from({ length: 40 }, (_, i) => ({
+      tx_hash: i.toString(16).padStart(64, "0"),
+      block_time: 1_000 - i,
+    }));
+    const datumHash = "ab".repeat(32);
+
+    const fetchImpl = vi.fn(async (url: string) => {
+      const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
+        // Cap applied server-side — only HISTORY_TX_CAP requested.
+        const countMatch = /count=(\d+)/.exec(path);
+        const count = Number(countMatch?.[1] ?? "100");
+        expect(count).toBeLessThanOrEqual(HISTORY_TX_CAP);
+        return new Response(JSON.stringify(txs.slice(0, count)), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (/^txs\/[0-9a-f]{64}\/utxos$/.test(path)) {
+        return new Response(
+          JSON.stringify({
+            inputs: [],
+            outputs: [
+              {
+                address: LOAN_ADDR,
+                data_hash: datumHash,
+                amount: [{ unit: "lovelace", quantity: "1" }],
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (/^txs\/[0-9a-f]{64}\/redeemers$/.test(path)) {
+        return new Response("[]", { status: 404 });
+      }
+      if (path === `scripts/datum/${datumHash}`) {
+        return new Response(JSON.stringify(OFFER_DATUM), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("no", { status: 404 });
+    });
+
+    const counter = { count: 0 };
+    let now = 2_000_000;
+    const res = await handleHistoryAggregate(
+      new Request("https://app.example/api/history"),
+      baseEnv(),
+      {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        upstreamBucket: { tokens: 15, lastRefillMs: 0 },
+        // Advance clock so the 15 r/s token bucket can refill under CF budget.
+        sleep: async (ms) => {
+          now += Math.max(ms, 80);
+        },
+        nowMs: () => now,
+        upstreamCallCounter: counter,
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: unknown[];
+      upstreamCalls?: number;
+    };
+    expect(body.events.length).toBeGreaterThan(0);
+    expect(counter.count).toBeLessThan(45);
+    // 1 list + ≤12*(utxos+redeemers+datum) but redeemers 404 still counts
+    expect(counter.count).toBeLessThanOrEqual(1 + HISTORY_TX_CAP * 3);
+  });
+
+  it("reuses per-tx event cache across list rebuilds", async () => {
+    const offerTx = "44".repeat(32);
+    const datumHash = "ee".repeat(32);
+    let utxoFetches = 0;
+
+    const fetchImpl = vi.fn(async (url: string) => {
+      const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
+        return new Response(
+          JSON.stringify([{ tx_hash: offerTx, block_time: 1 }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${offerTx}/utxos`) {
+        utxoFetches += 1;
+        return new Response(
+          JSON.stringify({
+            inputs: [],
+            outputs: [
+              {
+                address: LOAN_ADDR,
+                data_hash: datumHash,
+                amount: [{ unit: "lovelace", quantity: "1" }],
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${offerTx}/redeemers`) {
+        return new Response("[]", { status: 404 });
+      }
+      if (path === `scripts/datum/${datumHash}`) {
+        return new Response(JSON.stringify(OFFER_DATUM), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("no", { status: 404 });
+    });
+
+    let now = 4_000_000;
+    const opts = {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      upstreamBucket: { tokens: 100, lastRefillMs: 0 },
+      sleep: async () => {},
+      nowMs: () => now,
+    };
+
+    const first = await handleHistoryAggregate(
+      new Request("https://app.example/api/history"),
+      baseEnv(),
+      opts,
+    );
+    expect(first.status).toBe(200);
+    expect(utxoFetches).toBe(1);
+
+    now += AGGREGATE_FRESH_MS + 1;
+    clearAggregateListOnlyForTests();
+    clearAggregateUpstreamMemoryForTests();
+
+    const second = await handleHistoryAggregate(
+      new Request("https://app.example/api/history"),
+      baseEnv(),
+      opts,
+    );
+    expect(second.status).toBe(200);
+    // List refetch only — no second utxos enrichment.
+    expect(utxoFetches).toBe(1);
+    const body = (await second.json()) as { events: { type: string }[] };
+    expect(body.events[0]?.type).toBe("Offer");
   });
 
   it("serves HIT within fresh window without re-fetching upstream", async () => {
@@ -238,7 +410,7 @@ describe("handleHistoryAggregate + cache/stale", () => {
     expect(upstreamCalls).toBe(callsAfterMiss);
   });
 
-  it("serves STALE on upstream error and never caches error bodies", async () => {
+  it("serves STALE / LAST_GOOD on upstream error; friendly 503 with no last-good", async () => {
     let phase: "ok" | "fail" = "ok";
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
@@ -274,7 +446,6 @@ describe("handleHistoryAggregate + cache/stale", () => {
 
     now += AGGREGATE_FRESH_MS + 1;
     phase = "fail";
-    // Drop short-TTL upstream list hits so rebuild must call fetch (and 429).
     clearAggregateUpstreamMemoryForTests();
     const stale = await handleHistoryAggregate(
       new Request("https://app.example/api/history"),
@@ -282,12 +453,12 @@ describe("handleHistoryAggregate + cache/stale", () => {
       opts,
     );
     expect(stale.status).toBe(200);
-    expect(stale.headers.get("X-Kolatra-Aggregate")).toBe("STALE");
-    expect(stale.headers.get("X-Kolatra-Stale")).toBe("1");
-    const body = (await stale.json()) as { stale: boolean; events: unknown[] };
+    expect(["STALE", "LAST_GOOD"]).toContain(
+      stale.headers.get("X-Kolatra-Aggregate"),
+    );
+    const body = (await stale.json()) as { stale: boolean };
     expect(body.stale).toBe(true);
 
-    // Past stale window → error response, not cached as success.
     clearAggregateListCacheForTests();
     now += AGGREGATE_STALE_MS + 1;
     const err = await handleHistoryAggregate(
@@ -295,20 +466,18 @@ describe("handleHistoryAggregate + cache/stale", () => {
       baseEnv(),
       opts,
     );
-    expect(err.status).toBe(429);
-    expect(err.headers.get("Cache-Control") ?? "").not.toMatch(/max-age=[1-9]/);
-  });
-});
-
-describe("handleMarketAggregate", () => {
-  beforeEach(() => {
-    clearAggregateListCacheForTests();
-  });
-  afterEach(() => {
-    clearAggregateListCacheForTests();
+    expect(err.status).toBe(503);
+    const errBody = (await err.json()) as {
+      retry: boolean;
+      code: string;
+      error: string;
+    };
+    expect(errBody.retry).toBe(true);
+    expect(errBody.code).toBe("aggregate_unavailable");
+    expect(errBody.error).not.toMatch(/rate limited|error code/i);
   });
 
-  it("does not treat upstream 429 as empty redeemers (aborts build)", async () => {
+  it("does not treat upstream 429 as empty redeemers (aborts to last-good/friendly)", async () => {
     const offerTx = "55".repeat(32);
     const borrowTx = "66".repeat(32);
     const fetchImpl = vi.fn(async (url: string) => {
@@ -380,8 +549,19 @@ describe("handleMarketAggregate", () => {
         nowMs: () => 30_000_000,
       },
     );
-    // Must not cache a partial misclassified list.
-    expect(res.status).toBe(429);
+    // No successful list cached → friendly 503 (not a misclassified Offer list).
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as { code: string };
+    expect(body.code).toBe("aggregate_unavailable");
+  });
+});
+
+describe("handleMarketAggregate", () => {
+  beforeEach(() => {
+    clearAggregateListCacheForTests();
+  });
+  afterEach(() => {
+    clearAggregateListCacheForTests();
   });
 
   it("returns open Offer rows from address utxos + datum JSON", async () => {
