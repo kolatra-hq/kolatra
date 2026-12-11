@@ -278,6 +278,18 @@ async function buildHistory(
   const exhausted = rows.length < pageSize;
   const events: HistoryEvent[] = [];
 
+  const isNotFound = (err: unknown): boolean => {
+    const status =
+      err && typeof err === "object" && "status" in err
+        ? Number((err as { status: number }).status)
+        : 0;
+    return status === 404;
+  };
+  const rethrowUnlessNotFound = (err: unknown): void => {
+    if (isNotFound(err)) return;
+    throw err;
+  };
+
   for (const row of rows.slice(0, pageSize)) {
     const txHash = row.tx_hash;
     let utxos: BlockfrostTxUtxos;
@@ -285,14 +297,22 @@ async function buildHistory(
     try {
       const u = await get(`txs/${txHash}/utxos`);
       utxos = u.json as BlockfrostTxUtxos;
-    } catch {
+    } catch (err) {
+      // Skip missing txs only; never swallow 429/5xx into a cached partial list.
+      rethrowUnlessNotFound(err);
       continue;
     }
     try {
       const r = await get(`txs/${txHash}/redeemers`);
       const raw = r.json;
-      redeemers = Array.isArray(raw) ? (raw as BlockfrostRedeemer[]) : raw ? [raw as BlockfrostRedeemer] : [];
-    } catch {
+      redeemers = Array.isArray(raw)
+        ? (raw as BlockfrostRedeemer[])
+        : raw
+          ? [raw as BlockfrostRedeemer]
+          : [];
+    } catch (err) {
+      // No redeemers → 404. Rate limits / upstream errors must abort the build.
+      rethrowUnlessNotFound(err);
       redeemers = [];
     }
 
@@ -310,8 +330,9 @@ async function buildHistory(
       try {
         const d = await get(`scripts/datum/${h}`);
         datumByHash[h] = d.json;
-      } catch {
-        // optional
+      } catch (err) {
+        rethrowUnlessNotFound(err);
+        // optional datum enrichment
       }
     }
 

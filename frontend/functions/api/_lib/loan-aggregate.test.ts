@@ -308,6 +308,82 @@ describe("handleMarketAggregate", () => {
     clearAggregateListCacheForTests();
   });
 
+  it("does not treat upstream 429 as empty redeemers (aborts build)", async () => {
+    const offerTx = "55".repeat(32);
+    const borrowTx = "66".repeat(32);
+    const fetchImpl = vi.fn(async (url: string) => {
+      const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
+        return new Response(
+          JSON.stringify([
+            { tx_hash: borrowTx, block_time: 2 },
+            { tx_hash: offerTx, block_time: 1 },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${borrowTx}/utxos`) {
+        return new Response(
+          JSON.stringify({
+            inputs: [{ address: LOAN_ADDR, data_hash: "d0".repeat(32) }],
+            outputs: [
+              {
+                address: LOAN_ADDR,
+                data_hash: "d1".repeat(32),
+                amount: [{ unit: "lovelace", quantity: "1" }],
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${borrowTx}/redeemers`) {
+        return new Response("rate limited", { status: 429 });
+      }
+      if (path === `txs/${offerTx}/utxos`) {
+        return new Response(
+          JSON.stringify({
+            inputs: [],
+            outputs: [
+              {
+                address: LOAN_ADDR,
+                data_hash: "d0".repeat(32),
+                amount: [{ unit: "lovelace", quantity: "1" }],
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${offerTx}/redeemers`) {
+        return new Response("[]", {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (path.startsWith("scripts/datum/")) {
+        return new Response(JSON.stringify(OFFER_DATUM), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("no", { status: 404 });
+    });
+
+    const res = await handleHistoryAggregate(
+      new Request("https://app.example/api/history"),
+      baseEnv(),
+      {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        upstreamBucket: { tokens: 100, lastRefillMs: 0 },
+        sleep: async () => {},
+        nowMs: () => 30_000_000,
+      },
+    );
+    // Must not cache a partial misclassified list.
+    expect(res.status).toBe(429);
+  });
+
   it("returns open Offer rows from address utxos + datum JSON", async () => {
     const txHash = "33".repeat(32);
     const datumHash = "dd".repeat(32);
