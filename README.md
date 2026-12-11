@@ -61,6 +61,16 @@ just ensure-deploy-env    # prints funding_address only
 just deploy-preprod       # settings-init + deployments/preprod.{json,md}
 ```
 
+### Read-only preprod status
+
+Inspect Settings pause and loan script UTxOs (decoded Offer/Active state) without
+signing. Needs `DEMETER_API_KEY` or `BLOCKFROST_PROJECT_ID` in `.env.local` or
+`off-chain/.env` — the key is never printed. No `MNEMONIC` required.
+
+```bash
+just preprod-status
+```
+
 ## Hackathon checklist
 
 - [ ] Clone repo; install [Node.js 22+](https://nodejs.org),

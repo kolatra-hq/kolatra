@@ -3,6 +3,9 @@
 Public, network-specific Settings / loan identifiers and smoke txs. Safe to commit.
 Written by `just deploy-preprod` / `just smoke-preprod`.
 
+Read-only live view (pause flag + decoded loan UTxOs): `just preprod-status`
+(provider key from `.env.local` / `off-chain/.env`, never printed).
+
 | File | Network |
 |------|---------|
 | [`preprod.json`](./preprod.json) / [`preprod.md`](./preprod.md) | Cardano preprod |

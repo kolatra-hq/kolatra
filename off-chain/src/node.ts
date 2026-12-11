@@ -46,9 +46,83 @@ export type GiftCardEnv = {
   mnemonic: string[];
 };
 
+/** Read-only provider config (no wallet / mnemonic). */
+export type ProviderEnv = {
+  network: Network;
+  networkId: 0 | 1;
+  provider: ProviderConfig;
+  /** Which key source was selected (never the secret value). */
+  keySource: "indexer" | "demeter" | "blockfrost";
+};
+
 export type EnvResult =
   | { ok: true; env: GiftCardEnv }
   | { ok: false; missing: string[] };
+
+export type ProviderEnvResult =
+  | { ok: true; env: ProviderEnv }
+  | { ok: false; missing: string[] };
+
+/**
+ * Load a read-only chain provider from env files (no MNEMONIC).
+ * Prefers INDEXER_URL, then DEMETER_API_KEY, then BLOCKFROST_PROJECT_ID.
+ * Never logs or returns secret values.
+ */
+export function loadProviderEnv(
+  envFiles: readonly string[] = OFF_CHAIN_ENV_FILES,
+): ProviderEnvResult {
+  loadEnvFiles(envFiles);
+
+  const network = (process.env.CARDANO_NETWORK ?? "preprod") as Network;
+  const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
+  const missing: string[] = [];
+  if (!(network in NETWORK_IDS)) {
+    missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
+  }
+
+  let provider: ProviderConfig;
+  let keySource: ProviderEnv["keySource"];
+  if (indexerUrl) {
+    const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
+    provider = {
+      kind: "yaci",
+      url: indexerUrl,
+      adminUrl: adminUrl || undefined,
+    };
+    keySource = "indexer";
+  } else {
+    const demeterKey = (process.env.DEMETER_API_KEY ?? "").trim();
+    const blockfrostId = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
+    if (demeterKey) {
+      provider = {
+        kind: "blockfrost",
+        url: demeterUrl(network in NETWORK_IDS ? network : "preprod", demeterKey),
+      };
+      keySource = "demeter";
+    } else if (blockfrostId) {
+      // Mesh BlockfrostProvider accepts a project id (not a URL).
+      provider = { kind: "blockfrost", url: blockfrostId };
+      keySource = "blockfrost";
+    } else {
+      missing.push(
+        "DEMETER_API_KEY or BLOCKFROST_PROJECT_ID (or INDEXER_URL for a local devnet)",
+      );
+      provider = { kind: "blockfrost", url: "" };
+      keySource = "demeter";
+    }
+  }
+
+  if (missing.length > 0) return { ok: false, missing };
+  return {
+    ok: true,
+    env: {
+      network,
+      networkId: NETWORK_IDS[network],
+      provider,
+      keySource,
+    },
+  };
+}
 
 /**
  * Load configuration from the environment. Reads dotenv files via
@@ -57,48 +131,28 @@ export type EnvResult =
  * file values win; pre-set `process.env` wins over files.
  *
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
- * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
- * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
+ * Connecting to Demeter/Blockfrost (INDEXER_URL absent): requires a provider
+ * key and MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
  * default preprod).
  */
 export function loadEnv(
   envFiles: readonly string[] = OFF_CHAIN_ENV_FILES,
 ): EnvResult {
-  loadEnvFiles(envFiles);
-
-  const network = (process.env.CARDANO_NETWORK ?? "preprod") as Network;
-  const mnemonicRaw = process.env.MNEMONIC ?? "";
-  const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
-
-  const missing: string[] = [];
-  if (!(network in NETWORK_IDS))
-    missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
-
-  // The connection seam: a local devnet (INDEXER_URL) wins over Demeter.
-  let provider: ProviderConfig;
-  if (indexerUrl) {
-    const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
-    provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
-  } else {
-    const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
-    provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preprod", apiKey),
-    };
+  const providerEnv = loadProviderEnv(envFiles);
+  const mnemonicRaw = (process.env.MNEMONIC ?? "").trim();
+  const missing = providerEnv.ok ? [] : [...providerEnv.missing];
+  if (!mnemonicRaw) missing.push("MNEMONIC");
+  if (missing.length > 0 || !providerEnv.ok) {
+    return { ok: false, missing };
   }
-
-  // A signing wallet is needed in both modes.
-  if (!mnemonicRaw.trim()) missing.push("MNEMONIC");
-  if (missing.length > 0) return { ok: false, missing };
 
   return {
     ok: true,
     env: {
-      network,
-      networkId: NETWORK_IDS[network],
-      provider,
-      mnemonic: mnemonicRaw.trim().split(/\s+/),
+      network: providerEnv.env.network,
+      networkId: providerEnv.env.networkId,
+      provider: providerEnv.env.provider,
+      mnemonic: mnemonicRaw.split(/\s+/),
     },
   };
 }

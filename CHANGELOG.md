@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `just preprod-status` (2026-12-11): read-only preprod view of Settings pause
+  flag and loan script UTxOs with decoded Offer/Active state; loads
+  `DEMETER_API_KEY` / `BLOCKFROST_PROJECT_ID` from `.env.local` /
+  `off-chain/.env` and never prints the key; unit tests for loan decode/status.
 - Validator security suite (2026-12-11): Aiken `aiken/fuzz` property tests for
   interest, validity windows, underpay Repay, Claim before deadline, Cancel by
   non-lender, double satisfaction, and malformed datum; `spec/threat-model.md`

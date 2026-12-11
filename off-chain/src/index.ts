@@ -8,3 +8,4 @@
 // they never reach a browser bundle.
 export * from "./contract.js";
 export * from "./settings.js";
+export * from "./preprod-status.js";
