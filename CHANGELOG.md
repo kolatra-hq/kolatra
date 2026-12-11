@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Root README: Team section (Joel Domenech, sole builder, Systems Architect,
+  [@jowy81](https://github.com/jowy81)); Prior work states cardano-init as first
+  commit and contracts-library Settings, and that only new work is judged
+  (2026-12-11).
 - Landing / frontend brand integration: remove Google Fonts CDNs; `check-landing`
   requires `og.png` and bans `fonts.googleapis` / `fonts.gstatic`; delete
   `landing/og.svg`.

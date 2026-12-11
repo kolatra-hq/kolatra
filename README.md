@@ -165,11 +165,22 @@ CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-o
 
 ## Prior work
 
-- Scaffolded with [cardano-init](https://github.com/input-output-hk/cardano-init);
-  gift-card example replaced by the Kolatra loan validator and Mesh builders.
-- Settings via IOG [contracts-library](https://github.com/input-output-hk/contracts-library)
+Only **new work** in this repository is judged (loan validator, Mesh builders, dApp,
+landing, deploy path). Prior work:
+
+- **First commit:** scaffold from
+  [cardano-init](https://github.com/input-output-hk/cardano-init); the gift-card
+  example was replaced by the Kolatra loan validator and Mesh builders.
+- **Settings:** IOG
+  [contracts-library](https://github.com/input-output-hk/contracts-library)
   (`@contracts-library/meshjs`).
-- Wallet / tx building: [MeshJS](https://meshjs.dev); validators: [Aiken](https://aiken-lang.org).
+- Wallet / tx building: [MeshJS](https://meshjs.dev); validators:
+  [Aiken](https://aiken-lang.org).
+
+## Team
+
+**Joel Domenech** — sole builder, Systems Architect
+([@jowy81](https://github.com/jowy81)).
 
 ## Licence
 
