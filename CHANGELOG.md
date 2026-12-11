@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Landing preprod addresses (2026-12-11): replace retired v1 loan script with
+  v2 address/hash and lifecycle Offer/Borrow/Repay/Claim/Cancel txs from
+  `deployments/preprod.json`.
+
 - History for judges (2026-12-11): longer aggregate SWR (3 min fresh / 30 min
   stale), server + client retries on `/api/history`, never show a hard error
   banner; Collateral column shows native units + asset name for
