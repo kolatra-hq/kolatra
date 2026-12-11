@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import deployment from "../../../deployments/preprod.json";
 import {
   PREPROD_DEPLOYMENT,
-  PREPROD_LEGACY_LOAN_DEFAULTS,
   PREPROD_LOAN_DEFAULTS,
 } from "./preprod-deployment";
 
 describe("preprod deployment single source", () => {
-  it("matches deployments/preprod.json loan + legacyLoan addresses", () => {
+  it("matches deployments/preprod.json v2 loan address (fails on drift)", () => {
     expect(PREPROD_LOAN_DEFAULTS.address).toBe(deployment.loan.address);
     expect(PREPROD_LOAN_DEFAULTS.scriptHash).toBe(deployment.loan.scriptHash);
     expect(PREPROD_DEPLOYMENT.loan.address).toBe(deployment.loan.address);
@@ -22,13 +21,9 @@ describe("preprod deployment single source", () => {
     expect(PREPROD_DEPLOYMENT.settings.address).toBe(
       deployment.settings.address,
     );
-
-    expect(deployment.legacyLoan?.address).toBeTruthy();
-    expect(PREPROD_LEGACY_LOAN_DEFAULTS.address).toBe(
-      deployment.legacyLoan.address,
-    );
-    expect(PREPROD_LEGACY_LOAN_DEFAULTS.scriptHash).toBe(
-      deployment.legacyLoan.scriptHash,
+    // App must never point at the retired v1 script.
+    expect(PREPROD_LOAN_DEFAULTS.address).not.toBe(
+      deployment.legacyLoan?.address,
     );
   });
 });

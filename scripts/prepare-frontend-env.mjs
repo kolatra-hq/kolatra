@@ -92,15 +92,6 @@ if (existsSync(deploymentPath)) {
     updates.LOAN_SCRIPT_HASH = String(loan.scriptHash);
     updates.VITE_LOAN_SCRIPT_HASH = String(loan.scriptHash);
   }
-  const legacy = record.legacyLoan ?? {};
-  if (legacy.address) {
-    updates.LEGACY_LOAN_SCRIPT_ADDRESS = String(legacy.address);
-    updates.VITE_LEGACY_LOAN_SCRIPT_ADDRESS = String(legacy.address);
-  }
-  if (legacy.scriptHash) {
-    updates.LEGACY_LOAN_SCRIPT_HASH = String(legacy.scriptHash);
-    updates.VITE_LEGACY_LOAN_SCRIPT_HASH = String(legacy.scriptHash);
-  }
   console.log(`Applied public Settings + loan scripts from ${deploymentPath}`);
 } else {
   console.log(

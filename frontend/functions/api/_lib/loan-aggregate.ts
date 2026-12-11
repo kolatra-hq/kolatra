@@ -16,7 +16,6 @@ import {
 } from "../../../src/lib/history-decode";
 import {
   PREPROD_DEPLOYMENT,
-  PREPROD_LEGACY_LOAN_DEFAULTS,
   PREPROD_LOAN_DEFAULTS,
 } from "../../../src/lib/preprod-deployment";
 import {
@@ -41,18 +40,14 @@ export const AGGREGATE_STALE_MS = 5 * 60_000;
 export const HISTORY_TX_CAP = 12;
 /** Hard ceiling on real upstream fetches per aggregate build (excl. cache hits). */
 export const MAX_UPSTREAM_CALLS_PER_BUILD = 44;
-/** Bump to invalidate edge/list cache after v2 loan address cutover. */
-export const AGGREGATE_CACHE_VERSION = 4;
+/** Bump to invalidate edge/list cache after v2-only cutover. */
+export const AGGREGATE_CACHE_VERSION = 5;
 
 export type AggregateEnv = ProxyEnv & {
   LOAN_SCRIPT_ADDRESS?: string;
   LOAN_SCRIPT_HASH?: string;
   VITE_LOAN_SCRIPT_ADDRESS?: string;
   VITE_LOAN_SCRIPT_HASH?: string;
-  LEGACY_LOAN_SCRIPT_ADDRESS?: string;
-  LEGACY_LOAN_SCRIPT_HASH?: string;
-  VITE_LEGACY_LOAN_SCRIPT_ADDRESS?: string;
-  VITE_LEGACY_LOAN_SCRIPT_HASH?: string;
 };
 
 export type AggregateCacheLike = {
@@ -107,13 +102,11 @@ export function clearAggregateListOnlyForTests(): void {
 }
 
 /** Re-export so callers/tests share the same defaults as `preprod-deployment`. */
-export { PREPROD_LOAN_DEFAULTS, PREPROD_LEGACY_LOAN_DEFAULTS, PREPROD_DEPLOYMENT };
+export { PREPROD_LOAN_DEFAULTS, PREPROD_DEPLOYMENT };
 
 export function resolveLoanScripts(env: AggregateEnv): {
   loanAddress: string;
   loanScriptHash: string;
-  legacyLoanAddress: string;
-  legacyLoanScriptHash: string;
 } | null {
   let loanAddress = (
     env.LOAN_SCRIPT_ADDRESS ??
@@ -123,16 +116,6 @@ export function resolveLoanScripts(env: AggregateEnv): {
   let loanScriptHash = (
     env.LOAN_SCRIPT_HASH ??
     env.VITE_LOAN_SCRIPT_HASH ??
-    ""
-  ).trim();
-  let legacyLoanAddress = (
-    env.LEGACY_LOAN_SCRIPT_ADDRESS ??
-    env.VITE_LEGACY_LOAN_SCRIPT_ADDRESS ??
-    ""
-  ).trim();
-  let legacyLoanScriptHash = (
-    env.LEGACY_LOAN_SCRIPT_HASH ??
-    env.VITE_LEGACY_LOAN_SCRIPT_HASH ??
     ""
   ).trim();
   const network = (
@@ -145,18 +128,9 @@ export function resolveLoanScripts(env: AggregateEnv): {
   if (network === "preprod") {
     loanAddress = loanAddress || PREPROD_LOAN_DEFAULTS.address;
     loanScriptHash = loanScriptHash || PREPROD_LOAN_DEFAULTS.scriptHash;
-    legacyLoanAddress =
-      legacyLoanAddress || PREPROD_LEGACY_LOAN_DEFAULTS.address;
-    legacyLoanScriptHash =
-      legacyLoanScriptHash || PREPROD_LEGACY_LOAN_DEFAULTS.scriptHash;
   }
   if (!loanAddress || !loanScriptHash) return null;
-  return {
-    loanAddress,
-    loanScriptHash,
-    legacyLoanAddress,
-    legacyLoanScriptHash,
-  };
+  return { loanAddress, loanScriptHash };
 }
 
 function bigintToJson(v: bigint | null): string | null {
@@ -178,10 +152,8 @@ export type HistoryAggregateBody = {
   exhausted: boolean;
   fetchedAt: number;
   stale: boolean;
-  /** v2 loan script address (primary). */
+  /** v2 loan script address. */
   loanAddress: string;
-  /** Legacy v1 loan script address (repay/claim history). */
-  legacyLoanAddress?: string;
   upstreamCalls?: number;
 };
 
@@ -461,56 +433,25 @@ async function enrichOneTx(
   return event ? historyToJson(event) : null;
 }
 
-type ScriptSource = { address: string; scriptHash: string };
-
 async function buildHistory(
   get: UpstreamGet,
-  sources: ScriptSource[],
+  loanAddress: string,
+  loanScriptHash: string,
   limit: number,
   opts: AggregateOptions,
   budget: { count: number; max: number },
 ): Promise<Omit<HistoryAggregateBody, "fetchedAt" | "stale">> {
   const pageSize = Math.min(HISTORY_TX_CAP, Math.max(1, limit));
-  const primary = sources[0];
-  if (!primary) {
-    return {
-      events: [],
-      exhausted: true,
-      loanAddress: "",
-      upstreamCalls: budget.count,
-    };
-  }
-
-  /** Prefer newer block_time; remember which script source owns the row. */
-  const byHash = new Map<
-    string,
-    { row: BlockfrostAddressTx; source: ScriptSource }
-  >();
-  let exhausted = true;
-  for (const source of sources) {
-    if (!source.address || !source.scriptHash) continue;
-    if (budget.count >= budget.max - 1) break;
-    const list = await get(
-      `addresses/${source.address}/transactions?count=${pageSize}&page=1&order=desc`,
-    );
-    const rows = Array.isArray(list.json)
-      ? (list.json as BlockfrostAddressTx[])
-      : [];
-    if (rows.length >= pageSize) exhausted = false;
-    for (const row of rows) {
-      const prev = byHash.get(row.tx_hash);
-      if (!prev || row.block_time >= prev.row.block_time) {
-        byHash.set(row.tx_hash, { row, source });
-      }
-    }
-  }
-
-  const merged = [...byHash.values()].sort(
-    (a, b) => b.row.block_time - a.row.block_time,
+  const list = await get(
+    `addresses/${loanAddress}/transactions?count=${pageSize}&page=1&order=desc`,
   );
+  const rows = Array.isArray(list.json)
+    ? (list.json as BlockfrostAddressTx[])
+    : [];
+  const exhausted = rows.length < pageSize;
   const events: HistoryJsonEvent[] = [];
 
-  for (const { row, source } of merged.slice(0, pageSize)) {
+  for (const row of rows.slice(0, pageSize)) {
     // Leave headroom: need ≥2 slots for utxos+redeemers on a miss.
     if (budget.count >= budget.max - 1) break;
 
@@ -520,22 +461,15 @@ async function buildHistory(
       continue;
     }
 
-    const event = await enrichOneTx(
-      get,
-      row,
-      source.address,
-      source.scriptHash,
-    );
+    const event = await enrichOneTx(get, row, loanAddress, loanScriptHash);
     await storeTxEvent(opts.cache, row.tx_hash, event, opts.waitUntil);
     if (event) events.push(event);
   }
 
-  const legacy = sources.find((s) => s.address !== primary.address);
   return {
     events,
     exhausted,
-    loanAddress: primary.address,
-    legacyLoanAddress: legacy?.address,
+    loanAddress,
     upstreamCalls: budget.count,
   };
 }
@@ -703,13 +637,9 @@ async function storeAggregate(
   }
 }
 
-function historyKeyUrl(
-  loanAddress: string,
-  legacyLoanAddress: string,
-  limit: number,
-): string {
+function historyKeyUrl(loanAddress: string, limit: number): string {
   const capped = Math.min(HISTORY_TX_CAP, limit);
-  return `https://aggregate.local/api/history?v=${AGGREGATE_CACHE_VERSION}&limit=${capped}&addr=${loanAddress}&legacy=${legacyLoanAddress}`;
+  return `https://aggregate.local/api/history?v=${AGGREGATE_CACHE_VERSION}&limit=${capped}&addr=${loanAddress}`;
 }
 
 function marketKeyUrl(loanAddress: string): string {
@@ -749,11 +679,7 @@ export async function handleHistoryAggregate(
         HISTORY_TX_CAP,
     ),
   );
-  const keyUrl = historyKeyUrl(
-    scripts.loanAddress,
-    scripts.legacyLoanAddress,
-    limit,
-  );
+  const keyUrl = historyKeyUrl(scripts.loanAddress, limit);
   const now = options.nowMs?.() ?? Date.now();
   const cached = await readCachedAggregate(
     options.cache,
@@ -771,19 +697,14 @@ export async function handleHistoryAggregate(
   const budget = { count: 0, max: MAX_UPSTREAM_CALLS_PER_BUILD };
   try {
     const get = createUpstreamGetter(upstream, options, budget);
-    const sources: ScriptSource[] = [
-      {
-        address: scripts.loanAddress,
-        scriptHash: scripts.loanScriptHash,
-      },
-    ];
-    if (scripts.legacyLoanAddress && scripts.legacyLoanScriptHash) {
-      sources.push({
-        address: scripts.legacyLoanAddress,
-        scriptHash: scripts.legacyLoanScriptHash,
-      });
-    }
-    const built = await buildHistory(get, sources, limit, options, budget);
+    const built = await buildHistory(
+      get,
+      scripts.loanAddress,
+      scripts.loanScriptHash,
+      limit,
+      options,
+      budget,
+    );
     const body: HistoryAggregateBody = {
       ...built,
       fetchedAt: now,

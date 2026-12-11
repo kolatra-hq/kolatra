@@ -15,11 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Get test assets (1000 `$KOL` + NFT); curated asset picker; market contention
   refresh. Preprod redeployed (new loan script address); full lifecycle hashes
   (two fills, repay, claim, cancel) + market reseed in
-  `deployments/preprod.{json,md}`. `/api/market` reads the v2 script address;
-  `/api/history` + My loans read **both** v2 and legacy v1 (repay/claim via
-  `LegacyLoanContract`). Addresses come from `preprod-deployment.ts` synced to
-  `deployments/preprod.json` (unit test fails on drift). Same-block eUTxO
-  contention documented as known/future work in `spec/loan.md`.
+  `deployments/preprod.{json,md}`. Market, History, and My loans read **v2 only**
+  (`preprod-deployment.ts` ↔ `deployments/preprod.json`; unit test fails on
+  drift). Former v1 script is retired/abandoned (historical note in deployments
+  only). Same-block eUTxO contention documented as known/future work in
+  `spec/loan.md`.
+
+### Changed
+
+- App v2-only (2026-12-11): drop dual v1+v2 History/My loans reads and all v1
+  repay/claim/cancel builders from the dApp and `/api/*` aggregators.
 
 ### Changed
 
