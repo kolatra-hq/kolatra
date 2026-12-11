@@ -120,6 +120,19 @@ describe("MyLoans", () => {
     expect(screen.getByText(/review before signing/i)).toBeInTheDocument();
   });
 
+  it("shows owed now + interest at deadline for borrower loans", async () => {
+    appState.keyHash = "borrowerpkh";
+    fetchLoanUtxos.mockResolvedValue([activeLoan]);
+    render(<MyLoans />);
+    const loan = await screen.findByTestId("borrower-loan");
+    expect(within(loan).getByTestId("borrower-owed-now")).toHaveTextContent(
+      /Owed now ≈/,
+    );
+    expect(
+      within(loan).getByTestId("borrower-interest-deadline"),
+    ).toHaveTextContent(/Interest at deadline ≈.*full term/i);
+  });
+
   it("shows interest and deadline before repay sign", async () => {
     const user = userEvent.setup();
     appState.keyHash = "borrowerpkh";

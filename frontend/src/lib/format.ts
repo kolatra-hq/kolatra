@@ -16,6 +16,20 @@ export function formatAda(lovelace: bigint, digits = 2): string {
   return `${neg ? "-" : ""}${whole.toString()}.${fracStr} ₳`;
 }
 
+/**
+ * Format lovelace as ADA for accrued owed/interest: up to 6 decimals,
+ * trim trailing zeros, always at least 2 fraction digits.
+ */
+export function formatAdaPrecise(lovelace: bigint): string {
+  const neg = lovelace < 0n;
+  const abs = neg ? -lovelace : lovelace;
+  const whole = abs / ADA;
+  const frac6 = (abs % ADA).toString().padStart(6, "0");
+  let frac = frac6.replace(/0+$/, "");
+  if (frac.length < 2) frac = frac6.slice(0, 2);
+  return `${neg ? "-" : ""}${whole.toString()}.${frac} ₳`;
+}
+
 /** Parse an ADA decimal string into lovelace. */
 export function parseAda(input: string): bigint {
   const trimmed = input.trim().replace(/,/g, "");

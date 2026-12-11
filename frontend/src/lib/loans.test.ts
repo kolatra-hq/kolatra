@@ -1,7 +1,7 @@
 import { interest, MS_PER_YEAR } from "kolatra-off-chain";
 import { describe, expect, it } from "vitest";
 
-import { estimateOwed } from "./loans";
+import { estimateOwed, interestAtDeadline } from "./loans";
 
 /** Vectors mirrored from off-chain / on-chain interest tests. */
 describe("interest calc (matches on-chain)", () => {
@@ -48,5 +48,25 @@ describe("estimateOwed", () => {
     );
     expect(quote.interest).toBe(expected);
     expect(quote.total).toBe(10_000_000n + expected);
+  });
+});
+
+describe("interestAtDeadline", () => {
+  it("accrues full-term interest from start to deadline", () => {
+    const start = 1_700_000_000_000;
+    const deadline = start + 3_600_000;
+    const active = {
+      kind: "Active" as const,
+      lender: "aa",
+      borrower: "bb",
+      principal: 10_000_000n,
+      rateBps: 1_000n,
+      startTime: start,
+      deadline,
+      collateral: 15_000_000n,
+    };
+    expect(interestAtDeadline(active)).toBe(
+      interest(10_000_000n, 1_000n, 3_600_000n),
+    );
   });
 });

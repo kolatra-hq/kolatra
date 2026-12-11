@@ -92,6 +92,15 @@ export function estimateOwed(
   };
 }
 
+/** Full-term interest if the loan runs from startTime to deadline. */
+export function interestAtDeadline(active: ActiveDatum): bigint {
+  return interest(
+    active.principal,
+    active.rateBps,
+    BigInt(Math.max(0, active.deadline - active.startTime)),
+  );
+}
+
 export async function keyHashOfAddress(address: string): Promise<string> {
   return paymentKeyHash(address);
 }
