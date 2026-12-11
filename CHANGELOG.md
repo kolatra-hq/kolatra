@@ -7,16 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- Preprod-only **Get test collateral** (2026-12-11): dApp panel mints a
-  `KolatraTestCollateral` CIP-25 NFT via `ForgeScript.withOneSignature` (Lace
-  recommended for signing); hidden on mainnet/preview. CLI:
-  `just mint-test-collateral` (MNEMONIC + provider key; refuses mainnet).
-  Black-box QA guide at root `QA.md` (Lace on Preprod).
-
 ### Changed
 
+- `QA.md` blind-tester rewrite (2026-12-11): exact UI labels/values from
+  Create offer / Market (APR %, Duration hours, ADA collateral); pinned
+  shortest Claim duration `0.025` h (90s) with ≥2 min wait; run order so
+  QA-06 wait overlaps; QA-07 requires a separate Offer C; collateral = ADA
+  and QA-10 NFT independent; exact preprod faucet URL + ≥50 tADA budget;
+  per-case PASS text (`Offer submitted:`, `Borrow submitted:`, etc.).
 - dApp shell layout (2026-12-11): flex column instead of 3-row grid so consent +
   header no longer inherit the `1fr` stretch (~200–300px empty under the
   topbar border).
@@ -27,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - dApp layout (2026-12-11): reuse landing brand tokens / lockup; single brand
   mark in the header (no duplicate Kolatra hero); tighter hero → Connect wallet
   spacing; centred main container at `--k-max` for desktop and mobile.
+
+### Added
+
+- Preprod-only **Get test collateral** (2026-12-11): dApp panel mints a
+  `KolatraTestCollateral` CIP-25 NFT via `ForgeScript.withOneSignature` (Lace
+  recommended for signing); hidden on mainnet/preview. CLI:
+  `just mint-test-collateral` (MNEMONIC + provider key; refuses mainnet).
+  Black-box QA guide at root `QA.md` (Lace on Preprod).
 
 ### Fixed
 
