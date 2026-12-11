@@ -97,5 +97,19 @@ export function formatDeadline(ms: number): string {
   });
 }
 
+/**
+ * ADA borrowable per 1000 collateral units at `price_num`/`price_den`
+ * (`floor(1000 * price_den / price_num)` lovelace).
+ */
+export function formatPricePerThousand(
+  priceNum: bigint,
+  priceDen: bigint,
+  assetLabel = "KOL",
+): string {
+  if (priceNum <= 0n || priceDen <= 0n) return "—";
+  const lovelace = (1000n * priceDen) / priceNum;
+  return `${formatAda(lovelace)} / 1000 ${assetLabel}`;
+}
+
 /** Year base used by on-chain interest (exported for tests). */
 export const YEAR_MS = MS_PER_YEAR;

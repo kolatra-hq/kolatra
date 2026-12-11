@@ -6,6 +6,7 @@ import {
   formatAssetName,
   formatApr,
   formatDuration,
+  formatPricePerThousand,
   parseAda,
   shorten,
 } from "./format";
@@ -58,5 +59,11 @@ describe("format helpers", () => {
       "KolatraDemoNft1",
     );
     expect(formatAssetName(null)).toBe("asset");
+  });
+
+  it("formats ADA per 1000 collateral units", () => {
+    // price 1/7500 → 7.5 ₳ per 1000 KOL
+    expect(formatPricePerThousand(1n, 7500n, "KOL")).toBe("7.50 ₳ / 1000 KOL");
+    expect(formatPricePerThousand(0n, 7500n)).toBe("—");
   });
 });

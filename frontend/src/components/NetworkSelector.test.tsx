@@ -7,7 +7,7 @@ import { NETWORK_OPTIONS, NetworkSelector } from "./NetworkSelector";
 describe("NetworkSelector", () => {
   afterEach(() => cleanup());
 
-  it("shows Cardano Preprod on the trigger and only that option is selectable", async () => {
+  it("shows Cardano Preprod selectable and Mainnet Coming soon (no Midnight)", async () => {
     const user = userEvent.setup();
     render(<NetworkSelector />);
 
@@ -20,25 +20,23 @@ describe("NetworkSelector", () => {
     await user.click(trigger);
     expect(screen.getByTestId("network-selector-menu")).toBeInTheDocument();
 
-    const selectable = NETWORK_OPTIONS.filter((o) => o.selectable);
-    expect(selectable).toHaveLength(1);
-    expect(selectable[0]?.id).toBe("cardano-preprod");
+    expect(NETWORK_OPTIONS.map((o) => o.id)).toEqual([
+      "cardano-preprod",
+      "cardano-mainnet",
+    ]);
+    expect(NETWORK_OPTIONS.filter((o) => o.selectable)).toHaveLength(1);
 
     const preprod = screen.getByTestId("network-option-cardano-preprod");
     expect(preprod).toBeEnabled();
     expect(preprod).toHaveAttribute("aria-selected", "true");
     expect(preprod).toHaveTextContent(/Cardano Preprod/);
 
-    for (const id of [
-      "cardano-mainnet",
-      "midnight-preprod",
-      "midnight-mainnet",
-    ] as const) {
-      const row = screen.getByTestId(`network-option-${id}`);
-      expect(row).toBeDisabled();
-      expect(row).toHaveAttribute("aria-disabled", "true");
-      expect(row).toHaveTextContent(/Coming soon/);
-    }
+    const mainnet = screen.getByTestId("network-option-cardano-mainnet");
+    expect(mainnet).toBeDisabled();
+    expect(mainnet).toHaveTextContent(/Coming soon/);
+
+    expect(screen.queryByTestId("network-option-midnight-preprod")).toBeNull();
+    expect(screen.queryByTestId("network-option-midnight-mainnet")).toBeNull();
 
     await user.click(preprod);
     expect(screen.queryByTestId("network-selector-menu")).toBeNull();

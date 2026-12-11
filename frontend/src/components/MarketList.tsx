@@ -20,6 +20,7 @@ import {
   formatAda,
   formatApr,
   formatDuration,
+  formatPricePerThousand,
   parseAda,
 } from "../lib/format";
 import {
@@ -220,8 +221,10 @@ export function MarketList() {
         <div>
           <h2>Open offers</h2>
           <p>
-            Loans in ADA against a native-asset collateral. ~1.46 ₳ min-UTxO
-            travels with the token and is not collateral.
+            Loans in ADA against native-asset collateral. Price is ADA per 1000
+            units; “Lock for full” is the qty needed for the remaining
+            principal. ~1.46 ₳ min-UTxO travels with the token and is not
+            collateral.
           </p>
         </div>
         <button
@@ -312,13 +315,15 @@ export function MarketList() {
                 <th>APR</th>
                 <th>Remaining</th>
                 <th>Duration</th>
-                <th>Collateral</th>
+                <th>Price</th>
+                <th>Lock for full</th>
                 <th>Borrow</th>
               </tr>
             </thead>
             <tbody>
               {visibleOffers.map((item) => {
                 const id = `${item.txHash}#${item.outputIndex}`;
+                const asset = shortAsset(item);
                 const fullQty = requiredCollateral(
                   item.principal,
                   item.priceNum,
@@ -332,8 +337,23 @@ export function MarketList() {
                     <td className="k-rate">{formatApr(item.rateBps)}</td>
                     <td>{formatAda(item.principal)}</td>
                     <td className="k-term">{formatDuration(item.durationMs)}</td>
-                    <td className="k-collateral">
-                      {fullQty.toString()} {shortAsset(item)}
+                    <td
+                      className="k-price"
+                      data-testid="market-price"
+                      title={`${item.priceNum}/${item.priceDen}`}
+                    >
+                      {formatPricePerThousand(
+                        item.priceNum,
+                        item.priceDen,
+                        asset,
+                      )}
+                    </td>
+                    <td
+                      className="k-collateral"
+                      data-testid="market-lock-full"
+                      title="Collateral units required to borrow the full remaining principal"
+                    >
+                      {fullQty.toString()} {asset}
                     </td>
                     <td className="actions">
                       {shortAsset(item) === "KOL" ? (

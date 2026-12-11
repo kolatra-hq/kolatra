@@ -13,17 +13,52 @@ import { useApp } from "./hooks/useAppContext";
 
 type Tab = "market" | "history" | "create" | "mine";
 
+const TAB_IDS: readonly Tab[] = ["market", "history", "create", "mine"];
+
+function tabFromHash(hash = window.location.hash): Tab {
+  const raw = hash.replace(/^#\/?/, "").trim().toLowerCase();
+  if ((TAB_IDS as readonly string[]).includes(raw)) return raw as Tab;
+  return "market";
+}
+
+function hashForTab(tab: Tab): string {
+  return `#${tab}`;
+}
+
 export default function App() {
   const { config, configErrors, address, networkMismatchMessage, listRefreshKey } =
     useApp();
-  const [tab, setTab] = useState<Tab>("market");
+  const [tab, setTab] = useState<Tab>(() =>
+    typeof window !== "undefined" ? tabFromHash() : "market",
+  );
   const network = config?.network ?? "preprod";
+
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   useEffect(() => {
     if (!address && (tab === "create" || tab === "mine")) {
       setTab("market");
     }
   }, [address, tab]);
+
+  useEffect(() => {
+    const next = hashForTab(tab);
+    if (window.location.hash !== next) {
+      window.history.replaceState(null, "", next);
+    }
+  }, [tab]);
+
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    const hash = hashForTab(next);
+    if (window.location.hash !== hash) {
+      window.location.hash = hash;
+    }
+  };
 
   const tabs: { id: Tab; label: string; needsWallet?: boolean }[] = [
     { id: "market", label: "Market" },
@@ -92,7 +127,7 @@ export default function App() {
                     key={t.id}
                     type="button"
                     className={tab === t.id ? "tab active" : "tab"}
-                    onClick={() => setTab(t.id)}
+                    onClick={() => selectTab(t.id)}
                   >
                     {t.label}
                   </button>

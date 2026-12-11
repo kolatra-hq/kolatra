@@ -61,4 +61,43 @@ describe("MarketList", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/market/);
   });
+
+  it("shows price per 1000 units and lock-for-full collateral", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          offers: [
+            {
+              txHash: "aa".repeat(32),
+              outputIndex: 0,
+              principal: "7500000",
+              rateBps: "1000",
+              durationMs: "3600000",
+              minFill: "1000000",
+              priceNum: "1",
+              priceDen: "7500",
+              collateralPolicy: "dd".repeat(28),
+              collateralName: "4b4f4c",
+              lovelace: "7500000",
+              inlineDatum: null,
+            },
+          ],
+          fetchedAt: Date.now(),
+          stale: false,
+          loanAddress: "addr_test1_script",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    render(<MarketList />);
+    await waitFor(() => {
+      expect(screen.getByTestId("offer-row")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("market-price").textContent).toBe(
+      "7.50 ₳ / 1000 KOL",
+    );
+    expect(screen.getByTestId("market-lock-full").textContent).toMatch(
+      /1000 KOL/,
+    );
+  });
 });
