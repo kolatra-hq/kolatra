@@ -1,0 +1,48 @@
+name: keeper-preprod
+
+# Mesh top-up for the faucet-gated demo market (KOL offers <100 ₳).
+# Cloudflare Worker `kolatra-keeper` provides the */10 cron ack; this workflow
+# performs the Cardano transactions (Workers cannot generate Mesh Wasm).
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keeper-preprod
+  cancel-in-progress: false
+
+jobs:
+  topup:
+    name: keeper-topup
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: off-chain/package-lock.json
+
+      - name: Install + build off-chain
+        working-directory: off-chain
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+
+      - name: Run keeper top-up
+        working-directory: off-chain
+        env:
+          CARDANO_NETWORK: preprod
+          MNEMONIC: ${{ secrets.KEEPER_MNEMONIC }}
+          DEMETER_API_KEY: ${{ secrets.KEEPER_DEMETER_API_KEY }}
+          FAUCET_MNEMONIC: ${{ secrets.KEEPER_FAUCET_MNEMONIC }}
+        run: node scripts/keeper-topup-preprod.mjs
