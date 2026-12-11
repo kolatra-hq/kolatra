@@ -4,14 +4,22 @@ import {
   buildUpstreamHeaders,
   buildClientResponseHeaders,
   buildUpstreamUrl,
+  clientIpFromRequest,
+  consumeRateLimit,
   demeterBaseUrl,
   isPathAllowed,
   isSameOriginRequest,
   normalizeProxyPath,
+  parseProxyRateLimitPerMin,
+  pruneExpiredRateLimitBuckets,
   proxyBlockfrostRequest,
+  resetRateLimitStore,
   resolveBlockfrostNetwork,
   resolveUpstream,
   sanitizeErrorBody,
+  DEFAULT_PROXY_RATE_LIMIT_PER_MIN,
+  RATE_LIMIT_PRUNE_THRESHOLD,
+  type RateLimitBucket,
 } from "./proxy-logic";
 
 describe("blockfrost proxy allowlist", () => {
@@ -133,6 +141,104 @@ describe("blockfrost proxy networking helpers", () => {
   });
 });
 
+describe("proxy rate limit", () => {
+  it("parses PROXY_RATE_LIMIT_PER_MIN (default 300, 0=off)", () => {
+    expect(DEFAULT_PROXY_RATE_LIMIT_PER_MIN).toBe(300);
+    expect(parseProxyRateLimitPerMin(undefined)).toBe(300);
+    expect(parseProxyRateLimitPerMin("")).toBe(300);
+    expect(parseProxyRateLimitPerMin("120")).toBe(120);
+    expect(parseProxyRateLimitPerMin("0")).toBe(0);
+    expect(parseProxyRateLimitPerMin("-1")).toBe(300);
+    expect(parseProxyRateLimitPerMin("nope")).toBe(300);
+  });
+
+  it("reads CF-Connecting-IP", () => {
+    const req = new Request("https://app.example/api/blockfrost/blocks/latest", {
+      headers: { "CF-Connecting-IP": "203.0.113.9" },
+    });
+    expect(clientIpFromRequest(req)).toBe("203.0.113.9");
+    expect(
+      clientIpFromRequest(
+        new Request("https://app.example/api/blockfrost/blocks/latest"),
+      ),
+    ).toBe("unknown");
+  });
+
+  it("enforces the per-IP limit then returns Retry-After", () => {
+    const store = new Map<string, RateLimitBucket>();
+    const now = 1_000_000;
+    expect(consumeRateLimit("1.2.3.4", 2, now, store).allowed).toBe(true);
+    expect(consumeRateLimit("1.2.3.4", 2, now + 1, store).allowed).toBe(true);
+    const blocked = consumeRateLimit("1.2.3.4", 2, now + 2, store);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.remaining).toBe(0);
+    expect(blocked.retryAfterSec).toBeGreaterThanOrEqual(1);
+    // Other IPs are independent.
+    expect(consumeRateLimit("9.9.9.9", 2, now + 2, store).allowed).toBe(true);
+  });
+
+  it("resets after the window elapses", () => {
+    const store = new Map<string, RateLimitBucket>();
+    const now = 5_000_000;
+    expect(consumeRateLimit("5.5.5.5", 1, now, store).allowed).toBe(true);
+    expect(consumeRateLimit("5.5.5.5", 1, now + 10, store).allowed).toBe(false);
+    const afterReset = consumeRateLimit("5.5.5.5", 1, now + 60_000, store);
+    expect(afterReset.allowed).toBe(true);
+    expect(afterReset.remaining).toBe(0);
+  });
+
+  it("disables limiting when limit is 0", () => {
+    const store = new Map<string, RateLimitBucket>();
+    for (let i = 0; i < 100; i += 1) {
+      expect(consumeRateLimit("off", 0, 10_000 + i, store).allowed).toBe(true);
+    }
+  });
+
+  it("clearing the store unlocks previous keys", () => {
+    const store = new Map<string, RateLimitBucket>();
+    consumeRateLimit("locked", 1, 20_000, store);
+    expect(consumeRateLimit("locked", 1, 20_001, store).allowed).toBe(false);
+    resetRateLimitStore(store);
+    expect(consumeRateLimit("locked", 1, 20_002, store).allowed).toBe(true);
+  });
+
+  it("prunes expired buckets once the map exceeds ~10k keys", () => {
+    const store = new Map<string, RateLimitBucket>();
+    const now = 100_000;
+    const threshold = 50; // keep the test cheap; production uses RATE_LIMIT_PRUNE_THRESHOLD
+    expect(RATE_LIMIT_PRUNE_THRESHOLD).toBe(10_000);
+
+    for (let i = 0; i < threshold + 5; i += 1) {
+      store.set(`ip-${i}`, {
+        count: 1,
+        resetAt: i < threshold ? now - 1 : now + 60_000,
+      });
+    }
+    expect(store.size).toBe(threshold + 5);
+
+    const removed = pruneExpiredRateLimitBuckets(store, now, threshold);
+    expect(removed).toBe(threshold);
+    expect(store.size).toBe(5);
+
+    // Below threshold: no prune even if expired.
+    const small = new Map<string, RateLimitBucket>([
+      ["a", { count: 1, resetAt: now - 1 }],
+    ]);
+    expect(pruneExpiredRateLimitBuckets(small, now, threshold)).toBe(0);
+    expect(small.size).toBe(1);
+
+    // consumeRateLimit triggers prune via the production threshold path
+    // when the store is oversized with expired windows.
+    const oversized = new Map<string, RateLimitBucket>();
+    for (let i = 0; i < RATE_LIMIT_PRUNE_THRESHOLD + 2; i += 1) {
+      oversized.set(`x-${i}`, { count: 1, resetAt: now - 1 });
+    }
+    consumeRateLimit("fresh", 10, now, oversized);
+    expect(oversized.size).toBeLessThanOrEqual(3);
+    expect(oversized.has("fresh")).toBe(true);
+  });
+});
+
 describe("proxyBlockfrostRequest", () => {
   it("uses Blockfrost project id upstream and never returns it", async () => {
     const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
@@ -219,5 +325,78 @@ describe("proxyBlockfrostRequest", () => {
     );
     expect(response.status).toBe(403);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 with Retry-After when the per-IP limit is exceeded", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const store = new Map<string, RateLimitBucket>();
+    const now = 70_000;
+    const env = {
+      BLOCKFROST_PROJECT_ID: "preprodSecretKey",
+      PROXY_RATE_LIMIT_PER_MIN: "1",
+    };
+    const makeReq = () =>
+      new Request("https://app.example/api/blockfrost/blocks/latest", {
+        method: "GET",
+        headers: {
+          Origin: "https://app.example",
+          "CF-Connecting-IP": "198.51.100.7",
+        },
+      });
+
+    const first = await proxyBlockfrostRequest(makeReq(), ["blocks", "latest"], env, {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      rateLimitStore: store,
+      nowMs: now,
+    });
+    expect(first.status).toBe(200);
+
+    const second = await proxyBlockfrostRequest(makeReq(), ["blocks", "latest"], env, {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      rateLimitStore: store,
+      nowMs: now + 1,
+    });
+    expect(second.status).toBe(429);
+    expect(second.headers.get("Retry-After")).toMatch(/^\d+$/);
+    expect(Number(second.headers.get("Retry-After"))).toBeGreaterThanOrEqual(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips rate limiting when PROXY_RATE_LIMIT_PER_MIN=0", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response("{}", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const store = new Map<string, RateLimitBucket>();
+    const env = {
+      BLOCKFROST_PROJECT_ID: "preprodSecretKey",
+      PROXY_RATE_LIMIT_PER_MIN: "0",
+    };
+    for (let i = 0; i < 5; i += 1) {
+      const response = await proxyBlockfrostRequest(
+        new Request("https://app.example/api/blockfrost/blocks/latest", {
+          method: "GET",
+          headers: { "CF-Connecting-IP": "203.0.113.50" },
+        }),
+        ["blocks", "latest"],
+        env,
+        {
+          fetchImpl: fetchImpl as unknown as typeof fetch,
+          rateLimitStore: store,
+          nowMs: 80_000 + i,
+        },
+      );
+      expect(response.status).toBe(200);
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
 });
