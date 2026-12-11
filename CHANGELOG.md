@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Root [`LICENSE`](LICENSE) (2026-12-11): Business Source License 1.1
+  (mariadb.com/bsl11). Licensor Joel Domenech; Licensed Work Kolatra (c) 2026;
+  Additional Use Grant for non-production (evaluation, testing, education,
+  Cardano DevEx Hackathon 2026 judging/promotion — no production/commercial);
+  Change Date 2028-01-01; Change License Apache License, Version 2.0.
+  README licence summary + `frontend`/`off-chain` `package.json` `"license":
+  "BUSL-1.1"`. README layout tree marks cardano-init scaffold folders vs
+  additions (`docs/`, `brand/`, `QA.md`, …); Just recipes unchanged.
+- Preprod-only **Get test collateral** (2026-12-11): dApp panel mints a
+  `KolatraTestCollateral` CIP-25 NFT via `ForgeScript.withOneSignature` (Lace
+  recommended for signing); hidden on mainnet/preview. CLI:
+  `just mint-test-collateral` (MNEMONIC + provider key; refuses mainnet).
+  Black-box QA guide at root `QA.md` (Lace on Preprod).
+
 ### Changed
 
 - `QA.md` blind-tester rewrite (2026-12-11): exact UI labels/values from
@@ -25,14 +41,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - dApp layout (2026-12-11): reuse landing brand tokens / lockup; single brand
   mark in the header (no duplicate Kolatra hero); tighter hero → Connect wallet
   spacing; centred main container at `--k-max` for desktop and mobile.
-
-### Added
-
-- Preprod-only **Get test collateral** (2026-12-11): dApp panel mints a
-  `KolatraTestCollateral` CIP-25 NFT via `ForgeScript.withOneSignature` (Lace
-  recommended for signing); hidden on mainnet/preview. CLI:
-  `just mint-test-collateral` (MNEMONIC + provider key; refuses mainnet).
-  Black-box QA guide at root `QA.md` (Lace on Preprod).
 
 ### Fixed
 

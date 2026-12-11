@@ -1,6 +1,7 @@
 {
   "name": "kolatra-off-chain",
   "version": "0.0.0",
+  "license": "BUSL-1.1",
   "description": "Off-chain Kolatra loan + contracts-library Settings bindings — importable as a library",
   "type": "module",
   "main": "./dist/index.js",

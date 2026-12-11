@@ -119,15 +119,19 @@ flowchart LR
 
 ```
 kolatra/
-├── on-chain/          # Aiken loan validator
-├── off-chain/         # MeshJS builders + Settings helpers
-├── frontend/          # dApp + Pages Function proxy
-├── landing/           # static kolatra.com
-├── blueprint/         # CIP-57 plutus.json (from aiken build)
-├── deployments/       # public preprod refs (safe to commit)
-├── spec/              # protocol spec
-├── scripts/           # Pages build + landing check
-└── devnet/            # Yaci DevKit (e2e)
+├── on-chain/          # scaffold (cardano-init) — Aiken loan validator
+├── off-chain/         # scaffold (cardano-init) — MeshJS builders + Settings
+├── blueprint/         # scaffold (cardano-init) — CIP-57 plutus.json
+├── spec/              # scaffold (cardano-init) — protocol spec
+├── devnet/            # scaffold (cardano-init) — Yaci DevKit (e2e)
+├── Justfile           # scaffold (cardano-init) — aggregate recipes (unchanged)
+├── frontend/          # addition — dApp + Pages Function proxy
+├── landing/           # addition — static kolatra.com
+├── docs/              # addition — demo walkthrough, judges map
+├── brand/             # addition — brand / lockup assets
+├── deployments/       # addition — public preprod refs (safe to commit)
+├── scripts/           # addition — Pages build + landing check
+└── QA.md              # addition — black-box QA guide (Lace / preprod)
 ```
 
 ## Loan lifecycle
@@ -218,7 +222,15 @@ Judge-oriented artifact map: [`docs/judges.md`](docs/judges.md).
 
 ## Licence
 
-TBD.
+[Business Source License 1.1](https://mariadb.com/bsl11/) (BUSL-1.1). Licensor:
+**Joel Domenech**. Licensed Work: **Kolatra** (c) 2026 Joel Domenech.
+
+Non-production use is allowed (evaluation, testing, education, and
+judging/promotion for the Cardano DevEx Hackathon 2026). **No production or
+commercial use** under this grant. On **2028-01-01** the Change License becomes
+**Apache License, Version 2.0**.
+
+Full terms: [`LICENSE`](LICENSE).
 
 ---
 
