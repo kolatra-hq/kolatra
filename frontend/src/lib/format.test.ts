@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatAda,
   formatAdaPrecise,
+  formatAssetName,
   formatApr,
   formatDuration,
   parseAda,
@@ -49,5 +50,13 @@ describe("format helpers", () => {
     expect(shorten("addr_test1qqabcdefghijklmnopqrstuvwxyz", 8, 4)).toMatch(
       /addr_tes…wxyz/,
     );
+  });
+
+  it("decodes hex asset names", () => {
+    expect(formatAssetName("4b4f4c")).toBe("KOL");
+    expect(formatAssetName("4b6f6c6174726144656d6f4e667431")).toBe(
+      "KolatraDemoNft1",
+    );
+    expect(formatAssetName(null)).toBe("asset");
   });
 });

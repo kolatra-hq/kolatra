@@ -67,6 +67,28 @@ export function shorten(value: string, left = 8, right = 6): string {
   return `${value.slice(0, left)}…${value.slice(-right)}`;
 }
 
+/**
+ * Decode a hex asset name to UTF-8 when printable; otherwise a short hex label.
+ */
+export function formatAssetName(hexOrEmpty: string | null | undefined): string {
+  if (!hexOrEmpty) return "asset";
+  const hex = hexOrEmpty.trim().toLowerCase();
+  if (!hex || !/^[0-9a-f]+$/i.test(hex) || hex.length % 2 !== 0) {
+    return hexOrEmpty.slice(0, 12);
+  }
+  try {
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    }
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    if (text && /^[\x20-\x7E]+$/.test(text)) return text;
+  } catch {
+    // fall through
+  }
+  return hex.length <= 12 ? hex : `${hex.slice(0, 8)}…`;
+}
+
 /** POSIX ms → locale string. */
 export function formatDeadline(ms: number): string {
   return new Date(ms).toLocaleString(undefined, {

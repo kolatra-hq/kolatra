@@ -29,6 +29,15 @@ function revive(raw: unknown): HistoryCacheEntry | null {
         row.durationMs != null ? BigInt(String(row.durationMs)) : null,
       collateral:
         row.collateral != null ? BigInt(String(row.collateral)) : null,
+      collateralName:
+        typeof (row as { collateralName?: unknown }).collateralName === "string"
+          ? (row as { collateralName: string }).collateralName
+          : null,
+      collateralPolicy:
+        typeof (row as { collateralPolicy?: unknown }).collateralPolicy ===
+        "string"
+          ? (row as { collateralPolicy: string }).collateralPolicy
+          : null,
     } satisfies HistoryEvent;
   });
   return {
@@ -48,6 +57,8 @@ function serialize(entry: HistoryCacheEntry): string {
       rateBps: e.rateBps != null ? e.rateBps.toString() : null,
       durationMs: e.durationMs != null ? e.durationMs.toString() : null,
       collateral: e.collateral != null ? e.collateral.toString() : null,
+      collateralName: e.collateralName,
+      collateralPolicy: e.collateralPolicy,
     })),
   });
 }

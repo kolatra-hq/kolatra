@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearClientAggregateMemoForTests } from "../lib/aggregate-api";
 import { clearHistoryCacheForTests, saveHistoryCache } from "../lib/history-cache";
-import { HistoryList } from "./HistoryList";
+import { formatHistoryCollateral, HistoryList } from "./HistoryList";
 
 const fetchMock = vi.fn();
 const useAppMock = vi.fn();
@@ -11,6 +11,53 @@ const useAppMock = vi.fn();
 vi.mock("../hooks/useAppContext", () => ({
   useApp: () => useAppMock(),
 }));
+
+describe("formatHistoryCollateral", () => {
+  it("labels Offer min fill in ADA", () => {
+    expect(
+      formatHistoryCollateral({
+        type: "Offer",
+        txHash: "aa",
+        blockTime: 1,
+        principal: 5_000_000n,
+        rateBps: 1_000n,
+        durationMs: 3_600_000n,
+        collateral: 1_000_000n,
+        collateralName: "4b4f4c",
+        collateralPolicy: "dd".repeat(28),
+      }),
+    ).toBe("Min fill 1.00 ₳");
+  });
+
+  it("shows native units + asset name for Borrowed/Claimed/Repaid", () => {
+    expect(
+      formatHistoryCollateral({
+        type: "Borrowed",
+        txHash: "bb",
+        blockTime: 1,
+        principal: 5_000_000n,
+        rateBps: 1_000n,
+        durationMs: 3_600_000n,
+        collateral: 667n,
+        collateralName: "4b4f4c",
+        collateralPolicy: "dd".repeat(28),
+      }),
+    ).toBe("667 KOL");
+    expect(
+      formatHistoryCollateral({
+        type: "Claimed",
+        txHash: "cc",
+        blockTime: 1,
+        principal: 5_000_000n,
+        rateBps: 1_000n,
+        durationMs: 3_600_000n,
+        collateral: 10n,
+        collateralName: "4b4f4c",
+        collateralPolicy: null,
+      }),
+    ).toBe("10 KOL");
+  });
+});
 
 describe("HistoryList", () => {
   beforeEach(() => {
@@ -56,20 +103,54 @@ describe("HistoryList", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/history/);
   });
 
-  it("shows error banner for hard failures", async () => {
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ error: "proxy down" }), { status: 502 }),
+  it("never shows a hard error banner — notice only on failure", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: "proxy down", retry: true }), {
+        status: 503,
+      }),
     );
     render(<HistoryList />);
     await waitFor(() => {
-      expect(screen.getByTestId("history-error")).toBeInTheDocument();
+      expect(screen.getByTestId("history-notice")).toBeInTheDocument();
     });
-    expect(screen.queryByTestId("history-error")?.textContent).not.toMatch(
-      /429/,
+    expect(screen.queryByTestId("history-error")).toBeNull();
+  });
+
+  it("renders KOL units for Borrowed rows", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          events: [
+            {
+              type: "Borrowed",
+              txHash: "aa".repeat(32),
+              blockTime: 1_700_000_000,
+              principal: "5000000",
+              rateBps: "1000",
+              durationMs: "3600000",
+              collateral: "667",
+              collateralName: "4b4f4c",
+              collateralPolicy: "dd".repeat(28),
+            },
+          ],
+          exhausted: true,
+          fetchedAt: Date.now(),
+          stale: false,
+          loanAddress: "addr_test1wz_loan",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    render(<HistoryList />);
+    await waitFor(() => {
+      expect(screen.getByTestId("history-table")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("history-collateral").textContent).toBe(
+      "667 KOL",
     );
   });
 
-  it("shows subtle notice (not red 429) when rate-limited with cache", async () => {
+  it("shows subtle notice (not red error) when rate-limited with cache", async () => {
     saveHistoryCache("b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936", {
       events: [
         {
@@ -80,6 +161,8 @@ describe("HistoryList", () => {
           rateBps: 1_000n,
           durationMs: 3_600_000n,
           collateral: 8_000_000n,
+          collateralName: "4b4f4c",
+          collateralPolicy: "dd".repeat(28),
         },
       ],
       fetchedAt: Date.now(),
@@ -95,5 +178,8 @@ describe("HistoryList", () => {
     expect(screen.queryByTestId("history-error")).toBeNull();
     expect(screen.getByTestId("history-notice").textContent).not.toMatch(/429/);
     expect(screen.getByTestId("history-table")).toBeInTheDocument();
+    expect(screen.getByTestId("history-collateral").textContent).toMatch(
+      /Min fill/,
+    );
   });
 });

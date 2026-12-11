@@ -16,6 +16,8 @@ export type HistoryAggregateResponse = {
     rateBps: string | null;
     durationMs: string | null;
     collateral: string | null;
+    collateralName?: string | null;
+    collateralPolicy?: string | null;
   }>;
   exhausted: boolean;
   fetchedAt: number;
@@ -78,6 +80,8 @@ export function historyEventsFromAggregate(
     rateBps: parseBig(e.rateBps),
     durationMs: parseBig(e.durationMs),
     collateral: parseBig(e.collateral),
+    collateralName: e.collateralName ?? null,
+    collateralPolicy: e.collateralPolicy ?? null,
   }));
 }
 
@@ -218,20 +222,29 @@ export async function fetchHistoryAggregate(
       headers["Cache-Control"] = "no-cache";
       headers.Pragma = "no-cache";
     }
-    const res = await fetch(`/api/history?${qs.toString()}`, {
-      method: "GET",
-      headers,
-      cache: wantFresh ? "no-store" : "default",
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throwFriendlyAggregateError(
-        res.status,
-        text,
-        "History is briefly unavailable. Please retry in a moment.",
-      );
+    const url = `/api/history?${qs.toString()}`;
+    let lastStatus = 0;
+    let lastText = "";
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const res = await fetch(url, {
+        method: "GET",
+        headers,
+        cache: wantFresh ? "no-store" : "default",
+      });
+      if (res.ok) {
+        return (await res.json()) as HistoryAggregateResponse;
+      }
+      lastStatus = res.status;
+      lastText = await res.text().catch(() => "");
+      const retryable = res.status === 429 || res.status === 503 || res.status >= 500;
+      if (!retryable || attempt === 2) break;
+      await new Promise<void>((r) => setTimeout(r, 200 * (attempt + 1)));
     }
-    return (await res.json()) as HistoryAggregateResponse;
+    throwFriendlyAggregateError(
+      lastStatus || 503,
+      lastText,
+      "History is briefly unavailable. Please retry in a moment.",
+    );
   })();
 
   const memo: Memo<HistoryAggregateResponse> = { at: Date.now(), promise };
