@@ -16,6 +16,10 @@ export type InstalledWallet = {
 /** Recommended CIP-30 wallets (preprod support). Lace is listed first in the picker. */
 export const RECOMMENDED_WALLET_IDS = ["lace", "eternl"] as const;
 
+/** Poll window.cardano after load — extensions inject asynchronously. */
+export const WALLET_POLL_INTERVAL_MS = 300;
+export const WALLET_POLL_DURATION_MS = 3_000;
+
 export function isRecommendedWallet(walletId: string): boolean {
   return (RECOMMENDED_WALLET_IDS as readonly string[]).includes(walletId);
 }
@@ -54,22 +58,83 @@ export function sortWalletsForPicker(
   });
 }
 
+/** Keep first occurrence of each wallet id. */
+export function dedupeWalletsById(
+  wallets: InstalledWallet[],
+): InstalledWallet[] {
+  const seen = new Map<string, InstalledWallet>();
+  for (const w of wallets) {
+    if (!seen.has(w.id)) seen.set(w.id, w);
+  }
+  return [...seen.values()];
+}
+
 /** CIP-30 wallets detected in the browser (any Mesh-supported wallet). */
 export async function listInstalledWallets(): Promise<InstalledWallet[]> {
   const wallets = await BrowserWallet.getAvailableWallets();
   return sortWalletsForPicker(
-    wallets.map((w) => ({
-      id: w.id,
-      name: w.name,
-      icon: w.icon,
-      recommended: isRecommendedWallet(w.id),
-    })),
+    dedupeWalletsById(
+      wallets.map((w) => ({
+        id: w.id,
+        name: w.name,
+        icon: w.icon,
+        recommended: isRecommendedWallet(w.id),
+      })),
+    ),
   );
+}
+
+/**
+ * Unwrap Mesh's enable() wrapper. Mesh does
+ * `JSON.stringify(error)` which becomes "{}" for Error instances, hiding
+ * CIP-30 rejection text — recover a readable message when needed.
+ */
+export function unwrapEnableError(err: unknown, walletId: string): Error {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  const emptyMesh = /during enable:\s*\{\}\s*\.?/i.test(raw);
+  if (emptyMesh) {
+    return new Error(
+      `Could not connect to ${walletId}. Approve the request in the wallet, or unlock it and try again.`,
+    );
+  }
+  // Mesh often embeds CIP-30 `{code, info}` via JSON.stringify
+  const jsonMatch = raw.match(/during enable:\s*(\{.*\})\s*\.?$/i);
+  if (jsonMatch?.[1]) {
+    try {
+      const parsed = JSON.parse(jsonMatch[1]) as {
+        info?: string;
+        message?: string;
+        code?: number;
+      };
+      const info = (parsed.info || parsed.message || "").trim();
+      if (info) return new Error(info);
+      if (parsed.code !== undefined) {
+        return new Error(`Wallet enable failed (code ${parsed.code}).`);
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return err instanceof Error ? err : new Error(raw || `Could not connect to ${walletId}.`);
 }
 
 /** Enable a CIP-30 wallet by Mesh id (e.g. `lace`, `eternl`). */
 export async function connectWallet(
   walletId: string,
 ): Promise<BrowserWalletType> {
-  return BrowserWallet.enable(walletId);
+  const cardano = (
+    globalThis as unknown as {
+      cardano?: Record<string, { enable?: () => Promise<unknown> }>;
+    }
+  ).cardano;
+  if (!cardano?.[walletId]?.enable) {
+    throw new Error(
+      `Wallet "${walletId}" is not available. Unlock it and click Retry.`,
+    );
+  }
+  try {
+    return await BrowserWallet.enable(walletId);
+  } catch (err) {
+    throw unwrapEnableError(err, walletId);
+  }
 }

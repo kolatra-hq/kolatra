@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dedupeWalletsById,
   expectedWalletNetworkId,
   isWalletNetworkCompatible,
   sortWalletsForPicker,
+  unwrapEnableError,
   walletNetworkMismatchMessage,
   type InstalledWallet,
 } from "./wallet";
@@ -39,5 +41,33 @@ describe("wallet picker ordering", () => {
       "eternl",
       "nami",
     ]);
+  });
+
+  it("dedupes wallet ids keeping the first entry", () => {
+    const input: InstalledWallet[] = [
+      { id: "lace", name: "Lace", icon: "a", recommended: true },
+      { id: "lace", name: "Lace Dup", icon: "b", recommended: true },
+      { id: "eternl", name: "Eternl", icon: "", recommended: true },
+    ];
+    expect(dedupeWalletsById(input).map((w) => w.name)).toEqual([
+      "Lace",
+      "Eternl",
+    ]);
+  });
+});
+
+describe("unwrapEnableError", () => {
+  it("replaces Mesh empty JSON stringify with actionable copy", () => {
+    const err = new Error(
+      '[BrowserWallet] An error occurred during enable: {}.',
+    );
+    expect(unwrapEnableError(err, "lace").message).toMatch(/approve|unlock/i);
+  });
+
+  it("extracts CIP-30 info from Mesh JSON payload", () => {
+    const err = new Error(
+      '[BrowserWallet] An error occurred during enable: {"code":2,"info":"User declined"}.',
+    );
+    expect(unwrapEnableError(err, "eternl").message).toBe("User declined");
   });
 });

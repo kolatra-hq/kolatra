@@ -442,12 +442,20 @@ html[data-theme="dark"] .logo--dark {
 .wallet-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.6rem;
 }
 
-.wallet-address {
+.wallet-address,
+.wallet-balance {
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
+}
+
+.wallet-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--k-space-2, 0.5rem);
 }
 
 .loan-list {
