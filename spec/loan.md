@@ -85,3 +85,8 @@ The `loan` validator is parameterised by the settings NFT
   address scan.
 - Native-asset principal or collateral (lovelace only in this version).
 - Partial repayments or rate changes after borrow.
+
+## Threat model
+
+See [`threat-model.md`](threat-model.md) for attack surface, mitigations, and
+property-test coverage.

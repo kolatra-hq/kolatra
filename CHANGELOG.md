@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Validator security suite (2026-12-11): Aiken `aiken/fuzz` property tests for
+  interest, validity windows, underpay Repay, Claim before deadline, Cancel by
+  non-lender, double satisfaction, and malformed datum; `spec/threat-model.md`
+  linked from README Security.
 - dApp full loan lifecycle UX (2026-12-11): Create Offer, Borrow, Repay, Claim
   after deadline, Cancel; loan state badges (`open` / `active` / `repaid` /
   `overdue` / `claimable` / `cancelled`) via brand `--k-state-*` tokens;
