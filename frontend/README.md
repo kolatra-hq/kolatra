@@ -46,6 +46,7 @@ just test-frontend
 | Pages / Vite **secret** (preferred) | `DEMETER_API_KEY` | Server-only. Upstream `https://<key>.cardano-<network>.blockfrost-m1.demeter.run/api/v0`. Scrubbed from responses. |
 | Pages / Vite **secret** (fallback) | `BLOCKFROST_PROJECT_ID` | Server-only. `cardano-<network>.blockfrost.io` + `project_id` header. |
 | Optional server env | `BLOCKFROST_NETWORK` | `preview` \| `preprod` \| `mainnet` (required for Demeter if not defaulting via env) |
+| Optional server env | `PROXY_RATE_LIMIT_PER_MIN` | Best-effort in-memory limit per `CF-Connecting-IP` (default **300**; **`0` = off**). Returns **429** + `Retry-After`. Default 300 fits MeshJS multi-calls (preprod Offer→Borrow→Repay ≈**56** provider calls: 24+16+14) plus dApp refreshes and shared-IP `wrangler pages dev`. Not global across CF isolates — also configure a Cloudflare rate-limit rule on `/api/blockfrost*` in production. |
 | Public (default) | `VITE_BLOCKFROST_API_URL=/api/blockfrost` | Mesh base URL → proxy |
 | Local-dev fallback | `VITE_BLOCKFROST_PROJECT_ID` | Only when proxy URL is empty; **do not commit** |
 
@@ -68,9 +69,14 @@ https://docs.cardano.org/cardano-testnets/tools/faucet
 Requests **without** an `Origin` header pass the same-origin check (non-CORS
 clients such as `curl`, server-to-server tools, or some health probes). That
 means anyone who can reach the deployment URL can hit `/api/blockfrost` and
-consume the Blockfrost project quota. Prefer a Cloudflare rate-limit rule (or
-WAF) on `/api/blockfrost*` in production; the allowlist alone does not cap
-request volume.
+consume the Blockfrost project quota. The Pages Function applies a best-effort
+in-memory per-IP limit (`PROXY_RATE_LIMIT_PER_MIN`, default **300**; `0` disables),
+keyed by `CF-Connecting-IP`. Default 300 is sized for MeshJS multi-calls during
+Offer→Borrow→Repay (measured **56** provider calls on preprod: 24+16+14) plus UI
+refreshes and local `wrangler pages dev` (same IP bucket). Counters live in the
+isolate only — they are **not** a global Cloudflare limit; expired buckets are
+pruned when the map exceeds ~10k keys. Prefer a Cloudflare rate-limit rule (or
+WAF) on `/api/blockfrost*` in production in addition to this guard.
 
 ## Cloudflare Pages
 

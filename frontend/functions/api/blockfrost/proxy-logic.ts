@@ -249,14 +249,158 @@ export type ProxyEnv = {
   BLOCKFROST_PROJECT_ID?: string;
   BLOCKFROST_NETWORK?: string;
   VITE_CARDANO_NETWORK?: string;
+  /**
+   * Requests per IP per minute. Default 300 (Mesh multi-calls + shared
+   * wrangler/pages-dev IP); `0` disables. Isolate-local only.
+   */
+  PROXY_RATE_LIMIT_PER_MIN?: string;
+};
+
+const RATE_LIMIT_WINDOW_MS = 60_000;
+
+/** Prune expired buckets once the map grows past this size. */
+export const RATE_LIMIT_PRUNE_THRESHOLD = 10_000;
+
+/** Default when `PROXY_RATE_LIMIT_PER_MIN` is unset/invalid. */
+export const DEFAULT_PROXY_RATE_LIMIT_PER_MIN = 300;
+
+export type RateLimitBucket = {
+  count: number;
+  /** Epoch ms when this fixed window ends. */
+  resetAt: number;
+};
+
+/** Best-effort isolate-local counters — not shared across Pages isolates/regions. */
+const defaultRateLimitStore = new Map<string, RateLimitBucket>();
+
+export function resetRateLimitStore(
+  store: Map<string, RateLimitBucket> = defaultRateLimitStore,
+): void {
+  store.clear();
+}
+
+/**
+ * Drop expired windows when the store exceeds `threshold` keys.
+ * Returns how many entries were removed.
+ */
+export function pruneExpiredRateLimitBuckets(
+  store: Map<string, RateLimitBucket>,
+  nowMs = Date.now(),
+  threshold = RATE_LIMIT_PRUNE_THRESHOLD,
+): number {
+  if (store.size <= threshold) return 0;
+  let removed = 0;
+  for (const [key, bucket] of store) {
+    if (nowMs >= bucket.resetAt) {
+      store.delete(key);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+/** Prefer Cloudflare's connecting IP; fall back to a shared bucket key. */
+export function clientIpFromRequest(request: Request): string {
+  const cf = request.headers.get("CF-Connecting-IP")?.trim();
+  return cf && cf.length > 0 ? cf : "unknown";
+}
+
+/**
+ * Parse `PROXY_RATE_LIMIT_PER_MIN`. Empty/invalid → default 300. `0` means off.
+ */
+export function parseProxyRateLimitPerMin(
+  value: string | undefined | null,
+  defaultLimit = DEFAULT_PROXY_RATE_LIMIT_PER_MIN,
+): number {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    return defaultLimit;
+  }
+  const n = Number.parseInt(String(value).trim(), 10);
+  if (!Number.isFinite(n) || n < 0) return defaultLimit;
+  return n;
+}
+
+export type RateLimitDecision = {
+  allowed: boolean;
+  limit: number;
+  remaining: number;
+  resetAt: number;
+  retryAfterSec: number;
+};
+
+/**
+ * Fixed-window per-key limiter. `limitPerMin === 0` disables limiting.
+ * Store is intentionally in-memory (best-effort; not global across CF).
+ */
+export function consumeRateLimit(
+  key: string,
+  limitPerMin: number,
+  nowMs = Date.now(),
+  store: Map<string, RateLimitBucket> = defaultRateLimitStore,
+  windowMs = RATE_LIMIT_WINDOW_MS,
+): RateLimitDecision {
+  pruneExpiredRateLimitBuckets(store, nowMs);
+
+  if (limitPerMin === 0) {
+    return {
+      allowed: true,
+      limit: 0,
+      remaining: Number.MAX_SAFE_INTEGER,
+      resetAt: nowMs + windowMs,
+      retryAfterSec: 0,
+    };
+  }
+
+  let bucket = store.get(key);
+  if (!bucket || nowMs >= bucket.resetAt) {
+    bucket = { count: 0, resetAt: nowMs + windowMs };
+    store.set(key, bucket);
+  }
+
+  if (bucket.count >= limitPerMin) {
+    const retryAfterSec = Math.max(
+      1,
+      Math.ceil((bucket.resetAt - nowMs) / 1000),
+    );
+    return {
+      allowed: false,
+      limit: limitPerMin,
+      remaining: 0,
+      resetAt: bucket.resetAt,
+      retryAfterSec,
+    };
+  }
+
+  bucket.count += 1;
+  return {
+    allowed: true,
+    limit: limitPerMin,
+    remaining: Math.max(0, limitPerMin - bucket.count),
+    resetAt: bucket.resetAt,
+    retryAfterSec: 0,
+  };
+}
+
+export type ProxyRequestOptions = {
+  fetchImpl?: typeof fetch;
+  rateLimitStore?: Map<string, RateLimitBucket>;
+  nowMs?: number;
 };
 
 export async function proxyBlockfrostRequest(
   request: Request,
   pathSegments: string | string[] | undefined,
   env: ProxyEnv,
-  fetchImpl: typeof fetch = fetch,
+  fetchImplOrOptions: typeof fetch | ProxyRequestOptions = fetch,
 ): Promise<Response> {
+  const options: ProxyRequestOptions =
+    typeof fetchImplOrOptions === "function"
+      ? { fetchImpl: fetchImplOrOptions }
+      : fetchImplOrOptions;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const rateLimitStore = options.rateLimitStore ?? defaultRateLimitStore;
+  const nowMs = options.nowMs ?? Date.now();
+
   if (!isSameOriginRequest(request)) {
     return new Response("Cross-origin requests are not allowed", { status: 403 });
   }
@@ -284,6 +428,20 @@ export async function proxyBlockfrostRequest(
       status: 204,
       headers: sameOriginCorsHeaders(request),
     });
+  }
+
+  const limitPerMin = parseProxyRateLimitPerMin(env.PROXY_RATE_LIMIT_PER_MIN);
+  const decision = consumeRateLimit(
+    clientIpFromRequest(request),
+    limitPerMin,
+    nowMs,
+    rateLimitStore,
+  );
+  if (!decision.allowed) {
+    const headers = sameOriginCorsHeaders(request);
+    headers.set("Retry-After", String(decision.retryAfterSec));
+    headers.set("Content-Type", "text/plain; charset=utf-8");
+    return new Response("Too Many Requests", { status: 429, headers });
   }
 
   const path = normalizeProxyPath(pathSegments);

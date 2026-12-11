@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Pages Function `/api/blockfrost` best-effort in-memory rate limit (2026-12-11):
+  per `CF-Connecting-IP`, `PROXY_RATE_LIMIT_PER_MIN` (default **300**, **`0` = off**),
+  **429** + `Retry-After`; prune expired buckets when the map exceeds ~10k keys;
+  Vitest coverage for limit / window reset / off / prune. Default 300 justified by
+  a preprod MeshJS Offer→Borrow→Repay measure of **56** provider calls (24+16+14)
+  plus dApp refreshes and shared-IP `wrangler pages dev`. Docs note that
+  production should also use a Cloudflare rate-limit rule (isolate memory is not
+  global).
 - `docs/demo.md` (2026-12-11): ~3-minute judge walkthrough of the recorded
   preprod lifecycle (Settings → Offer → Borrow → Repay) with Cardanoscan links
   and expected datum/state changes; hashes only from `deployments/preprod.json`.

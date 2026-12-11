@@ -180,8 +180,14 @@ CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-o
   [`spec/threat-model.md`](spec/threat-model.md).
 - **Proxy:** same-origin `/api/blockfrost` keeps keys server-side (`DEMETER_API_KEY` recommended).
   Blockfrost fallback ends **30 Dec 2026** (preprod) / **31 Jan 2027** (mainnet).
-  Origin-less clients can still hit the proxy — prefer a Cloudflare rate-limit on
-  `/api/blockfrost*` in production. Never put chain keys in `VITE_*` or committed `.env`.
+  Best-effort in-memory limit per `CF-Connecting-IP` (`PROXY_RATE_LIMIT_PER_MIN`,
+  default **300**/min, **0 = off**) returns **429** + `Retry-After` — isolate-local
+  only, not global across Cloudflare. Default 300 leaves headroom for MeshJS
+  multi-calls: a preprod Offer→Borrow→Repay measure used **56** provider calls
+  (24+16+14), mostly `fetchUTxOs` wait polls — a 60/min default is too tight once
+  the dApp also refreshes markets/loans, and `wrangler pages dev` shares one IP
+  bucket. Production should also add a Cloudflare rate-limit rule on
+  `/api/blockfrost*`. Never put chain keys in `VITE_*` or committed `.env`.
 
 ## Prior work
 
