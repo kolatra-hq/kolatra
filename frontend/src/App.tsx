@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { AnalyticsConsentBanner } from "./components/AnalyticsConsentBanner";
 import { ConnectWallet } from "./components/ConnectWallet";
 import { CreateOffer } from "./components/CreateOffer";
 import { MarketList } from "./components/MarketList";
@@ -19,6 +20,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <div className="atmosphere" aria-hidden />
+      <AnalyticsConsentBanner />
       <header className="topbar">
         <div className="brand-block">
           <p className="brand">Kolatra</p>

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Optional dApp GA4 analytics with consent (2026-12-11): `VITE_GA_MEASUREMENT_ID`
+  (empty = no gtag); Accept/Decline banner; Consent Mode v2 default denied; load
+  gtag only after Accept; `localStorage` persistence; `page_view` plus generic
+  `wallet_connected` / `offer_created` / `borrow_submitted` / `repay_submitted`
+  with no addresses, tx hashes, or amounts. Vitest coverage; README note.
 - Pages Function `/api/blockfrost` best-effort in-memory rate limit (2026-12-11):
   per `CF-Connecting-IP`, `PROXY_RATE_LIMIT_PER_MIN` (default **300**, **`0` = off**),
   **429** + `Retry-After`; prune expired buckets when the map exceeds ~10k keys;

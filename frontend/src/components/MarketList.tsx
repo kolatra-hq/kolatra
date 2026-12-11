@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useApp } from "../hooks/useAppContext";
+import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
 import { LoanStateBadge } from "./LoanStateBadge";
 import { cardanoscanTxUrl } from "../lib/explorer";
 import {
@@ -93,6 +94,7 @@ export function MarketList({ onBorrowed }: Props) {
       await built.submit();
       setLastTx(built.txHash);
       setPending(null);
+      trackEvent(ANALYTICS_EVENTS.borrow_submitted);
       onBorrowed?.();
       await reload();
     } catch (err) {

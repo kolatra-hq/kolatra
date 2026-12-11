@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useApp } from "../hooks/useAppContext";
 import { LoanStateBadge } from "./LoanStateBadge";
+import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
 import { cardanoscanTxUrl } from "../lib/explorer";
 import {
   borrowerLoans,
@@ -125,6 +126,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
           txHash: built.txHash,
           label: "Repay submitted",
         });
+        trackEvent(ANALYTICS_EVENTS.repay_submitted);
       } else if (pending.kind === "claim") {
         const built = await contract.claim(wallet, pending.item.utxo);
         await built.sign();

@@ -12,6 +12,7 @@ import { BlockfrostProvider } from "@meshsdk/core";
 import { LoanContract, paymentKeyHash } from "kolatra-off-chain";
 
 import { configIssues, loadConfig, type AppConfig } from "../config";
+import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
 import { createProvider } from "../lib/provider";
 import {
   connectWallet,
@@ -111,6 +112,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAddress(change);
       setKeyHash(paymentKeyHash(change));
       setWalletNetworkId(networkId);
+      trackEvent(ANALYTICS_EVENTS.wallet_connected);
     } finally {
       setConnecting(false);
     }

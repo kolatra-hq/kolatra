@@ -188,6 +188,9 @@ CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-o
   the dApp also refreshes markets/loans, and `wrangler pages dev` shares one IP
   bucket. Production should also add a Cloudflare rate-limit rule on
   `/api/blockfrost*`. Never put chain keys in `VITE_*` or committed `.env`.
+- **Optional analytics:** dApp may set public `VITE_GA_MEASUREMENT_ID` (empty =
+  no gtag). Consent Mode v2 defaults denied; gtag loads only after Accept.
+  Events are generic only (no addresses, tx hashes, amounts).
 
 ## Prior work
 
