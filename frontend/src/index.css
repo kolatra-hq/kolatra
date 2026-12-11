@@ -64,8 +64,15 @@ code {
 .app-shell {
   position: relative;
   min-height: 100vh;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
+  /* Flex (not 3-row grid): consent + header sit above main. A 1fr grid row
+     was stretching the topbar (~300px empty) because atmosphere/consent are
+     extra siblings ahead of header/main/footer. */
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell > .main {
+  flex: 1 1 auto;
 }
 
 .atmosphere {
