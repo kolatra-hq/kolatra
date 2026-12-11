@@ -22,10 +22,11 @@ Report **PASS** or **FAIL** per case. Capture **full-page** screenshots at
 - Required qty = `ceil(fill_lovelace * price_num / price_den)`.
 - ~1.46 ₳ min-UTxO that travels with the token is **not** collateral (returns with
   the asset on Repay / to lender on Claim).
-- **Get test assets** (preprod-only) mints **1000 `$KOL`** + **KolatraDemoNft1–3**
-  under the **shared** always-true policy (`deployments/preprod.json`
-  `testAssets.policyId`). Seeded Market offers use the same policy — any wallet
-  can borrow. NFT mode uses those fixed demo NFT names.
+- **Get test assets** (preprod-only) mints **1000 `$KOL`** + missing
+  **KolatraDemoNft1–3** under the **faucet-gated** policy
+  (`deployments/preprod.json` `testAssets.policyId`, API co-sign, 24h cooldown,
+  &lt;1000 KOL). Seeded Market offers use the same policy. NFT mode uses those
+  fixed demo NFT names.
 - Existing v1 Active loans (ADA collateral) remain visible for **Repay** / **Claim**
   only; new Offers are v2-only.
 

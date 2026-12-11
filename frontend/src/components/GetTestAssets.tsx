@@ -1,19 +1,31 @@
 import { stringToHex } from "@meshsdk/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useApp } from "../hooks/useAppContext";
 import { cardanoscanTxUrl } from "../lib/explorer";
 import {
+  fetchFaucetEligibility,
   isTestAssetsAvailable,
   mintTestAssets,
+  type FaucetEligibilityResponse,
 } from "../lib/mint-test-assets";
 import { formatWalletError } from "../lib/wallet-errors";
 
 const LAST_POLICY_KEY = "kolatra.preprodTestAssetsPolicy";
 
+function formatRetry(ms: number | null | undefined): string {
+  if (ms == null || ms <= 0) return "";
+  const hours = Math.ceil(ms / (60 * 60 * 1000));
+  if (hours <= 1) {
+    const mins = Math.max(1, Math.ceil(ms / (60 * 1000)));
+    return ` (~${mins} min left)`;
+  }
+  return ` (~${hours}h left)`;
+}
+
 /**
- * Preprod-only: mint 1000 $KOL + three fixed demo NFTs under the shared
- * always-true policy (Lace). Same policy id as market seed offers.
+ * Preprod-only: faucet-gated mint of 1000 $KOL + missing demo NFTs.
+ * Eligibility is checked via API before any wallet signing prompt.
  */
 export function GetTestAssets() {
   const { config, wallet, provider, canTransact, address, afterSubmit } =
@@ -22,6 +34,8 @@ export function GetTestAssets() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [okTx, setOkTx] = useState<string | null>(null);
+  const [eligibility, setEligibility] =
+    useState<FaucetEligibilityResponse | null>(null);
   const [lastPolicy, setLastPolicy] = useState<string | null>(() => {
     try {
       return localStorage.getItem(LAST_POLICY_KEY);
@@ -30,19 +44,66 @@ export function GetTestAssets() {
     }
   });
 
+  useEffect(() => {
+    if (!address || !isTestAssetsAvailable(network)) {
+      setEligibility(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await fetchFaucetEligibility(address);
+        if (!cancelled) setEligibility(result);
+      } catch (err) {
+        if (!cancelled) {
+          setEligibility({
+            eligible: false,
+            message: formatWalletError(err),
+          });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [address, network]);
+
   if (!isTestAssetsAvailable(network)) {
     return null;
   }
+
+  const ineligible =
+    Boolean(address) && eligibility != null && !eligibility.eligible;
+  const ineligibleMessage =
+    eligibility && !eligibility.eligible
+      ? `${eligibility.message ?? "Not eligible for Get test assets."}${formatRetry(eligibility.retryAfterMs)}`
+      : null;
 
   const onMint = async () => {
     if (!wallet || !provider || !canTransact) {
       setError("Connect Lace on Preprod to mint test assets.");
       return;
     }
+    if (ineligible) {
+      setError(ineligibleMessage);
+      return;
+    }
     setBusy(true);
     setError(null);
     setOkTx(null);
     try {
+      // Re-check before building so we never prompt Lace when refused.
+      const live = await fetchFaucetEligibility(
+        await wallet.getChangeAddress(),
+      );
+      setEligibility(live);
+      if (!live.eligible) {
+        setError(
+          `${live.message ?? "Not eligible."}${formatRetry(live.retryAfterMs)}`,
+        );
+        return;
+      }
+
       const result = await mintTestAssets({
         wallet,
         provider,
@@ -50,6 +111,13 @@ export function GetTestAssets() {
       });
       setOkTx(result.txHash);
       setLastPolicy(result.policyId);
+      setEligibility({
+        eligible: false,
+        reason: "cooldown",
+        message: "Faucet cooldown: try again in ~24h.",
+        retryAfterMs: 24 * 60 * 60 * 1000,
+        kolBalance: result.kolQty.toString(),
+      });
       try {
         localStorage.setItem(LAST_POLICY_KEY, result.policyId);
         localStorage.setItem(
@@ -80,14 +148,14 @@ export function GetTestAssets() {
       <div className="secondary-strip-row">
         <p className="muted tip" data-testid="mint-connect-hint">
           {address
-            ? "Preprod-only: mint 1000 $KOL + KolatraDemoNft1–3 (shared policy) for market collateral."
+            ? "Preprod-only: faucet mints 1000 $KOL + missing KolatraDemoNft1–3 (API co-sign, 24h cooldown)."
             : "Connect Lace on Preprod to enable Get test assets."}
         </p>
         <button
           type="button"
           className="btn ghost"
           data-testid="mint-test-assets"
-          disabled={!canTransact || busy}
+          disabled={!canTransact || busy || ineligible}
           onClick={() => void onMint()}
         >
           {busy ? "Waiting for Lace…" : "Get test assets"}
@@ -98,7 +166,12 @@ export function GetTestAssets() {
           Last test policy: {lastPolicy.slice(0, 12)}…
         </p>
       ) : null}
-      {error ? (
+      {ineligibleMessage ? (
+        <p className="banner error" role="status" data-testid="mint-ineligible">
+          {ineligibleMessage}
+        </p>
+      ) : null}
+      {error && error !== ineligibleMessage ? (
         <p className="banner error" role="alert">
           {error}
         </p>

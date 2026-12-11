@@ -16,11 +16,14 @@ export const PREPROD_DEPLOYMENT = {
     address: "addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy",
   },
   /**
-   * Shared always-true minting policy for `$KOL` + `KolatraDemoNft*`.
-   * Preprod/demo only — Get test assets and seed offers must use this id.
+   * Faucet-gated minting policy for `$KOL` + `KolatraDemoNft*`.
+   * Native `sig(faucetKeyHash)` — Get test assets requires API co-sign.
+   * Preprod/demo only.
    */
   testAssets: {
-    policyId: "def68337867cb4f1f95b6b811fedbfcdd7780d10a95cc072077088ea",
+    policyId: "b91c4c695bb153c64f89faee2d6f4eed160f2790afb773fd3f96bd91",
+    faucetKeyHash: "d9fd4b7d5ff0414c89c6ad38a37edbce95b053f51718f35aacf13bc1",
+    kind: "native-sig" as const,
     kolAssetName: "KOL",
     demoNftNames: [
       "KolatraDemoNft1",

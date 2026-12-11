@@ -6,6 +6,7 @@ import {
   getBundledValidators,
   hasBundledBlueprint,
   interest,
+  maxBorrowableFromCollateral,
   MAX_VALIDITY_WIDTH_MS,
   MS_PER_YEAR,
   requiredCollateral,
@@ -75,6 +76,19 @@ describe("requiredCollateral / allowedFill", () => {
     expect(allowedFill(3_000_000n, 3_000_000n, 5_000_000n)).toBe(true);
     expect(allowedFill(4_000_000n, 10_000_000n, 5_000_000n)).toBe(false);
     expect(allowedFill(5_000_000n, 10_000_000n, 5_000_000n)).toBe(true);
+  });
+
+  it("maxBorrowableFromCollateral mirrors 7.5 ADA / 1000 KOL for 523 KOL", () => {
+    // 7.5 ₳ / 1000 KOL → price_num=1, price_den=7500
+    const amount = maxBorrowableFromCollateral(
+      523n,
+      1n,
+      7500n,
+      500_000_000n,
+      1_000_000n,
+    );
+    expect(amount).toBe(3_922_500n);
+    expect(requiredCollateral(amount, 1n, 7500n)).toBe(523n);
   });
 });
 

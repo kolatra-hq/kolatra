@@ -78,9 +78,15 @@ smoke-preprod: build
 lifecycle-preprod: build
     node scripts/lifecycle-preprod.mjs
 
-# Reseed market: several $KOL offers + one NFT offer.
+# Reseed market: KOL A–D + 3 NFT offers under faucet-gated policy.
+# Needs MNEMONIC + FAUCET_MNEMONIC. Never prints secrets.
 reseed-preprod: build
     node scripts/reseed-preprod.mjs
+
+# Auto top-up keeper (KOL <100 ₳ → recreate; missing demo NFT offers).
+# Schedule every 10 min — see docs/keeper.md. Needs MNEMONIC. Never prints secrets.
+keeper-preprod: build
+    node scripts/keeper-topup-preprod.mjs
 
 # Cancel remaining v1 Offer UTxOs at the legacy loan address.
 cancel-v1-offers: build
@@ -92,8 +98,8 @@ cancel-v1-offers: build
 preprod-status: build
     node scripts/preprod-status.mjs
 
-# Preprod-only mint of 1000 $KOL + one Kolatra test NFT (ForgeScript one-signature).
-# Needs DEMETER_API_KEY or BLOCKFROST_PROJECT_ID + MNEMONIC. Never prints secrets.
+# Preprod-only faucet-gated mint (FAUCET_MNEMONIC co-sign + wallet pay fees).
+# Needs DEMETER_API_KEY or BLOCKFROST_PROJECT_ID + MNEMONIC + FAUCET_MNEMONIC.
 mint-test-assets: build
     node scripts/mint-test-assets.mjs
 

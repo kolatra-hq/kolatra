@@ -27,7 +27,7 @@ describe("mint-test-assets guards", () => {
     expect(() => assertPreprodOnly("preprod")).not.toThrow();
   });
 
-  it("exposes shared policy + fixed demo assets", () => {
+  it("exposes faucet-gated shared policy + fixed demo assets", () => {
     expect(TEST_KOL_ASSET_NAME).toBe("KOL");
     expect(TEST_KOL_QTY).toBe(1000n);
     expect(TEST_DEMO_NFT_NAMES).toEqual([
@@ -37,6 +37,10 @@ describe("mint-test-assets guards", () => {
     ]);
     expect(sharedTestAssetsPolicyId()).toBe(
       PREPROD_DEPLOYMENT.testAssets.policyId,
+    );
+    expect(PREPROD_DEPLOYMENT.testAssets.kind).toBe("native-sig");
+    expect(PREPROD_DEPLOYMENT.testAssets.faucetKeyHash).toMatch(
+      /^[0-9a-f]{56}$/,
     );
   });
 

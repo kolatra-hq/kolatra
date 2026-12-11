@@ -1,25 +1,28 @@
 /**
- * Shared preprod-only test-assets minting policy (Aiken `test_assets`).
+ * Shared preprod-only faucet-gated test-assets minting policy.
  *
- * Always-true mint/burn so every demo wallet can mint `$KOL` and the fixed
- * `KolatraDemoNft*` assets under **one** policy id. Seed offers and
- * Get test assets must use this policy — never a per-wallet ForgeScript.
- *
- * **Never deploy or mint with this policy on mainnet.**
+ * Native script `sig(faucetKeyHash)`: mint/burn requires the server-held faucet
+ * key. Get test assets is co-signed by the API; market seeds use the same
+ * policy. **Never deploy or mint with this policy on mainnet.**
  */
-import { stringToHex, type LanguageVersion } from "@meshsdk/core";
+import {
+  resolveNativeScriptHash,
+  resolveScriptHash,
+  serializeNativeScript,
+  stringToHex,
+  type NativeScript,
+} from "@meshsdk/core";
 
 import { TEST_ASSETS_COMPILED } from "./test-assets.compiled.js";
 
-export const TEST_ASSETS_LANGUAGE: LanguageVersion =
-  TEST_ASSETS_COMPILED.version;
+export { TEST_ASSETS_COMPILED };
 
 /** Fungible demo token asset name (UTF-8). */
 export const TEST_KOL_ASSET_NAME = "KOL";
 
 /**
- * Fixed demo NFT asset names. Get test assets mints one of each; seeded NFT
- * offers require these exact names under the shared policy id.
+ * Fixed demo NFT asset names. Get test assets mints one of each missing;
+ * seeded NFT offers require these exact names under the shared policy id.
  */
 export const TEST_DEMO_NFT_NAMES = [
   "KolatraDemoNft1",
@@ -29,25 +32,64 @@ export const TEST_DEMO_NFT_NAMES = [
 
 export type TestDemoNftName = (typeof TEST_DEMO_NFT_NAMES)[number];
 
-/** Double-CBOR-encoded script hex for Mesh `mintingScript()`. */
-export function testAssetsMintingCode(): string {
-  return TEST_ASSETS_COMPILED.code;
+/** Public faucet payment key hash (not secret). */
+export function testAssetsFaucetKeyHash(): string {
+  return TEST_ASSETS_COMPILED.faucetKeyHash;
 }
 
-/** Plutus script object for Mesh (`code` + `version`). */
-export function testAssetsPlutusScript(): {
-  code: string;
-  version: LanguageVersion;
-} {
+/** Native script object for the faucet-gated policy. */
+export function testAssetsNativeScript(): NativeScript {
   return {
-    code: TEST_ASSETS_COMPILED.code,
-    version: TEST_ASSETS_COMPILED.version,
+    type: "sig",
+    keyHash: TEST_ASSETS_COMPILED.faucetKeyHash,
   };
 }
 
-/** Policy id (= script hash) of the shared test-assets minting policy. */
+/** CBOR hex for Mesh `mintingScript()`. */
+export function testAssetsMintingCode(): string {
+  const cbor = serializeNativeScript(testAssetsNativeScript()).scriptCbor;
+  if (!cbor) {
+    throw new Error("Failed to serialize faucet native script");
+  }
+  return cbor;
+}
+
+/** Alias used by mint builders (native script CBOR). */
+export function testAssetsForgeScript(): string {
+  return testAssetsMintingCode();
+}
+
+/**
+ * @deprecated Plutus path removed — faucet gate is native-sig.
+ * Returns `{ code, version }` shaped like the old helper for call-site churn.
+ */
+export function testAssetsPlutusScript(): {
+  code: string;
+  version: "V3";
+} {
+  return {
+    code: testAssetsMintingCode(),
+    version: "V3",
+  };
+}
+
+/** Policy id (= native script hash) of the shared test-assets minting policy. */
 export function testAssetsPolicyId(): string {
   return TEST_ASSETS_COMPILED.policyId;
+}
+
+/** Assert compiled policy id matches the native script hash. */
+export function assertTestAssetsPolicyId(): void {
+  const fromNative = resolveNativeScriptHash(testAssetsNativeScript());
+  const fromCbor = resolveScriptHash(testAssetsMintingCode());
+  if (
+    fromNative !== TEST_ASSETS_COMPILED.policyId ||
+    fromCbor !== TEST_ASSETS_COMPILED.policyId
+  ) {
+    throw new Error(
+      "test-assets policy id drift vs faucetKeyHash native script",
+    );
+  }
 }
 
 /** Hex asset name for `$KOL`. */
