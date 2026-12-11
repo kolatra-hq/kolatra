@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Local Vite `/api/blockfrost` cache parity (2026-12-11): shared
+  `blockfrost-cache.ts` TTL policy (immutable long; addr/utxo/list ~20s) with
+  in-memory LRU for `just frontend`, matching CF Cache API; unit tests + README
+  note.
 - History 429 hardening (2026-12-11): Cache API on `/api/blockfrost` GETs
   (immutable long TTL for txs/datum; ~20s for addr/utxo/list). Client History
   uses concurrency 3, 429 backoff+jitter, ~20-row pages + **Load more**, and

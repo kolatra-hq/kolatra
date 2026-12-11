@@ -7,6 +7,7 @@ import { loadEnv, type Plugin } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { defineConfig } from "vitest/config";
 
+import { blockfrostDevCachePlugin } from "./src/lib/dev-blockfrost-cache-plugin";
 import { mergeEnvRecords, resolveProxy } from "./src/lib/dev-proxy-env";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -129,6 +130,8 @@ export default defineConfig(({ mode }) => {
         },
         protocolImports: true,
       }),
+      // Local GET cache with the same TTLs as CF Cache API (immutable / ~20s lists).
+      ...(proxy ? [blockfrostDevCachePlugin(proxy)] : []),
     ],
     define: {
       ...viteDefines,
@@ -159,21 +162,7 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       include: ["@meshsdk/core", "kolatra-off-chain"],
     },
-    // Local `npm run dev`: same-origin /api/blockfrost without Pages Functions.
-    server: proxy
-      ? {
-          proxy: {
-            "/api/blockfrost": {
-              target: proxy.target,
-              changeOrigin: true,
-              rewrite: (p: string) => p.replace(/^\/api\/blockfrost/, ""),
-              ...(Object.keys(proxy.headers).length > 0
-                ? { headers: proxy.headers }
-                : {}),
-            },
-          },
-        }
-      : undefined,
+    // Local `/api/blockfrost` is handled by blockfrostDevCachePlugin (LRU + TTLs).
     build: {
       outDir: "dist",
       sourcemap: true,

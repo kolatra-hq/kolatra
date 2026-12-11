@@ -5,7 +5,19 @@
  * Upstream preference:
  *   1. DEMETER_API_KEY → https://<key>.cardano-<network>.blockfrost-m1.demeter.run/api/v0
  *   2. BLOCKFROST_PROJECT_ID → https://cardano-<network>.blockfrost.io/api/v0 (+ project_id header)
+ *
+ * GET cache TTLs are shared with local Vite via `./blockfrost-cache`.
  */
+
+export {
+  CACHE_TTL_IMMUTABLE_SEC,
+  CACHE_TTL_LIST_SEC,
+  cacheControlForGetPath,
+  cacheTtlSecondsForGetPath,
+  type CacheLike,
+} from "./blockfrost-cache";
+
+import { cacheControlForGetPath, type CacheLike } from "./blockfrost-cache";
 
 export type CardanoNetwork = "preview" | "preprod" | "mainnet";
 
@@ -381,46 +393,6 @@ export function consumeRateLimit(
   };
 }
 
-/** Long TTL for content-addressed / immutable Blockfrost GETs (seconds). */
-export const CACHE_TTL_IMMUTABLE_SEC = 86_400;
-
-/** Short TTL for address/utxo/list-style GETs (seconds). */
-export const CACHE_TTL_LIST_SEC = 20;
-
-/**
- * Classify GET path for Cache API / Cache-Control.
- * Returns null when the response must not be cached (non-GET handled elsewhere).
- */
-export function cacheTtlSecondsForGetPath(path: string): number {
-  const cleaned = path.replace(/^\/+/, "").toLowerCase();
-  // Content-addressed tx / datum / script blobs — immutable once confirmed.
-  if (/^txs\/[0-9a-f]{64}(\/|$)/.test(cleaned)) return CACHE_TTL_IMMUTABLE_SEC;
-  if (/^scripts\/datum\/[0-9a-f]+/.test(cleaned)) return CACHE_TTL_IMMUTABLE_SEC;
-  if (/^scripts\/[0-9a-f]{56,64}$/.test(cleaned)) return CACHE_TTL_IMMUTABLE_SEC;
-  if (/^blocks\/[0-9a-f]{64}/.test(cleaned)) return CACHE_TTL_IMMUTABLE_SEC;
-  // Address / account / asset listings change frequently.
-  if (
-    cleaned.startsWith("addresses/") ||
-    cleaned.startsWith("accounts/") ||
-    cleaned.startsWith("assets/") ||
-    cleaned.startsWith("epochs/") ||
-    cleaned === "blocks/latest" ||
-    cleaned.startsWith("blocks/latest/") ||
-    cleaned.startsWith("network/") ||
-    cleaned.startsWith("pools/") ||
-    cleaned.startsWith("metadata/") ||
-    cleaned.startsWith("genesis/")
-  ) {
-    return CACHE_TTL_LIST_SEC;
-  }
-  return CACHE_TTL_LIST_SEC;
-}
-
-export type CacheLike = {
-  match: (request: Request) => Promise<Response | undefined>;
-  put: (request: Request, response: Response) => Promise<void>;
-};
-
 export type ProxyRequestOptions = {
   fetchImpl?: typeof fetch;
   rateLimitStore?: Map<string, RateLimitBucket>;
@@ -546,11 +518,7 @@ export async function proxyBlockfrostRequest(
   });
 
   if (cacheableGet && upstream.status >= 200 && upstream.status < 300) {
-    const ttl = cacheTtlSecondsForGetPath(path);
-    clientHeaders.set(
-      "Cache-Control",
-      `public, max-age=${ttl}${ttl >= CACHE_TTL_IMMUTABLE_SEC ? ", immutable" : ""}`,
-    );
+    clientHeaders.set("Cache-Control", cacheControlForGetPath(path));
     clientHeaders.set("X-Kolatra-Cache", "MISS");
   }
 
