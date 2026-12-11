@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Header network selector (2026-12-11): replace the plain `preprod` pill with a
+  compact Cardano-logo + **Preprod** control. Dropdown lists Cardano Preprod
+  (selected, only selectable), Cardano Mainnet, Midnight Preprod, and Midnight
+  Mainnet (latter three disabled with Coming soon). Esc / outside click closes;
+  no network-switching logic. Official Cardano and Midnight marks under
+  `frontend/public/brand/networks/` with attribution in `docs/brand-attribution.md`.
+  Unit test covers selectable-only Preprod; QA-01/QA-02 updated.
+
 ### Fixed
 
 - Header balance / coin selection vs Lace CIP-30 (2026-12-11): verified that

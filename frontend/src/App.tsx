@@ -8,6 +8,7 @@ import { HistoryList } from "./components/HistoryList";
 import { MarketList } from "./components/MarketList";
 import { MyLoans } from "./components/MyLoans";
 import { NetworkMismatchBanner } from "./components/NetworkMismatchBanner";
+import { NetworkSelector } from "./components/NetworkSelector";
 import { useApp } from "./hooks/useAppContext";
 
 type Tab = "market" | "history" | "create" | "mine";
@@ -55,15 +56,7 @@ export default function App() {
             />
           </a>
           <div className="topbar-meta">
-            {config ? (
-              <span className="pill" data-testid="network-pill">
-                {config.network}
-              </span>
-            ) : (
-              <span className="pill" data-testid="network-pill">
-                {network}
-              </span>
-            )}
+            <NetworkSelector />
             <ConnectWallet />
           </div>
         </div>
