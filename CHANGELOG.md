@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- dApp gtag stub (2026-12-11): queue `arguments` (IArguments) into `dataLayer`
+  instead of a rest-params Array so gtag.js accepts consent/config/event calls;
+  Vitest asserts queued entries are Arguments, not Arrays.
+
 ### Added
 
 - Browser Node polyfills for the dApp production bundle (2026-12-11):

@@ -87,8 +87,11 @@ export function ensureConsentDefaultsDenied(): void {
   if (typeof window === "undefined") return;
   window.dataLayer = window.dataLayer ?? [];
   if (typeof window.gtag !== "function") {
-    window.gtag = function gtag(...args: unknown[]) {
-      window.dataLayer!.push(args);
+    // gtag.js reads IArguments from dataLayer; rest params push a real Array and are ignored.
+    // eslint-disable-next-line prefer-rest-params -- must push `arguments`, not [...args]
+    window.gtag = function () {
+      // eslint-disable-next-line prefer-rest-params -- see above
+      window.dataLayer!.push(arguments);
     };
   }
   window.gtag("consent", "default", {

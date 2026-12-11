@@ -5,6 +5,7 @@ import {
   GA_CONSENT_STORAGE_KEY,
   acceptAnalytics,
   declineAnalytics,
+  ensureConsentDefaultsDenied,
   getMeasurementId,
   initAnalytics,
   isAnalyticsConfigured,
@@ -97,6 +98,21 @@ describe("analytics consent + gtag gating", () => {
     const storage = memoryStorage({ [GA_CONSENT_STORAGE_KEY]: "granted" });
     initAnalytics({ VITE_GA_MEASUREMENT_ID: "G-TESTONLY1" }, storage, document);
     expect(isGtagLoaded()).toBe(true);
+  });
+
+  it("queues dataLayer entries as Arguments objects, not Arrays", () => {
+    window.dataLayer = [];
+    delete window.gtag;
+    ensureConsentDefaultsDenied();
+    expect(typeof window.gtag).toBe("function");
+    window.gtag!("event", "smoke_check", { network: "preprod" });
+
+    const entries = window.dataLayer ?? [];
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      expect(Array.isArray(entry)).toBe(false);
+      expect(Object.prototype.toString.call(entry)).toBe("[object Arguments]");
+    }
   });
 });
 
