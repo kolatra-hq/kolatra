@@ -29,6 +29,7 @@ describe("AnalyticsConsentBanner", () => {
   it("shows Accept/Decline then loads gtag only after Accept", () => {
     render(<AnalyticsConsentBanner />);
     expect(screen.getByTestId("analytics-consent")).toBeTruthy();
+    expect(screen.getByTestId("analytics-accept").className).toContain("primary");
     expect(document.querySelector("script[data-kolatra-gtag]")).toBeNull();
 
     fireEvent.click(screen.getByTestId("analytics-accept"));

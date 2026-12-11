@@ -69,11 +69,16 @@ export default function App() {
         ) : null}
 
         {!address ? (
-          <section className="hero-connect" aria-labelledby="hero-lede">
-            <p id="hero-lede" className="hero-lede">
-              Browse open offers, lock principal as a lender, or manage your
-              active loans on Cardano {network}.
-            </p>
+          <section className="hero-connect" aria-labelledby="hero-title">
+            <div className="hero-copy">
+              <h1 id="hero-title" className="hero-title">
+                Fixed-rate loans on Cardano
+              </h1>
+              <p className="hero-lede">
+                Browse open offers, lock principal as a lender, or manage your
+                active loans on Cardano {network}.
+              </p>
+            </div>
             <ConnectWallet />
           </section>
         ) : null}

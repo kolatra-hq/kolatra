@@ -54,7 +54,7 @@ export function AnalyticsConsentBanner() {
         </button>
         <button
           type="button"
-          className="btn"
+          className="btn primary"
           data-testid="analytics-accept"
           onClick={() => {
             acceptAnalytics();

@@ -99,6 +99,7 @@ async function main() {
       pageErrors.push(String(err?.message || err));
     });
 
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
     await delay(settleMs);
 
@@ -113,7 +114,14 @@ async function main() {
       .first()
       .isVisible()
       .catch(() => false);
-    const heroTitleCount = await page.locator("h1").count();
+    const headline = page.getByRole("heading", {
+      level: 1,
+      name: "Fixed-rate loans on Cardano",
+    });
+    const headlineVisible = await headline.isVisible().catch(() => false);
+    const heroBox = await page.locator(".hero-connect").boundingBox();
+    const mainBox = await page.locator("main.main").boundingBox();
+    const viewport = page.viewportSize();
 
     if (!rootText || !rootText.trim()) {
       fail("empty #root after production preview load");
@@ -121,11 +129,27 @@ async function main() {
     if (!brandVisible) {
       fail("brand mark not visible (expected link named Kolatra)");
     }
-    if (heroTitleCount > 0) {
-      fail(`expected no hero h1 brand duplicate (found ${heroTitleCount} h1)`);
+    if (!headlineVisible) {
+      fail('hero headline not visible (expected "Fixed-rate loans on Cardano")');
     }
     if (!connectVisible) {
       fail('connect-wallet UI not visible (expected text "Connect wallet")');
+    }
+    if (!heroBox || !mainBox || !viewport) {
+      fail("could not measure hero/main bounding boxes");
+    } else {
+      const mainCenterX = mainBox.x + mainBox.width / 2;
+      const viewportCenterX = viewport.width / 2;
+      if (Math.abs(mainCenterX - viewportCenterX) > 24) {
+        fail(
+          `main column not horizontally centred (center=${mainCenterX.toFixed(1)}, viewport=${viewportCenterX})`,
+        );
+      }
+      if (heroBox.width < 640) {
+        fail(
+          `hero too narrow for desktop (width=${heroBox.width.toFixed(1)}; expected full --k-max column)`,
+        );
+      }
     }
     if (pageErrors.length > 0) {
       fail(`pageerror(s):\n- ${pageErrors.join("\n- ")}`);
