@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Judge-facing docs (2026-12-11): shorten root README (~60 lines); move detail to
+  `docs/local-dev.md`; fix lifecycle table for v2; drop “when deployed”; QA.md
+  is v2-only; local faucet proxies to `app.kolatra.com` when `FAUCET_MNEMONIC`
+  is unset.
+
 - Keeper reliability (2026-12-11): `kolatra-keeper` Cron dispatches
   `keeper-preprod.yml` via GitHub `workflow_dispatch` (`KEEPER_GITHUB_TOKEN`),
   then acks Pages; top-up script also Claims expired seed-lender Actives.
