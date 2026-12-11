@@ -543,6 +543,12 @@ html[data-theme="dark"] .logo--dark {
   color: var(--ok);
 }
 
+.banner.notice {
+  background: rgba(15, 107, 92, 0.06);
+  border: 1px solid rgba(15, 107, 92, 0.16);
+  color: var(--ink-soft);
+}
+
 .banner.consent {
   display: flex;
   flex-wrap: wrap;

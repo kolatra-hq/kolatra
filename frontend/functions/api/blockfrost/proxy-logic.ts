@@ -381,10 +381,54 @@ export function consumeRateLimit(
   };
 }
 
+/** Long TTL for content-addressed / immutable Blockfrost GETs (seconds). */
+export const CACHE_TTL_IMMUTABLE_SEC = 86_400;
+
+/** Short TTL for address/utxo/list-style GETs (seconds). */
+export const CACHE_TTL_LIST_SEC = 20;
+
+/**
+ * Classify GET path for Cache API / Cache-Control.
+ * Returns null when the response must not be cached (non-GET handled elsewhere).
+ */
+export function cacheTtlSecondsForGetPath(path: string): number {
+  const cleaned = path.replace(/^\/+/, "").toLowerCase();
+  // Content-addressed tx / datum / script blobs — immutable once confirmed.
+  if (/^txs\/[0-9a-f]{64}(\/|$)/.test(cleaned)) return CACHE_TTL_IMMUTABLE_SEC;
+  if (/^scripts\/datum\/[0-9a-f]+/.test(cleaned)) return CACHE_TTL_IMMUTABLE_SEC;
+  if (/^scripts\/[0-9a-f]{56,64}$/.test(cleaned)) return CACHE_TTL_IMMUTABLE_SEC;
+  if (/^blocks\/[0-9a-f]{64}/.test(cleaned)) return CACHE_TTL_IMMUTABLE_SEC;
+  // Address / account / asset listings change frequently.
+  if (
+    cleaned.startsWith("addresses/") ||
+    cleaned.startsWith("accounts/") ||
+    cleaned.startsWith("assets/") ||
+    cleaned.startsWith("epochs/") ||
+    cleaned === "blocks/latest" ||
+    cleaned.startsWith("blocks/latest/") ||
+    cleaned.startsWith("network/") ||
+    cleaned.startsWith("pools/") ||
+    cleaned.startsWith("metadata/") ||
+    cleaned.startsWith("genesis/")
+  ) {
+    return CACHE_TTL_LIST_SEC;
+  }
+  return CACHE_TTL_LIST_SEC;
+}
+
+export type CacheLike = {
+  match: (request: Request) => Promise<Response | undefined>;
+  put: (request: Request, response: Response) => Promise<void>;
+};
+
 export type ProxyRequestOptions = {
   fetchImpl?: typeof fetch;
   rateLimitStore?: Map<string, RateLimitBucket>;
   nowMs?: number;
+  /** Cloudflare Cache API (`caches.default`) — optional for Vitest. */
+  cache?: CacheLike | null;
+  /** Schedule background cache.put without blocking the response. */
+  waitUntil?: (promise: Promise<unknown>) => void;
 };
 
 export async function proxyBlockfrostRequest(
@@ -400,6 +444,8 @@ export async function proxyBlockfrostRequest(
   const fetchImpl = options.fetchImpl ?? fetch;
   const rateLimitStore = options.rateLimitStore ?? defaultRateLimitStore;
   const nowMs = options.nowMs ?? Date.now();
+  const cache = options.cache ?? null;
+  const waitUntil = options.waitUntil;
 
   if (!isSameOriginRequest(request)) {
     return new Response("Cross-origin requests are not allowed", { status: 403 });
@@ -430,6 +476,33 @@ export async function proxyBlockfrostRequest(
     });
   }
 
+  const path = normalizeProxyPath(pathSegments);
+  if (!isPathAllowed(method, path)) {
+    return new Response("Path not allowed", { status: 403 });
+  }
+
+  const incoming = new URL(request.url);
+  const cacheableGet = method === "GET" || method === "HEAD";
+  const cacheKey = cacheableGet
+    ? new Request(incoming.toString(), { method: "GET" })
+    : null;
+
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      sameOriginCorsHeaders(request).forEach((value, key) => {
+        headers.set(key, value);
+      });
+      headers.set("X-Kolatra-Cache", "HIT");
+      return new Response(hit.body, {
+        status: hit.status,
+        statusText: hit.statusText,
+        headers,
+      });
+    }
+  }
+
   const limitPerMin = parseProxyRateLimitPerMin(env.PROXY_RATE_LIMIT_PER_MIN);
   const decision = consumeRateLimit(
     clientIpFromRequest(request),
@@ -444,12 +517,6 @@ export async function proxyBlockfrostRequest(
     return new Response("Too Many Requests", { status: 429, headers });
   }
 
-  const path = normalizeProxyPath(pathSegments);
-  if (!isPathAllowed(method, path)) {
-    return new Response("Path not allowed", { status: 403 });
-  }
-
-  const incoming = new URL(request.url);
   const upstreamUrl = buildUpstreamUrl(
     upstreamConfig.baseUrl,
     path,
@@ -478,21 +545,48 @@ export async function proxyBlockfrostRequest(
     clientHeaders.set(key, value);
   });
 
+  if (cacheableGet && upstream.status >= 200 && upstream.status < 300) {
+    const ttl = cacheTtlSecondsForGetPath(path);
+    clientHeaders.set(
+      "Cache-Control",
+      `public, max-age=${ttl}${ttl >= CACHE_TTL_IMMUTABLE_SEC ? ", immutable" : ""}`,
+    );
+    clientHeaders.set("X-Kolatra-Cache", "MISS");
+  }
+
   const raw = await upstream.arrayBuffer();
   const contentType = upstream.headers.get("content-type") ?? "";
+  let response: Response;
   if (contentType.includes("application/json") || contentType.includes("text/")) {
     const text = new TextDecoder().decode(raw);
     const scrubbed = sanitizeErrorBody(text, upstreamConfig.secret);
-    return new Response(scrubbed, {
+    response = new Response(scrubbed, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: clientHeaders,
+    });
+  } else {
+    response = new Response(raw, {
       status: upstream.status,
       statusText: upstream.statusText,
       headers: clientHeaders,
     });
   }
 
-  return new Response(raw, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: clientHeaders,
-  });
+  if (
+    cache &&
+    cacheKey &&
+    cacheableGet &&
+    upstream.status >= 200 &&
+    upstream.status < 300
+  ) {
+    const putPromise = cache.put(cacheKey, response.clone());
+    if (waitUntil) {
+      waitUntil(putPromise);
+    } else {
+      await putPromise;
+    }
+  }
+
+  return response;
 }

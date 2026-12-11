@@ -4,6 +4,7 @@ import {
   buildUpstreamHeaders,
   buildClientResponseHeaders,
   buildUpstreamUrl,
+  cacheTtlSecondsForGetPath,
   clientIpFromRequest,
   consumeRateLimit,
   demeterBaseUrl,
@@ -17,10 +18,30 @@ import {
   resolveBlockfrostNetwork,
   resolveUpstream,
   sanitizeErrorBody,
+  CACHE_TTL_IMMUTABLE_SEC,
+  CACHE_TTL_LIST_SEC,
   DEFAULT_PROXY_RATE_LIMIT_PER_MIN,
   RATE_LIMIT_PRUNE_THRESHOLD,
+  type CacheLike,
   type RateLimitBucket,
 } from "./proxy-logic";
+
+describe("cacheTtlSecondsForGetPath", () => {
+  it("uses long immutable TTL for txs/datum and short for address lists", () => {
+    const tx =
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    expect(cacheTtlSecondsForGetPath(`txs/${tx}/utxos`)).toBe(
+      CACHE_TTL_IMMUTABLE_SEC,
+    );
+    expect(cacheTtlSecondsForGetPath(`scripts/datum/${"ab".repeat(28)}`)).toBe(
+      CACHE_TTL_IMMUTABLE_SEC,
+    );
+    expect(
+      cacheTtlSecondsForGetPath("addresses/addr_test1/transactions"),
+    ).toBe(CACHE_TTL_LIST_SEC);
+    expect(cacheTtlSecondsForGetPath("blocks/latest")).toBe(CACHE_TTL_LIST_SEC);
+  });
+});
 
 describe("blockfrost proxy allowlist", () => {
   it("allows Mesh GET prefixes and rejects others", () => {
@@ -366,6 +387,80 @@ describe("proxyBlockfrostRequest", () => {
     expect(second.headers.get("Retry-After")).toMatch(/^\d+$/);
     expect(Number(second.headers.get("Retry-After"))).toBeGreaterThanOrEqual(1);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves Cache API hits without calling upstream", async () => {
+    const fetchImpl = vi.fn();
+    const store = new Map<string, Response>();
+    const cache: CacheLike = {
+      match: async (req) => store.get(new URL(req.url).toString()),
+      put: async (req, res) => {
+        store.set(new URL(req.url).toString(), res);
+      },
+    };
+    const url = "https://app.example/api/blockfrost/blocks/latest";
+    await cache.put(
+      new Request(url),
+      new Response(JSON.stringify({ cached: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const response = await proxyBlockfrostRequest(
+      new Request(url, {
+        method: "GET",
+        headers: { Origin: "https://app.example" },
+      }),
+      ["blocks", "latest"],
+      { BLOCKFROST_PROJECT_ID: "preprodSecretKey" },
+      {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        cache,
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Kolatra-Cache")).toBe("HIT");
+    expect(await response.json()).toEqual({ cached: true });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("stores successful GETs in Cache API with Cache-Control", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const store = new Map<string, Response>();
+    const cache: CacheLike = {
+      match: async (req) => store.get(new URL(req.url).toString()),
+      put: async (req, res) => {
+        store.set(new URL(req.url).toString(), res);
+      },
+    };
+    const tx =
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const response = await proxyBlockfrostRequest(
+      new Request(`https://app.example/api/blockfrost/txs/${tx}/utxos`, {
+        method: "GET",
+        headers: { Origin: "https://app.example" },
+      }),
+      ["txs", tx, "utxos"],
+      { BLOCKFROST_PROJECT_ID: "preprodSecretKey" },
+      {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        cache,
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Kolatra-Cache")).toBe("MISS");
+    expect(response.headers.get("Cache-Control")).toContain(
+      `max-age=${CACHE_TTL_IMMUTABLE_SEC}`,
+    );
+    expect(response.headers.get("Cache-Control")).toContain("immutable");
+    expect(store.size).toBe(1);
   });
 
   it("skips rate limiting when PROXY_RATE_LIMIT_PER_MIN=0", async () => {
