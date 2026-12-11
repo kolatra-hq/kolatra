@@ -30,6 +30,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On-chain package metadata (2026-12-11): `aiken.toml` license BUSL-1.1 and
+  repository `kolatra-hq/kolatra`.
+
+### Fixed
+
+- Faucet eligibility (2026-12-11): script / non-wallet addresses return **400**
+  (not 500).
+
+### Security
+
+- Pages _headers (2026-12-11): CSP + baseline security headers for
+  kolatra-app without blocking Lace CIP-30 or optional GA4.
+
+## [0.2.0] - 2026-12-11
+
+
+### Changed
+
 - Judge-facing docs (2026-12-11): shorten root README (~60 lines); move detail to
   `docs/local-dev.md`; fix lifecycle table for v2; drop “when deployed”; QA.md
   is v2-only; local faucet proxies to `app.kolatra.com` when `FAUCET_MNEMONIC`

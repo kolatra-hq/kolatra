@@ -4,6 +4,7 @@ import {
   addressKeys,
   fetchHeldDemoNfts,
   fetchKolBalance,
+  InvalidFaucetAddressError,
 } from "../_lib/faucet-chain";
 import {
   evaluateFaucetEligibility,
@@ -144,10 +145,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       mintedAt,
     });
   } catch (err) {
+    if (err instanceof InvalidFaucetAddressError) {
+      return json({ error: err.message }, 400);
+    }
     const message = err instanceof Error ? err.message : "Cosign failed";
     // Never echo mnemonic material.
     if (/mnemonic|private|seed/i.test(message)) {
       return json({ error: "Cosign failed" }, 500);
+    }
+    if (/address|bech32|deserialize|payment key/i.test(message)) {
+      return json({ error: message }, 400);
     }
     return json({ error: message }, 500);
   }
