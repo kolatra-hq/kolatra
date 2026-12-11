@@ -16,6 +16,7 @@ import {
   formatDuration,
   parseAda,
 } from "../lib/format";
+import { assertBorrowNotPaused } from "../lib/settings-pause";
 import { formatWalletError } from "../lib/wallet-errors";
 
 type Props = {
@@ -81,10 +82,13 @@ export function MarketList({ onBorrowed }: Props) {
   };
 
   const submitBorrow = async () => {
-    if (!pending || !contract || !wallet || !canTransact) return;
+    if (!pending || !contract || !wallet || !canTransact || !config || !provider) {
+      return;
+    }
     setBusyId(pending.id);
     setError(null);
     try {
+      await assertBorrowNotPaused(provider, config.settings);
       const built = await contract.borrow(
         wallet,
         pending.item.utxo,
