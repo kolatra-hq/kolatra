@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Cloudflare Pages Functions build (2026-12-11): enable `nodejs_compat` in
+  `frontend/wrangler.toml` so Mesh/CBOR Node builtins (`stream`) resolve during
+  Functions bundling; add `scripts/pages-functions-bundle.test.mjs` to CI.
+
 ### Changed
 
 - Faucet-gated preprod test assets (2026-12-11): replace always-true mint with
