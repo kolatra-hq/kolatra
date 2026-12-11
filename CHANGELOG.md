@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `docs/judges.md` (2026-12-11): human-facing criterion→artifact map (technical
+  execution, innovation/applicability, completion, security, cardano-init /
+  contracts-library); linked from the root README. `check-demo-docs` also asserts
+  relative repo links in `docs/judges.md` resolve to existing files.
 - Optional dApp GA4 analytics with consent (2026-12-11): `VITE_GA_MEASUREMENT_ID`
   (empty = no gtag); Accept/Decline banner; Consent Mode v2 default denied; load
   gtag only after Accept; `localStorage` persistence; `page_view` plus generic
@@ -44,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Root README Prior work (2026-12-11): reused vs new table (cardano-init,
+  contracts-library, Mesh/Aiken vs original loan/dApp/landing/deploy work).
+- `frontend/README.md` (2026-12-11): CSP / no-secrets guidance (no secrets in
+  `VITE_*`, server-side proxy, GA only after consent, recommended Pages headers).
 - Provider guidance (2026-12-11): root `.env.example` and README recommend
   `DEMETER_API_KEY`; document Blockfrost shutdown dates (preprod **30 Dec 2026**,
   mainnet **31 Jan 2027**) and keep `BLOCKFROST_PROJECT_ID` as a temporary

@@ -138,3 +138,18 @@ gtag. Consent Mode v2 starts denied; the Google tag is injected only after
 `page_view` plus generic events `wallet_connected`, `offer_created`,
 `borrow_submitted`, `repay_submitted` — never wallet addresses, transaction
 hashes, or amounts.
+
+### CSP / no secrets
+
+- **Never put secrets in `VITE_*`.** Vite inlines those into the public bundle.
+  Chain keys (`DEMETER_API_KEY`, `BLOCKFROST_PROJECT_ID`) stay server-side on the
+  Pages Function / Vite proxy (`/api/blockfrost`). Mnemonics belong only in
+  gitignored operator env for deploy recipes — not in the dApp.
+- **Recommended Cloudflare Pages headers** (dashboard or `_headers`; not shipped
+  by default): a Content-Security-Policy that allows self scripts/styles, CIP-30
+  wallet injection, the same-origin `/api/blockfrost` proxy, and — only if GA is
+  enabled after consent — `https://www.googletagmanager.com` /
+  `https://www.google-analytics.com`. Prefer `default-src 'self'` with explicit
+  additions rather than a wide `*`. Also consider `Referrer-Policy: no-referrer`
+  and disabling framing (`X-Frame-Options: DENY` or CSP `frame-ancestors 'none'`).
+- GA loads **only after Accept**; until then no gtag network calls.
