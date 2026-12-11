@@ -3,6 +3,7 @@ import { useState } from "react";
 import { AnalyticsConsentBanner } from "./components/AnalyticsConsentBanner";
 import { ConnectWallet } from "./components/ConnectWallet";
 import { CreateOffer } from "./components/CreateOffer";
+import { GetTestCollateral } from "./components/GetTestCollateral";
 import { MarketList } from "./components/MarketList";
 import { MyLoans } from "./components/MyLoans";
 import { NetworkMismatchBanner } from "./components/NetworkMismatchBanner";
@@ -111,6 +112,7 @@ export default function App() {
             {tab === "market" ? <MarketList onBorrowed={bump} /> : null}
             {tab === "create" ? <CreateOffer onCreated={bump} /> : null}
             {tab === "mine" ? <MyLoans refreshKey={refreshKey} /> : null}
+            <GetTestCollateral />
           </>
         ) : null}
       </main>

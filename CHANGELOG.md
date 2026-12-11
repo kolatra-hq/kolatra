@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Preprod-only **Get test collateral** (2026-12-11): dApp panel mints a
+  `KolatraTestCollateral` CIP-25 NFT via `ForgeScript.withOneSignature` (Lace
+  recommended for signing); hidden on mainnet/preview. CLI:
+  `just mint-test-collateral` (MNEMONIC + provider key; refuses mainnet).
+  Black-box QA guide at root `QA.md` (Lace on Preprod).
+
 ### Changed
 
 - dApp shell layout (2026-12-11): flex column instead of 3-row grid so consent +

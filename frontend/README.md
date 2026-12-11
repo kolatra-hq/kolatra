@@ -42,7 +42,11 @@ Root helpers:
 ```bash
 just build-frontend
 just test-frontend
+just mint-test-collateral   # preprod-only NFT; MNEMONIC + provider key
 ```
+
+Connected on **preprod**, the dApp shows **Get test collateral** (mint
+`KolatraTestCollateral` via Lace). Hidden on mainnet/preview.
 
 ## Blockfrost proxy
 
