@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { clearClientAggregateMemoForTests } from "../lib/aggregate-api";
 import { clearHistoryCacheForTests, saveHistoryCache } from "../lib/history-cache";
 import { HistoryList } from "./HistoryList";
 
@@ -14,6 +15,7 @@ vi.mock("../hooks/useAppContext", () => ({
 describe("HistoryList", () => {
   beforeEach(() => {
     clearHistoryCacheForTests();
+    clearClientAggregateMemoForTests();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
     useAppMock.mockReturnValue({

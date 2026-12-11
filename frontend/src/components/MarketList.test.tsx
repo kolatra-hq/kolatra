@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { clearClientAggregateMemoForTests } from "../lib/aggregate-api";
 import { MarketList } from "./MarketList";
 
 const fetchMock = vi.fn();
@@ -22,6 +23,7 @@ vi.mock("../hooks/useAppContext", () => ({
 
 describe("MarketList", () => {
   beforeEach(() => {
+    clearClientAggregateMemoForTests();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockResolvedValue(

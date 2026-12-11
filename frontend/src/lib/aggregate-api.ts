@@ -115,34 +115,88 @@ export function offerRowToLoanUtxo(
   return { utxo, datum, lovelace: row.lovelace };
 }
 
-export async function fetchHistoryAggregate(
-  limit = 50,
-): Promise<HistoryAggregateResponse> {
-  const res = await fetch(`/api/history?limit=${limit}`, {
-    method: "GET",
-    headers: { accept: "application/json" },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw Object.assign(
-      new Error(text || `history ${res.status}`),
-      { status: res.status },
-    );
-  }
-  return (await res.json()) as HistoryAggregateResponse;
+/**
+ * Coalesce StrictMode double-mount / rapid remount into one GET.
+ * Keeps the promise memo for a short window after settle.
+ */
+const CLIENT_MEMO_MS = 2_500;
+type Memo<T> = { at: number; promise: Promise<T> };
+const historyMemo = new Map<number, Memo<HistoryAggregateResponse>>();
+let marketMemo: Memo<MarketAggregateResponse> | null = null;
+
+/** Test helper — drop client-side coalesce memos. */
+export function clearClientAggregateMemoForTests(): void {
+  historyMemo.clear();
+  marketMemo = null;
 }
 
-export async function fetchMarketAggregate(): Promise<MarketAggregateResponse> {
-  const res = await fetch("/api/market", {
-    method: "GET",
-    headers: { accept: "application/json" },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw Object.assign(
-      new Error(text || `market ${res.status}`),
-      { status: res.status },
-    );
+function alive<T>(memo: Memo<T> | null | undefined): memo is Memo<T> {
+  return Boolean(memo && Date.now() - memo.at < CLIENT_MEMO_MS);
+}
+
+export async function fetchHistoryAggregate(
+  limit = 50,
+  opts?: { bust?: boolean },
+): Promise<HistoryAggregateResponse> {
+  if (!opts?.bust) {
+    const existing = historyMemo.get(limit);
+    if (alive(existing)) return existing.promise;
   }
-  return (await res.json()) as MarketAggregateResponse;
+
+  const promise = (async () => {
+    const res = await fetch(`/api/history?limit=${limit}`, {
+      method: "GET",
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw Object.assign(
+        new Error(text || `history ${res.status}`),
+        { status: res.status },
+      );
+    }
+    return (await res.json()) as HistoryAggregateResponse;
+  })();
+
+  const memo: Memo<HistoryAggregateResponse> = { at: Date.now(), promise };
+  historyMemo.set(limit, memo);
+  try {
+    const body = await promise;
+    memo.at = Date.now();
+    return body;
+  } catch (err) {
+    historyMemo.delete(limit);
+    throw err;
+  }
+}
+
+export async function fetchMarketAggregate(opts?: {
+  bust?: boolean;
+}): Promise<MarketAggregateResponse> {
+  if (!opts?.bust && alive(marketMemo)) return marketMemo.promise;
+
+  const promise = (async () => {
+    const res = await fetch("/api/market", {
+      method: "GET",
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw Object.assign(
+        new Error(text || `market ${res.status}`),
+        { status: res.status },
+      );
+    }
+    return (await res.json()) as MarketAggregateResponse;
+  })();
+
+  marketMemo = { at: Date.now(), promise };
+  try {
+    const body = await promise;
+    marketMemo = { at: Date.now(), promise: Promise.resolve(body) };
+    return body;
+  } catch (err) {
+    marketMemo = null;
+    throw err;
+  }
 }

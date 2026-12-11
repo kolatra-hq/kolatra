@@ -52,12 +52,12 @@ export function HistoryList() {
     return true;
   }, [scriptHash]);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (bust = false) => {
     setLoading(true);
     setHardError(null);
     setNotice(null);
     try {
-      const body = await fetchHistoryAggregate(50);
+      const body = await fetchHistoryAggregate(50, { bust });
       const next = historyEventsFromAggregate(body);
       setEvents(next);
       saveHistoryCache(scriptHash, {
@@ -90,7 +90,7 @@ export function HistoryList() {
 
   useEffect(() => {
     applyCache();
-    void reload();
+    void reload(false);
   }, [applyCache, reload]);
 
   return (
@@ -106,7 +106,7 @@ export function HistoryList() {
         <button
           type="button"
           className="btn ghost"
-          onClick={() => void reload()}
+          onClick={() => void reload(true)}
           disabled={loading}
         >
           Refresh
