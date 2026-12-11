@@ -94,6 +94,35 @@ for (const utxo of utxos) {
 
 const actions = [];
 
+// Claim expired Active loans owned by the seed lender (e.g. 2-min demo offer)
+const tipMs = Date.now();
+for (const utxo of utxos) {
+  if (!utxo.output.plutusData) continue;
+  let datum;
+  try {
+    datum = decodeLoanDatum(utxo);
+  } catch {
+    continue;
+  }
+  if (datum.kind !== "Active") continue;
+  if (datum.lender !== lenderVkh) continue;
+  if (tipMs <= Number(datum.deadline)) continue;
+
+  console.log(
+    `claim_expired=${utxo.input.txHash.slice(0, 16)} deadline=${datum.deadline}`,
+  );
+  try {
+    const claimTx = await signAndSubmit(await loan.claim(wallet, utxo));
+    await waitForTx(provider, claimTx, address);
+    actions.push({ kind: "claim_expired", claimTx });
+    console.log(`tx_claim=${claimTx}`);
+  } catch (err) {
+    console.error(
+      `claim_skip=${utxo.input.txHash.slice(0, 16)} err=${String(err?.message || err).slice(0, 160)}`,
+    );
+  }
+}
+
 // Top up KOL offers under threshold
 for (const { utxo, datum } of ownOffers) {
   const isKol =
