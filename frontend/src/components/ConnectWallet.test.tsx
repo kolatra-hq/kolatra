@@ -15,12 +15,12 @@ vi.mock("../hooks/useAppContext", () => ({
 let mockState: Record<string, unknown>;
 
 describe("ConnectWallet", () => {
-  it("lists Lace first with Recommended, then connects", async () => {
+  it("lists Lace first with Recommended badge, then connects", async () => {
     const user = userEvent.setup();
     mockState = {
       wallets: [
         { id: "lace", name: "Lace", icon: "", recommended: true },
-        { id: "eternl", name: "Eternl", icon: "", recommended: true },
+        { id: "eternl", name: "Eternl", icon: "", recommended: false },
         { id: "nami", name: "Nami", icon: "", recommended: false },
       ],
       wallet: null,
@@ -35,10 +35,17 @@ describe("ConnectWallet", () => {
     };
     render(<ConnectWallet />);
     expect(screen.getByText("Connect wallet")).toBeInTheDocument();
-    const items = screen.getAllByRole("button");
+    expect(
+      screen.getByText(/Lace is recommended and tested/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Mesh/i)).toBeNull();
+    const items = screen
+      .getAllByRole("button")
+      .filter((b) => /lace|eternl|nami/i.test(b.textContent ?? ""));
     expect(items[0]).toHaveTextContent(/lace/i);
     expect(items[0]).toHaveTextContent(/recommended/i);
     expect(items[1]).toHaveTextContent(/eternl/i);
+    expect(items[1]).not.toHaveTextContent(/recommended/i);
     await user.click(screen.getByRole("button", { name: /lace/i }));
     expect(connect).toHaveBeenCalledWith("lace");
   });

@@ -9,6 +9,10 @@ export const ERR_WALLET_REJECTED =
 export const ERR_WRONG_NETWORK =
   "Wallet is on the wrong network. Switch to the network shown in the app header, then reconnect.";
 
+/** Prefer this exact preprod/mainnet copy when present on the error. */
+export const ERR_WALLET_ON_MAINNET_FOR_PREPROD =
+  "This wallet is on Mainnet. Switch it to Preprod and connect again.";
+
 export const ERR_INSUFFICIENT_COLLATERAL =
   "Collateral is below this offer’s minimum. Enter at least the minimum collateral and try again.";
 
@@ -82,6 +86,14 @@ export function formatWalletError(err: unknown): string {
     lower.includes("ratelimited")
   ) {
     return ERR_PROVIDER_RATE_LIMITED;
+  }
+
+  // Exact mainnet→preprod guard (before generic "mainnet"/"network" matching)
+  if (
+    text === ERR_WALLET_ON_MAINNET_FOR_PREPROD ||
+    (lower.includes("on mainnet") && lower.includes("preprod"))
+  ) {
+    return ERR_WALLET_ON_MAINNET_FOR_PREPROD;
   }
 
   // Wrong network

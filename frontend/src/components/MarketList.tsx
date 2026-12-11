@@ -181,7 +181,9 @@ export function MarketList({ onBorrowed }: Props) {
       {loading && offers.length === 0 ? (
         <p className="muted">Loading market…</p>
       ) : offers.length === 0 ? (
-        <p className="empty">No open offers on this Settings instance.</p>
+        <p className="empty">
+          No open offers yet. Create one from the Create offer tab.
+        </p>
       ) : (
         <div className="table-wrap">
           <table className="data-table">

@@ -88,24 +88,33 @@ async function stopPreview() {
   }
 }
 
-/** Minimal CIP-30 mocks: Lace immediate, Eternl after ~1s (async inject). */
-function installMockCardano() {
+const MAINNET_ERR =
+  "This wallet is on Mainnet. Switch it to Preprod and connect again.";
+
+/**
+ * CIP-30 mocks. mode: "preprod" (networkId 0 + addr_test) or "mainnet"
+ * (networkId 1 + addr1). Lace immediate; Eternl after ~1s.
+ */
+function installMockCardano(mode) {
   const ICON =
     "data:image/svg+xml," +
     encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect fill="%230033AD" width="32" height="32"/></svg>',
     );
-  // Enterprise testnet payment addresses (CIP-30 hex = Address.toBytes()).
-  const LACE_HEX =
-    "60aabbccddeeff00112233445566778899aabbccddeeff001122334455";
-  const ETERNL_HEX =
-    "6011223344556677889900aabbccddeeff11223344556677889900aabb";
-  // CBOR uint 5_000_000 lovelace
+  const isMain = mode === "mainnet";
+  // Enterprise payment address bytes (CIP-30 hex = Address.toBytes()).
+  const LACE_HEX = isMain
+    ? "61aabbccddeeff00112233445566778899aabbccddeeff001122334455"
+    : "60aabbccddeeff00112233445566778899aabbccddeeff001122334455";
+  const ETERNL_HEX = isMain
+    ? "6111223344556677889900aabbccddeeff11223344556677889900aabb"
+    : "6011223344556677889900aabbccddeeff11223344556677889900aabb";
+  const networkId = isMain ? 1 : 0;
   const BALANCE_HEX = "1a004c4b40";
 
   function makeApi(addrHex) {
     return {
-      getNetworkId: async () => 0,
+      getNetworkId: async () => networkId,
       getChangeAddress: async () => addrHex,
       getUsedAddresses: async () => [addrHex],
       getUnusedAddresses: async () => [],
@@ -147,7 +156,7 @@ async function main() {
     });
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.addInitScript(installMockCardano);
+    await page.addInitScript(installMockCardano, "preprod");
     await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
     await delay(settleMs);
 
@@ -248,6 +257,43 @@ async function main() {
 
     await assertConnect("wallet-item-lace");
     await assertConnect("wallet-item-eternl");
+
+    // Mainnet guard: Lace + Eternl both blocked (wallet-agnostic), stay disconnected.
+    const mainPage = await browser.newPage();
+    mainPage.on("pageerror", (err) => {
+      pageErrors.push(String(err?.message || err));
+    });
+    await mainPage.setViewportSize({ width: 1280, height: 800 });
+    await mainPage.addInitScript(installMockCardano, "mainnet");
+    await mainPage.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
+    await delay(settleMs);
+    await mainPage
+      .getByTestId("wallet-item-eternl")
+      .waitFor({ state: "visible", timeout: 8_000 })
+      .catch(() => {});
+
+    async function assertBlocked(walletTestId) {
+      await mainPage.getByTestId(walletTestId).click();
+      const err = mainPage.getByTestId("wallet-connect-error");
+      await err.waitFor({ state: "visible", timeout: 10_000 });
+      const text = (await err.innerText()).trim();
+      if (text !== MAINNET_ERR) {
+        fail(
+          `${walletTestId} expected mainnet error; got: ${JSON.stringify(text)}`,
+        );
+      }
+      const connected = await mainPage
+        .getByTestId("wallet-connected")
+        .isVisible()
+        .catch(() => false);
+      if (connected) {
+        fail(`${walletTestId} connected despite mainnet guard`);
+      }
+    }
+
+    await assertBlocked("wallet-item-lace");
+    await assertBlocked("wallet-item-eternl");
+    await mainPage.close();
 
     if (pageErrors.length > 0) {
       fail(`pageerror(s):\n- ${pageErrors.join("\n- ")}`);

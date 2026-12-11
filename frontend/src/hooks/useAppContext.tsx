@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -16,12 +17,12 @@ import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
 import { createProvider } from "../lib/provider";
 import { formatWalletError } from "../lib/wallet-errors";
 import {
+  assertWalletMatchesAppNetwork,
   connectWallet,
-  isWalletNetworkCompatible,
   listInstalledWallets,
+  subscribeWalletAccountChanges,
   WALLET_POLL_DURATION_MS,
   WALLET_POLL_INTERVAL_MS,
-  walletNetworkMismatchMessage,
   type InstalledWallet,
 } from "../lib/wallet";
 
@@ -51,7 +52,9 @@ type AppContextValue = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function lovelaceFromBalance(assets: { unit: string; quantity: string }[]): string {
+function lovelaceFromBalance(
+  assets: { unit: string; quantity: string }[],
+): string {
   const coin = assets.find((a) => a.unit === "lovelace");
   return coin?.quantity ?? "0";
 }
@@ -88,6 +91,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [walletNetworkId, setWalletNetworkId] = useState<number | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
+  const walletRef = useRef<BrowserWallet | null>(null);
 
   const refreshWallets = useCallback(async () => {
     try {
@@ -98,6 +102,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearConnectError = useCallback(() => setConnectError(null), []);
+
+  const clearSession = useCallback(() => {
+    walletRef.current = null;
+    setWallet(null);
+    setAddress(null);
+    setBalanceLovelace(null);
+    setKeyHash(null);
+    setWalletNetworkId(null);
+  }, []);
 
   // Extensions inject window.cardano asynchronously — poll briefly, then on focus.
   useEffect(() => {
@@ -126,61 +139,75 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshWallets]);
 
-  const networkMismatch = Boolean(
-    config &&
-      walletNetworkId !== null &&
-      !isWalletNetworkCompatible(walletNetworkId, config.network),
-  );
+  // Connected wallet must stay on the app network; refuse tx via canTransact=false.
+  const networkMismatch = false; // mismatches never stay "connected"
+  const networkMismatchMessage = null;
+  const canTransact = Boolean(wallet && address && !connectError);
 
-  const networkMismatchMessage =
-    networkMismatch && config
-      ? walletNetworkMismatchMessage(config.network)
-      : null;
-
-  const canTransact = Boolean(wallet && address && !networkMismatch);
-
-  const connect = useCallback(async (walletId: string) => {
-    setConnecting(true);
-    setConnectError(null);
+  const recheckConnectedNetwork = useCallback(async () => {
+    const enabled = walletRef.current;
+    if (!enabled) return;
+    const appNetwork = config?.network ?? "preprod";
     try {
-      const enabled = await connectWallet(walletId);
-      const [change, networkId, assets] = await Promise.all([
+      const [change, networkId] = await Promise.all([
         enabled.getChangeAddress(),
         enabled.getNetworkId(),
-        enabled.getBalance().catch(() => [] as { unit: string; quantity: string }[]),
       ]);
-      setWallet(enabled);
+      assertWalletMatchesAppNetwork(appNetwork, networkId, change);
       setAddress(change);
-      setBalanceLovelace(lovelaceFromBalance(assets));
-      setKeyHash(paymentKeyHash(change));
       setWalletNetworkId(networkId);
-      trackEvent(ANALYTICS_EVENTS.wallet_connected);
-      if (
-        config &&
-        !isWalletNetworkCompatible(networkId, config.network)
-      ) {
-        setConnectError(walletNetworkMismatchMessage(config.network));
-      }
+      setKeyHash(paymentKeyHash(change));
     } catch (err) {
-      setWallet(null);
-      setAddress(null);
-      setBalanceLovelace(null);
-      setKeyHash(null);
-      setWalletNetworkId(null);
+      clearSession();
       setConnectError(formatWalletError(err));
-    } finally {
-      setConnecting(false);
     }
-  }, [config]);
+  }, [clearSession, config?.network]);
+
+  useEffect(() => {
+    if (!wallet) return;
+    return subscribeWalletAccountChanges(wallet, () => {
+      void recheckConnectedNetwork();
+    });
+  }, [wallet, recheckConnectedNetwork]);
+
+  const connect = useCallback(
+    async (walletId: string) => {
+      setConnecting(true);
+      setConnectError(null);
+      try {
+        const enabled = await connectWallet(walletId);
+        const [change, networkId, assets] = await Promise.all([
+          enabled.getChangeAddress(),
+          enabled.getNetworkId(),
+          enabled
+            .getBalance()
+            .catch(() => [] as { unit: string; quantity: string }[]),
+        ]);
+        // Guard before committing session — stay disconnected on mismatch.
+        // Default preprod when public Settings env is missing (local preview).
+        const appNetwork = config?.network ?? "preprod";
+        assertWalletMatchesAppNetwork(appNetwork, networkId, change);
+        walletRef.current = enabled;
+        setWallet(enabled);
+        setAddress(change);
+        setBalanceLovelace(lovelaceFromBalance(assets));
+        setKeyHash(paymentKeyHash(change));
+        setWalletNetworkId(networkId);
+        trackEvent(ANALYTICS_EVENTS.wallet_connected);
+      } catch (err) {
+        clearSession();
+        setConnectError(formatWalletError(err));
+      } finally {
+        setConnecting(false);
+      }
+    },
+    [clearSession, config],
+  );
 
   const disconnect = useCallback(() => {
-    setWallet(null);
-    setAddress(null);
-    setBalanceLovelace(null);
-    setKeyHash(null);
-    setWalletNetworkId(null);
+    clearSession();
     setConnectError(null);
-  }, []);
+  }, [clearSession]);
 
   const value: AppContextValue = {
     config,

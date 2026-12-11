@@ -354,7 +354,9 @@ export function MyLoans({ refreshKey = 0 }: Props) {
         <div>
           <h3>As lender — open offers</h3>
           {myOffers.length === 0 ? (
-            <p className="muted">No open offers.</p>
+            <p className="muted">
+              No open offers yet. Create one from the Create offer tab.
+            </p>
           ) : (
             <ul className="loan-list">
               {myOffers.map((item) => {

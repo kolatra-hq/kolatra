@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- dApp wallet network guard (2026-12-11): after `enable()`, require matching
+  CIP-30 `getNetworkId()` **and** bech32 prefix (`addr1` / `addr_test1`) for
+  `VITE_CARDANO_NETWORK`; mainnet wallets stay disconnected with
+  “This wallet is on Mainnet. Switch it to Preprod and connect again.”
+  (wallet-agnostic — Lace, Eternl, any CIP-30); re-check on account-change
+  hooks when present; `canTransact` refuses builds on mismatch; market empty
+  copy points to Create offer; Lace alone is Recommended; prod smoke blocks
+  mainnet Lace + Eternl mocks.
 - dApp CIP-30 wallet connect (2026-12-11): poll `getAvailableWallets` (~300ms
   for ~3s) plus focus/Retry so late-injected extensions (Eternl+) appear;
   surface enable() failures and wrong-network as visible errors (Mesh previously

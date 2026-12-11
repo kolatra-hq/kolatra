@@ -5,7 +5,7 @@ hash below is taken from [`deployments/preprod.json`](../deployments/preprod.jso
 (never invent hashes). Claim and Cancel are omitted: they are not recorded in
 that file.
 
-**Prerequisites:** Lace or Eternl on Preprod, faucet tADA, and a server-side
+**Prerequisites:** CIP-30 wallet on Preprod (Lace recommended and tested), faucet tADA, and a server-side
 `DEMETER_API_KEY` (recommended) or temporary `BLOCKFROST_PROJECT_ID` in
 `.env.local` — see [README Try it](../README.md#try-it).
 
