@@ -13,11 +13,9 @@ import { useApp } from "./hooks/useAppContext";
 type Tab = "market" | "history" | "create" | "mine";
 
 export default function App() {
-  const { config, configErrors, address, networkMismatchMessage } = useApp();
+  const { config, configErrors, address, networkMismatchMessage, listRefreshKey } =
+    useApp();
   const [tab, setTab] = useState<Tab>("market");
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  const bump = () => setRefreshKey((n) => n + 1);
   const network = config?.network ?? "preprod";
 
   useEffect(() => {
@@ -108,13 +106,13 @@ export default function App() {
                 ))}
             </nav>
 
-            {tab === "market" ? <MarketList onBorrowed={bump} /> : null}
-            {tab === "history" ? <HistoryList /> : null}
-            {address && tab === "create" ? (
-              <CreateOffer onCreated={bump} />
+            {tab === "market" ? <MarketList /> : null}
+            {tab === "history" ? (
+              <HistoryList refreshKey={listRefreshKey} />
             ) : null}
+            {address && tab === "create" ? <CreateOffer /> : null}
             {address && tab === "mine" ? (
-              <MyLoans refreshKey={refreshKey} />
+              <MyLoans refreshKey={listRefreshKey} />
             ) : null}
             <GetTestCollateral />
           </>

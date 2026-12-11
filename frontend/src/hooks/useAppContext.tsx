@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
@@ -14,8 +15,19 @@ import { LoanContract, paymentKeyHash } from "kolatra-off-chain";
 
 import { configIssues, loadConfig, type AppConfig } from "../config";
 import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
+import {
+  readChainLovelace,
+  wrapWalletChainUtxos,
+} from "../lib/chain-utxos";
+import {
+  INITIAL_OPTIMISTIC_STATE,
+  optimisticReducer,
+  type OptimisticState,
+  type PendingTxKind,
+} from "../lib/optimistic-ui";
 import { createProvider } from "../lib/provider";
 import { formatWalletError } from "../lib/wallet-errors";
+import { waitUntilTxOnChain } from "../lib/wait-tx";
 import {
   assertWalletMatchesAppNetwork,
   connectWallet,
@@ -47,17 +59,26 @@ type AppContextValue = {
   connect: (walletId: string) => Promise<void>;
   disconnect: () => void;
   refreshWallets: () => Promise<void>;
+  /** Re-read header balance from on-chain UTxOs (proxy `?fresh=1`). */
+  refreshBalance: () => Promise<void>;
+  /** Bumps when lists should reload with `?fresh=1`. */
+  listRefreshKey: number;
+  /** Optimistic offer removals / My loans pending marks. */
+  optimistic: OptimisticState;
+  /**
+   * After a successful submit: optimistic update, cache-busting list refresh,
+   * balance refresh, poll until on-chain (~2 min), then clear pending.
+   */
+  afterSubmit: (args: {
+    txHash: string;
+    kind: PendingTxKind;
+    offerKey?: string;
+    loanKey?: string;
+  }) => Promise<void>;
   clearConnectError: () => void;
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
-
-function lovelaceFromBalance(
-  assets: { unit: string; quantity: string }[],
-): string {
-  const coin = assets.find((a) => a.unit === "lovelace");
-  return coin?.quantity ?? "0";
-}
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const configErrors = useMemo(() => configIssues(), []);
@@ -91,7 +112,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [walletNetworkId, setWalletNetworkId] = useState<number | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [listRefreshKey, setListRefreshKey] = useState(0);
+  const [optimistic, dispatchOptimistic] = useReducer(
+    optimisticReducer,
+    INITIAL_OPTIMISTIC_STATE,
+  );
   const walletRef = useRef<BrowserWallet | null>(null);
+  const providerRef = useRef<BlockfrostProvider | null>(null);
+  providerRef.current = provider;
+  const pollAbortRef = useRef<AbortController | null>(null);
 
   const refreshWallets = useCallback(async () => {
     try {
@@ -111,6 +140,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setKeyHash(null);
     setWalletNetworkId(null);
   }, []);
+
+  const refreshBalance = useCallback(async () => {
+    const enabled = walletRef.current;
+    if (!enabled) {
+      setBalanceLovelace(null);
+      return;
+    }
+    // Chain via proxy — never CIP-30 alone (Lace may retain spent UTxOs).
+    const lovelace = await readChainLovelace(enabled, { fresh: true });
+    if (lovelace !== null) {
+      setBalanceLovelace(lovelace.toString());
+    }
+  }, []);
+
+  const bumpLists = useCallback(() => {
+    setListRefreshKey((n) => n + 1);
+  }, []);
+
+  const afterSubmit = useCallback(
+    async (args: {
+      txHash: string;
+      kind: PendingTxKind;
+      offerKey?: string;
+      loanKey?: string;
+    }) => {
+      dispatchOptimistic({
+        type: "submitted",
+        txHash: args.txHash,
+        kind: args.kind,
+        offerKey: args.offerKey,
+        loanKey: args.loanKey,
+      });
+      bumpLists();
+      await refreshBalance();
+
+      pollAbortRef.current?.abort();
+      const ac = new AbortController();
+      pollAbortRef.current = ac;
+      const prov = providerRef.current;
+      if (!prov) {
+        dispatchOptimistic({ type: "timeout", txHash: args.txHash });
+        bumpLists();
+        await refreshBalance();
+        return;
+      }
+
+      const result = await waitUntilTxOnChain(prov, args.txHash, {
+        signal: ac.signal,
+        onPoll: async () => {
+          bumpLists();
+          await refreshBalance();
+        },
+      });
+      if (result === "aborted") return;
+      dispatchOptimistic({
+        type: result === "confirmed" ? "confirmed" : "timeout",
+        txHash: args.txHash,
+      });
+      bumpLists();
+      await refreshBalance();
+    },
+    [bumpLists, refreshBalance],
+  );
 
   // Extensions inject window.cardano asynchronously — poll briefly, then on focus.
   useEffect(() => {
@@ -157,11 +249,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAddress(change);
       setWalletNetworkId(networkId);
       setKeyHash(paymentKeyHash(change));
+      await refreshBalance();
     } catch (err) {
       clearSession();
       setConnectError(formatWalletError(err));
     }
-  }, [clearSession, config?.network]);
+  }, [clearSession, config?.network, refreshBalance]);
 
   useEffect(() => {
     if (!wallet) return;
@@ -176,23 +269,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setConnectError(null);
       try {
         const enabled = await connectWallet(walletId);
-        const [change, networkId, assets] = await Promise.all([
+        const [change, networkId] = await Promise.all([
           enabled.getChangeAddress(),
           enabled.getNetworkId(),
-          enabled
-            .getBalance()
-            .catch(() => [] as { unit: string; quantity: string }[]),
         ]);
         // Guard before committing session — stay disconnected on mismatch.
         // Default preprod when public Settings env is missing (local preview).
         const appNetwork = config?.network ?? "preprod";
         assertWalletMatchesAppNetwork(appNetwork, networkId, change);
-        walletRef.current = enabled;
-        setWallet(enabled);
+        // Coin selection must not see CIP-30 stale (already-spent) UTxOs.
+        const filtered = wrapWalletChainUtxos(enabled, { fresh: true });
+        walletRef.current = filtered;
+        setWallet(filtered);
         setAddress(change);
-        setBalanceLovelace(lovelaceFromBalance(assets));
         setKeyHash(paymentKeyHash(change));
         setWalletNetworkId(networkId);
+        const lovelace = await readChainLovelace(filtered, { fresh: true });
+        setBalanceLovelace(lovelace !== null ? lovelace.toString() : null);
         trackEvent(ANALYTICS_EVENTS.wallet_connected);
       } catch (err) {
         clearSession();
@@ -205,6 +298,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const disconnect = useCallback(() => {
+    pollAbortRef.current?.abort();
+    dispatchOptimistic({ type: "clear_all" });
     clearSession();
     setConnectError(null);
   }, [clearSession]);
@@ -228,6 +323,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     connect,
     disconnect,
     refreshWallets,
+    refreshBalance,
+    listRefreshKey,
+    optimistic,
+    afterSubmit,
     clearConnectError,
   };
 

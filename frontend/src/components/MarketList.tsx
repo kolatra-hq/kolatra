@@ -18,12 +18,12 @@ import {
   formatDuration,
   parseAda,
 } from "../lib/format";
+import {
+  applyOptimisticOffers,
+  offerKeyOf,
+} from "../lib/optimistic-ui";
 import { assertBorrowNotPaused } from "../lib/settings-pause";
 import { formatWalletError } from "../lib/wallet-errors";
-
-type Props = {
-  onBorrowed?: () => void;
-};
 
 type PendingBorrow = {
   id: string;
@@ -31,8 +31,19 @@ type PendingBorrow = {
   collateral: bigint;
 };
 
-export function MarketList({ onBorrowed }: Props) {
-  const { config, contract, provider, wallet, address, canTransact } = useApp();
+export function MarketList() {
+  const {
+    config,
+    contract,
+    provider,
+    wallet,
+    address,
+    canTransact,
+    refreshBalance,
+    listRefreshKey,
+    optimistic,
+    afterSubmit,
+  } = useApp();
   const network = config?.network ?? "preprod";
   const [offers, setOffers] = useState<MarketOfferRow[]>([]);
   const [loanAddress, setLoanAddress] = useState("");
@@ -43,11 +54,13 @@ export function MarketList({ onBorrowed }: Props) {
   const [pending, setPending] = useState<PendingBorrow | null>(null);
   const [lastTx, setLastTx] = useState<string | null>(null);
 
+  const visibleOffers = applyOptimisticOffers(offers, optimistic);
+
   const reload = useCallback(async (bust = false) => {
     setLoading(true);
     setError(null);
     try {
-      const body = await fetchMarketAggregate({ bust });
+      const body = await fetchMarketAggregate({ bust, fresh: bust });
       setOffers(marketOffersFromAggregate(body));
       setLoanAddress(body.loanAddress);
       if (body.stale) {
@@ -61,8 +74,8 @@ export function MarketList({ onBorrowed }: Props) {
   }, []);
 
   useEffect(() => {
-    void reload(false);
-  }, [reload]);
+    void reload(listRefreshKey > 0);
+  }, [reload, listRefreshKey]);
 
   const prepareBorrow = (row: MarketOfferRow) => {
     if (!canTransact) {
@@ -125,11 +138,19 @@ export function MarketList({ onBorrowed }: Props) {
       );
       await builtTx.sign();
       await builtTx.submit();
+      const offerKey = offerKeyOf(
+        pending.row.txHash,
+        pending.row.outputIndex,
+      );
       setLastTx(builtTx.txHash);
       setPending(null);
       trackEvent(ANALYTICS_EVENTS.borrow_submitted);
-      onBorrowed?.();
-      await reload();
+      // Optimistic remove + ?fresh=1 lists + balance + poll until on-chain.
+      void afterSubmit({
+        txHash: builtTx.txHash,
+        kind: "borrow",
+        offerKey,
+      });
     } catch (err) {
       setError(formatWalletError(err));
     } finally {
@@ -147,7 +168,15 @@ export function MarketList({ onBorrowed }: Props) {
             borrow against collateral.
           </p>
         </div>
-        <button type="button" className="btn ghost" onClick={() => void reload(true)} disabled={loading}>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => {
+            void reload(true);
+            void refreshBalance();
+          }}
+          disabled={loading}
+        >
           Refresh
         </button>
       </header>
@@ -210,9 +239,9 @@ export function MarketList({ onBorrowed }: Props) {
         </div>
       ) : null}
 
-      {loading && offers.length === 0 ? (
+      {loading && visibleOffers.length === 0 ? (
         <p className="muted">Loading market…</p>
-      ) : offers.length === 0 ? (
+      ) : visibleOffers.length === 0 ? (
         <p className="empty">
           No open offers yet. Create one from the Create offer tab.
         </p>
@@ -230,7 +259,7 @@ export function MarketList({ onBorrowed }: Props) {
               </tr>
             </thead>
             <tbody>
-              {offers.map((item) => {
+              {visibleOffers.map((item) => {
                 const id = `${item.txHash}#${item.outputIndex}`;
                 return (
                   <tr key={id} data-testid="offer-row">

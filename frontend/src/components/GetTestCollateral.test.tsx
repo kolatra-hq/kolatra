@@ -25,6 +25,7 @@ describe("GetTestCollateral", () => {
       provider: {},
       canTransact: true,
       address: "addr_test1…",
+      afterSubmit: vi.fn(),
     });
     render(<GetTestCollateral />);
     expect(screen.getByTestId("get-test-collateral")).toBeInTheDocument();
@@ -42,6 +43,7 @@ describe("GetTestCollateral", () => {
       provider: {},
       canTransact: false,
       address: null,
+      afterSubmit: vi.fn(),
     });
     render(<GetTestCollateral />);
     expect(screen.getByTestId("mint-connect-hint")).toBeInTheDocument();

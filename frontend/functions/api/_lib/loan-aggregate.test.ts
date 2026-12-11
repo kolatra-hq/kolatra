@@ -408,6 +408,14 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
     );
     expect(second.headers.get("X-Kolatra-Aggregate")).toBe("HIT");
     expect(upstreamCalls).toBe(callsAfterMiss);
+
+    // ?fresh=1 bypasses aggregate HIT (may still use per-path upstream cache).
+    const third = await handleHistoryAggregate(
+      new Request("https://app.example/api/history?fresh=1"),
+      baseEnv(),
+      opts,
+    );
+    expect(third.headers.get("X-Kolatra-Aggregate")).toBe("MISS");
   });
 
   it("serves STALE / LAST_GOOD on upstream error; friendly 503 with no last-good", async () => {

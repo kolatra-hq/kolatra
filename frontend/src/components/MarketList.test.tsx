@@ -18,6 +18,14 @@ vi.mock("../hooks/useAppContext", () => ({
     wallet: null,
     address: null,
     canTransact: false,
+    refreshBalance: vi.fn(),
+    listRefreshKey: 0,
+    optimistic: {
+      removedOfferKeys: [],
+      pendingLoanKeys: [],
+      pending: [],
+    },
+    afterSubmit: vi.fn(),
   }),
 }));
 

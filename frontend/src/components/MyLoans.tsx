@@ -22,6 +22,10 @@ import {
   formatDeadline,
   formatDuration,
 } from "../lib/format";
+import {
+  isLoanPending,
+  offerKeyOf,
+} from "../lib/optimistic-ui";
 import { formatWalletError } from "../lib/wallet-errors";
 
 type Props = {
@@ -60,7 +64,17 @@ async function chainTipMs(
 }
 
 export function MyLoans({ refreshKey = 0 }: Props) {
-  const { config, contract, provider, wallet, keyHash, canTransact } = useApp();
+  const {
+    config,
+    contract,
+    provider,
+    wallet,
+    keyHash,
+    canTransact,
+    refreshBalance,
+    optimistic,
+    afterSubmit,
+  } = useApp();
   const network = config?.network ?? "preprod";
   const [myOffers, setMyOffers] = useState<LoanUtxo<OfferDatum>[]>([]);
   const [asBorrower, setAsBorrower] = useState<LoanUtxo<ActiveDatum>[]>([]);
@@ -117,10 +131,14 @@ export function MyLoans({ refreshKey = 0 }: Props) {
     setBusy(id);
     setError(null);
     try {
+      let txHash = "";
+      let kind: "repay" | "claim" | "cancel" = pending.kind;
+      let offerKey: string | undefined;
       if (pending.kind === "repay") {
         const built = await contract.repay(wallet, pending.item.utxo);
         await built.sign();
         await built.submit();
+        txHash = built.txHash;
         setLastResult({
           state: "repaid",
           txHash: built.txHash,
@@ -131,6 +149,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
         const built = await contract.claim(wallet, pending.item.utxo);
         await built.sign();
         await built.submit();
+        txHash = built.txHash;
         setLastResult({
           state: "claimable",
           txHash: built.txHash,
@@ -140,6 +159,11 @@ export function MyLoans({ refreshKey = 0 }: Props) {
         const built = await contract.cancel(wallet, pending.item.utxo);
         await built.sign();
         await built.submit();
+        txHash = built.txHash;
+        offerKey = offerKeyOf(
+          pending.item.utxo.input.txHash,
+          pending.item.utxo.input.outputIndex,
+        );
         setLastResult({
           state: "cancelled",
           txHash: built.txHash,
@@ -147,7 +171,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
         });
       }
       setPending(null);
-      await reload();
+      void afterSubmit({ txHash, kind, offerKey, loanKey: id });
     } catch (err) {
       setError(formatWalletError(err));
     } finally {
@@ -175,7 +199,15 @@ export function MyLoans({ refreshKey = 0 }: Props) {
           <h2>My loans</h2>
           <p>Repay as borrower; claim or cancel as lender.</p>
         </div>
-        <button type="button" className="btn ghost" onClick={() => void reload()} disabled={loading}>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => {
+            void reload();
+            void refreshBalance();
+          }}
+          disabled={loading}
+        >
           Refresh
         </button>
       </header>
@@ -255,12 +287,19 @@ export function MyLoans({ refreshKey = 0 }: Props) {
       <div className="stack">
         <div>
           <h3>As borrower</h3>
-          {asBorrower.length === 0 ? (
+          {asBorrower.filter(
+            (item) =>
+              !isLoanPending(
+                optimistic,
+                `repay-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`,
+              ),
+          ).length === 0 ? (
             <p className="muted">No active loans as borrower.</p>
           ) : (
             <ul className="loan-list">
               {asBorrower.map((item) => {
                 const id = `repay-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`;
+                if (isLoanPending(optimistic, id)) return null;
                 const quote = estimateOwed(item.datum, tipMs);
                 const state = classifyLoanState(item.datum, tipMs, "borrower");
                 return (
@@ -303,12 +342,19 @@ export function MyLoans({ refreshKey = 0 }: Props) {
             After the loan deadline, Claim unlocks here so you can take the
             locked collateral. Before then the button stays disabled.
           </p>
-          {asLender.length === 0 ? (
+          {asLender.filter(
+            (item) =>
+              !isLoanPending(
+                optimistic,
+                `claim-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`,
+              ),
+          ).length === 0 ? (
             <p className="muted">No active loans as lender.</p>
           ) : (
             <ul className="loan-list">
               {asLender.map((item) => {
                 const id = `claim-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`;
+                if (isLoanPending(optimistic, id)) return null;
                 const claimable = tipMs > item.datum.deadline;
                 const state = classifyLoanState(item.datum, tipMs, "lender");
                 return (
@@ -353,7 +399,17 @@ export function MyLoans({ refreshKey = 0 }: Props) {
 
         <div>
           <h3>As lender — open offers</h3>
-          {myOffers.length === 0 ? (
+          {myOffers.filter((item) => {
+            const key = offerKeyOf(
+              item.utxo.input.txHash,
+              item.utxo.input.outputIndex,
+            );
+            const id = `cancel-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`;
+            return (
+              !optimistic.removedOfferKeys.includes(key) &&
+              !isLoanPending(optimistic, id)
+            );
+          }).length === 0 ? (
             <p className="muted">
               No open offers yet. Create one from the Create offer tab.
             </p>
@@ -361,6 +417,16 @@ export function MyLoans({ refreshKey = 0 }: Props) {
             <ul className="loan-list">
               {myOffers.map((item) => {
                 const id = `cancel-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`;
+                const key = offerKeyOf(
+                  item.utxo.input.txHash,
+                  item.utxo.input.outputIndex,
+                );
+                if (
+                  optimistic.removedOfferKeys.includes(key) ||
+                  isLoanPending(optimistic, id)
+                ) {
+                  return null;
+                }
                 return (
                   <li key={id} className="loan-row" data-testid="lender-offer">
                     <div>

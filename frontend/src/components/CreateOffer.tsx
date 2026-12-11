@@ -7,10 +7,6 @@ import { cardanoscanTxUrl } from "../lib/explorer";
 import { formatAda, formatApr, formatDuration, parseAda } from "../lib/format";
 import { formatWalletError } from "../lib/wallet-errors";
 
-type Props = {
-  onCreated?: () => void;
-};
-
 type PendingOffer = {
   principal: bigint;
   rateBps: bigint;
@@ -18,8 +14,8 @@ type PendingOffer = {
   minCollateral: bigint;
 };
 
-export function CreateOffer({ onCreated }: Props) {
-  const { config, contract, wallet, canTransact } = useApp();
+export function CreateOffer() {
+  const { config, contract, wallet, canTransact, afterSubmit } = useApp();
   const network = config?.network ?? "preprod";
   const [principalAda, setPrincipalAda] = useState("5");
   const [aprPercent, setAprPercent] = useState("10");
@@ -68,7 +64,7 @@ export function CreateOffer({ onCreated }: Props) {
       setOkTx(built.txHash);
       setPending(null);
       trackEvent(ANALYTICS_EVENTS.offer_created);
-      onCreated?.();
+      void afterSubmit({ txHash: built.txHash, kind: "offer" });
     } catch (err) {
       setError(formatWalletError(err));
     } finally {

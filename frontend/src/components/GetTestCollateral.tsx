@@ -13,7 +13,8 @@ import { formatWalletError } from "../lib/wallet-errors";
  * Compact footer-style strip — not a full panel.
  */
 export function GetTestCollateral() {
-  const { config, wallet, provider, canTransact, address } = useApp();
+  const { config, wallet, provider, canTransact, address, afterSubmit } =
+    useApp();
   const network = config?.network ?? "preprod";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export function GetTestCollateral() {
         network,
       });
       setOkTx(result.txHash);
+      void afterSubmit({ txHash: result.txHash, kind: "mint" });
     } catch (err) {
       setError(formatWalletError(err));
     } finally {

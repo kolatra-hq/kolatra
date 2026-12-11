@@ -8,6 +8,7 @@ vi.mock("../hooks/useAppContext", () => ({
     contract: {},
     wallet: null,
     canTransact: false,
+    afterSubmit: vi.fn(),
   }),
 }));
 
