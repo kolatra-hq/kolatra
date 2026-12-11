@@ -30,10 +30,13 @@ function formatBlockTime(unixSec: number): string {
   });
 }
 
-/** Offer stores min_fill (lovelace); Active events store native collateral qty. */
+/**
+ * Offer / Cancelled store min_fill (lovelace). Active-derived events
+ * (Borrowed / Repaid / Claimed) store native collateral qty.
+ */
 export function formatHistoryCollateral(e: HistoryEvent): string {
   if (e.collateral == null) return "—";
-  if (e.type === "Offer") {
+  if (e.type === "Offer" || e.type === "Cancelled") {
     return `Min fill ${formatAda(e.collateral)}`;
   }
   const asset = formatAssetName(e.collateralName);
