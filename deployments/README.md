@@ -24,7 +24,7 @@ Also mirrored in the root [`README.md`](../README.md) **Preprod deployment** tab
 | Settings NFT UTxO | `3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536#0` |
 | Settings launch tx | [`3e320bbb…2536`](https://preprod.cardanoscan.io/transaction/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536) · [cexplorer](https://preprod.cexplorer.io/tx/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536) |
 | Seed UTxO | `d1144113a745a18b6c9f7f639e84c922fe556a5e404f923cf1d65fd3c65a1dc0#0` |
-| Legacy v1 loan address | `addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0` (repay/claim only) |
+| Legacy v1 loan address (retired) | `addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0` — abandoned; app is v2-only |
 
 ### Lifecycle (v2)
 

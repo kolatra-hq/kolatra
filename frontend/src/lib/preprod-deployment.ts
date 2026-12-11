@@ -1,6 +1,7 @@
 /**
  * Public preprod script refs — single source mirrored from
  * `deployments/preprod.json`. Unit test fails if these drift.
+ * App reads **v2 only** (native-asset collateral).
  */
 export const PREPROD_DEPLOYMENT = {
   network: "preprod",
@@ -14,14 +15,7 @@ export const PREPROD_DEPLOYMENT = {
     scriptHash: "45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e",
     address: "addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy",
   },
-  /** Legacy v1 loan script (ADA collateral) — repay/claim + history only. */
-  legacyLoan: {
-    scriptHash: "b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936",
-    address: "addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0",
-  },
 } as const;
 
 /** @deprecated Use PREPROD_DEPLOYMENT.loan — kept for call-site clarity. */
 export const PREPROD_LOAN_DEFAULTS = PREPROD_DEPLOYMENT.loan;
-
-export const PREPROD_LEGACY_LOAN_DEFAULTS = PREPROD_DEPLOYMENT.legacyLoan;

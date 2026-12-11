@@ -1,9 +1,7 @@
 import type { UTxO } from "@meshsdk/core";
 import {
   decodeLoanDatum,
-  decodeLegacyActiveDatum,
   interest,
-  legacyActiveAsV2Shape,
   LOAN_VALIDITY_FROM_SKEW_MS,
   LoanContract,
   lovelaceOf,
@@ -18,60 +16,29 @@ export type LoanUtxo<T extends LoanDatum = LoanDatum> = {
   utxo: UTxO;
   datum: T;
   lovelace: bigint;
-  /** v1 Active loans locked at the legacy script address. */
-  protocol: "v1" | "v2";
 };
 
 export async function fetchLoanUtxos(
   contract: LoanContract,
   provider: { fetchAddressUTxOs: (address: string) => Promise<UTxO[]> },
-  opts?: { legacyAddress?: string },
 ): Promise<LoanUtxo[]> {
   const { address } = contract.getScripts();
-  const addresses = [address];
-  if (opts?.legacyAddress && opts.legacyAddress !== address) {
-    addresses.push(opts.legacyAddress);
-  }
-
+  const utxos = await provider.fetchAddressUTxOs(address);
   const out: LoanUtxo[] = [];
-  for (const addr of addresses) {
-    const utxos = await provider.fetchAddressUTxOs(addr);
-    const isLegacyAddr = Boolean(
-      opts?.legacyAddress && addr === opts.legacyAddress,
-    );
-    for (const utxo of utxos) {
-      if (!utxo.output.plutusData) continue;
-      try {
-        if (isLegacyAddr) {
-          const legacy = decodeLegacyActiveDatum(utxo);
-          out.push({
-            utxo,
-            datum: legacyActiveAsV2Shape(legacy),
-            lovelace: lovelaceOf(utxo),
-            protocol: "v1",
-          });
-          continue;
-        }
-        const datum = decodeLoanDatum(utxo);
-        out.push({
-          utxo,
-          datum,
-          lovelace: lovelaceOf(utxo),
-          protocol: "v2",
-        });
-      } catch {
-        // Ignore non-loan / undecodable datums at the script address.
-      }
+  for (const utxo of utxos) {
+    if (!utxo.output.plutusData) continue;
+    try {
+      const datum = decodeLoanDatum(utxo);
+      out.push({ utxo, datum, lovelace: lovelaceOf(utxo) });
+    } catch {
+      // Ignore non-loan datums at the script address.
     }
   }
   return out;
 }
 
 export function filterOffers(loans: LoanUtxo[]): LoanUtxo<OfferDatum>[] {
-  return loans.filter(
-    (l): l is LoanUtxo<OfferDatum> =>
-      l.protocol === "v2" && l.datum.kind === "Offer",
-  );
+  return loans.filter((l): l is LoanUtxo<OfferDatum> => l.datum.kind === "Offer");
 }
 
 export function filterActives(loans: LoanUtxo[]): LoanUtxo<ActiveDatum>[] {

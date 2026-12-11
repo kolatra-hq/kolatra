@@ -101,11 +101,12 @@ The `loan` validator is parameterised by the settings NFT
   one block — the second tx fails; the dApp refreshes and retries against the
   continuing Offer. Same-block atomic multi-fill is future work.
 
-## Legacy v1
+## Legacy v1 (retired)
 
-v1 used ADA collateral and full-fill Borrow only. Existing v1 Active loans
-remain spendable at the legacy loan script address for **Repay** / **Claim**.
-New Offers use the v2 script address only.
+v1 used ADA collateral and full-fill Borrow only. The preprod v1 loan script
+address is **retired**; the dApp and `/api/market` / `/api/history` read **v2
+only**. Any remaining v1 UTxOs are abandoned (no app support). See
+`deployments/preprod.json` `legacyLoan` for the historical address.
 
 ## Threat model
 

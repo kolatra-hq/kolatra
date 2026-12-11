@@ -188,20 +188,6 @@ export function termsFromLoanDatum(data: unknown): LoanTerms {
       collateralName: asset.name,
     };
   }
-  // v1 Offer: lender, principal, rate, duration, min_collateral (ADA)
-  if (index === 0 && fields.length === 5) {
-    return {
-      kind: "Offer",
-      principal: fieldInt(fields, 1),
-      rateBps: fieldInt(fields, 2),
-      durationMs: fieldInt(fields, 3),
-      collateral: fieldInt(fields, 4),
-      priceNum: null,
-      priceDen: null,
-      collateralPolicy: null,
-      collateralName: null,
-    };
-  }
   // v2 Active: …, collateral asset, collateral_qty
   if (index === 1 && fields.length >= 8) {
     const start = fieldInt(fields, 4);
@@ -221,26 +207,6 @@ export function termsFromLoanDatum(data: unknown): LoanTerms {
       priceDen: null,
       collateralPolicy: asset.policy,
       collateralName: asset.name,
-    };
-  }
-  // v1 Active: …, collateral lovelace
-  if (index === 1 && fields.length === 7) {
-    const start = fieldInt(fields, 4);
-    const deadline = fieldInt(fields, 5);
-    const durationMs =
-      start != null && deadline != null && deadline >= start
-        ? deadline - start
-        : null;
-    return {
-      kind: "Active",
-      principal: fieldInt(fields, 2),
-      rateBps: fieldInt(fields, 3),
-      durationMs,
-      collateral: fieldInt(fields, 6),
-      priceNum: null,
-      priceDen: null,
-      collateralPolicy: null,
-      collateralName: null,
     };
   }
   return EMPTY_TERMS;
