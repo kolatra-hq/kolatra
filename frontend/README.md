@@ -9,6 +9,7 @@ and refuses to connect on mismatch (e.g. mainnet wallet → preprod dApp).
 
 Chain reads/submits go through a **same-origin Blockfrost proxy**
 (`functions/api/blockfrost/[[path]].ts`) so the project id stays server-side.
+Local `just frontend` / Vite uses the same GET TTL rules via an in-memory LRU (`blockfrost-cache.ts`).
 
 ## Requirements
 
