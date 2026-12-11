@@ -56,7 +56,8 @@ Connected on **preprod**, the dApp shows **Get test collateral** (mint
 | Pages / Vite **secret** (preferred) | `DEMETER_API_KEY` | Server-only. Upstream `https://<key>.cardano-<network>.blockfrost-m1.demeter.run/api/v0`. Scrubbed from responses. |
 | Pages / Vite **secret** (fallback) | `BLOCKFROST_PROJECT_ID` | Server-only. `cardano-<network>.blockfrost.io` + `project_id` header. |
 | Optional server env | `BLOCKFROST_NETWORK` | `preview` \| `preprod` \| `mainnet` (required for Demeter if not defaulting via env) |
-| Optional server env | `PROXY_RATE_LIMIT_PER_MIN` | Best-effort in-memory limit per `CF-Connecting-IP` (default **300**; **`0` = off**). Returns **429** + `Retry-After`. Default 300 fits MeshJS multi-calls (preprod Offer→Borrow→Repay ≈**56** provider calls: 24+16+14) plus dApp refreshes and shared-IP `wrangler pages dev`. Not global across CF isolates — also configure a Cloudflare rate-limit rule on `/api/blockfrost*` in production. |
+| Optional server env | `PROXY_RATE_LIMIT_PER_MIN` | Soft per-IP anti-abuse ceiling (default **2000**; **`0` = off**). Sized so normal Market/History reloads on a shared judge IP never trip it. 429 responses set `X-Kolatra-Limit: proxy`. |
+| Optional server env | `UPSTREAM_RPS` | Isolate-local outbound token-bucket (default **15** req/s; **`0` = off**) under a ~20 r/s Demeter key. Pace denials also use `X-Kolatra-Limit: proxy`; Demeter/Blockfrost 429s use `upstream`. |
 | Public (default) | `VITE_BLOCKFROST_API_URL=/api/blockfrost` | Mesh base URL → proxy |
 | Local-dev fallback | `VITE_BLOCKFROST_PROJECT_ID` | Only when proxy URL is empty; **do not commit** |
 
@@ -79,14 +80,12 @@ https://docs.cardano.org/cardano-testnets/tools/faucet
 Requests **without** an `Origin` header pass the same-origin check (non-CORS
 clients such as `curl`, server-to-server tools, or some health probes). That
 means anyone who can reach the deployment URL can hit `/api/blockfrost` and
-consume the Blockfrost project quota. The Pages Function applies a best-effort
-in-memory per-IP limit (`PROXY_RATE_LIMIT_PER_MIN`, default **300**; `0` disables),
-keyed by `CF-Connecting-IP`. Default 300 is sized for MeshJS multi-calls during
-Offer→Borrow→Repay (measured **56** provider calls on preprod: 24+16+14) plus UI
-refreshes and local `wrangler pages dev` (same IP bucket). Counters live in the
-isolate only — they are **not** a global Cloudflare limit; expired buckets are
-pruned when the map exceeds ~10k keys. Prefer a Cloudflare rate-limit rule (or
-WAF) on `/api/blockfrost*` in production in addition to this guard.
+consume the Blockfrost project quota. The Pages Function applies a soft per-IP
+ceiling (`PROXY_RATE_LIMIT_PER_MIN`, default **2000**) plus an outbound
+token-bucket (`UPSTREAM_RPS`, default **15**/s). 429s are tagged
+`X-Kolatra-Limit: proxy` (our gates) or `upstream` (Demeter/Blockfrost).
+Counters are isolate-local — prefer a Cloudflare rate-limit rule on
+`/api/blockfrost*` in production as well.
 
 ## Cloudflare Pages
 

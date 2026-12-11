@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Blockfrost limit clarity (2026-12-11): 429s set `X-Kolatra-Limit: proxy|upstream`;
+  soft per-IP default raised to **2000**/min so shared-IP History never trips
+  proxy; isolate outbound token-bucket default **15** req/s (`UPSTREAM_RPS`);
+  client 429 backoff unchanged.
 - Local Vite `/api/blockfrost` cache parity (2026-12-11): shared
   `blockfrost-cache.ts` TTL policy (immutable long; addr/utxo/list ~20s) with
   in-memory LRU for `just frontend`, matching CF Cache API; unit tests + README

@@ -7,23 +7,29 @@ import {
   cacheTtlSecondsForGetPath,
   clientIpFromRequest,
   consumeRateLimit,
+  consumeUpstreamToken,
   demeterBaseUrl,
   isPathAllowed,
   isSameOriginRequest,
   normalizeProxyPath,
   parseProxyRateLimitPerMin,
+  parseUpstreamRps,
   pruneExpiredRateLimitBuckets,
   proxyBlockfrostRequest,
   resetRateLimitStore,
+  resetUpstreamTokenBucket,
   resolveBlockfrostNetwork,
   resolveUpstream,
   sanitizeErrorBody,
   CACHE_TTL_IMMUTABLE_SEC,
   CACHE_TTL_LIST_SEC,
   DEFAULT_PROXY_RATE_LIMIT_PER_MIN,
+  DEFAULT_UPSTREAM_RPS,
+  KOLATRA_LIMIT_HEADER,
   RATE_LIMIT_PRUNE_THRESHOLD,
   type CacheLike,
   type RateLimitBucket,
+  type UpstreamTokenBucket,
 } from "./proxy-logic";
 
 describe("cacheTtlSecondsForGetPath", () => {
@@ -163,14 +169,35 @@ describe("blockfrost proxy networking helpers", () => {
 });
 
 describe("proxy rate limit", () => {
-  it("parses PROXY_RATE_LIMIT_PER_MIN (default 300, 0=off)", () => {
-    expect(DEFAULT_PROXY_RATE_LIMIT_PER_MIN).toBe(300);
-    expect(parseProxyRateLimitPerMin(undefined)).toBe(300);
-    expect(parseProxyRateLimitPerMin("")).toBe(300);
+  it("parses PROXY_RATE_LIMIT_PER_MIN (default 2000, 0=off)", () => {
+    expect(DEFAULT_PROXY_RATE_LIMIT_PER_MIN).toBe(2_000);
+    expect(parseProxyRateLimitPerMin(undefined)).toBe(2_000);
+    expect(parseProxyRateLimitPerMin("")).toBe(2_000);
     expect(parseProxyRateLimitPerMin("120")).toBe(120);
     expect(parseProxyRateLimitPerMin("0")).toBe(0);
-    expect(parseProxyRateLimitPerMin("-1")).toBe(300);
-    expect(parseProxyRateLimitPerMin("nope")).toBe(300);
+    expect(parseProxyRateLimitPerMin("-1")).toBe(2_000);
+    expect(parseProxyRateLimitPerMin("nope")).toBe(2_000);
+  });
+
+  it("parses UPSTREAM_RPS (default 15, 0=off)", () => {
+    expect(DEFAULT_UPSTREAM_RPS).toBe(15);
+    expect(parseUpstreamRps(undefined)).toBe(15);
+    expect(parseUpstreamRps("0")).toBe(0);
+    expect(parseUpstreamRps("12.5")).toBe(12.5);
+  });
+
+  it("paces upstream with a token bucket", () => {
+    const bucket: UpstreamTokenBucket = { tokens: 0, lastRefillMs: 0 };
+    resetUpstreamTokenBucket(bucket, 15);
+    const now = 10_000_000;
+    for (let i = 0; i < 15; i += 1) {
+      expect(consumeUpstreamToken(now, 15, bucket).allowed).toBe(true);
+    }
+    const denied = consumeUpstreamToken(now, 15, bucket);
+    expect(denied.allowed).toBe(false);
+    expect(denied.retryAfterMs).toBeGreaterThan(0);
+    const after = consumeUpstreamToken(now + 1_000, 15, bucket);
+    expect(after.allowed).toBe(true);
   });
 
   it("reads CF-Connecting-IP", () => {
@@ -384,9 +411,37 @@ describe("proxyBlockfrostRequest", () => {
       nowMs: now + 1,
     });
     expect(second.status).toBe(429);
+    expect(second.headers.get(KOLATRA_LIMIT_HEADER)).toBe("proxy");
+    expect(await second.text()).toMatch(/proxy/i);
     expect(second.headers.get("Retry-After")).toMatch(/^\d+$/);
     expect(Number(second.headers.get("Retry-After"))).toBeGreaterThanOrEqual(1);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("tags Demeter/Blockfrost 429 as upstream", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response("rate limited by provider", {
+          status: 429,
+          headers: { "content-type": "text/plain", "retry-after": "2" },
+        }),
+    );
+    const response = await proxyBlockfrostRequest(
+      new Request("https://app.example/api/blockfrost/blocks/latest", {
+        method: "GET",
+        headers: { Origin: "https://app.example" },
+      }),
+      ["blocks", "latest"],
+      {
+        BLOCKFROST_PROJECT_ID: "preprodSecretKey",
+        PROXY_RATE_LIMIT_PER_MIN: "0",
+        UPSTREAM_RPS: "0",
+      },
+      { fetchImpl: fetchImpl as unknown as typeof fetch },
+    );
+    expect(response.status).toBe(429);
+    expect(response.headers.get(KOLATRA_LIMIT_HEADER)).toBe("upstream");
+    expect(await response.text()).toMatch(/upstream/i);
   });
 
   it("serves Cache API hits without calling upstream", async () => {

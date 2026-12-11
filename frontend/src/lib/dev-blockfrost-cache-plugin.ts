@@ -11,6 +11,12 @@ import {
   cacheTtlSecondsForGetPath,
   CACHE_TTL_IMMUTABLE_SEC,
 } from "../../functions/api/blockfrost/blockfrost-cache";
+import {
+  DEFAULT_UPSTREAM_RPS,
+  KOLATRA_LIMIT_HEADER,
+  consumeUpstreamToken,
+  type UpstreamTokenBucket,
+} from "../../functions/api/blockfrost/proxy-logic";
 import type { ProxyTarget } from "./dev-proxy-env";
 
 function readRequestBody(req: IncomingMessage): Promise<Buffer> {
@@ -53,6 +59,10 @@ async function writeCachedResponse(
  */
 export function blockfrostDevCachePlugin(upstream: ProxyTarget): Plugin {
   const cache = new InMemoryLruTtlCache({ maxEntries: 800 });
+  const paceBucket: UpstreamTokenBucket = {
+    tokens: DEFAULT_UPSTREAM_RPS,
+    lastRefillMs: 0,
+  };
 
   return {
     name: "kolatra-blockfrost-dev-cache",
@@ -74,6 +84,27 @@ export function blockfrostDevCachePlugin(upstream: ProxyTarget): Plugin {
               await writeCachedResponse(res, hit, true);
               return;
             }
+          }
+
+          let paced = consumeUpstreamToken(Date.now(), DEFAULT_UPSTREAM_RPS, paceBucket);
+          if (!paced.allowed) {
+            const waitMs = Math.min(250, paced.retryAfterMs);
+            if (waitMs > 0) {
+              await new Promise<void>((r) => setTimeout(r, waitMs));
+              paced = consumeUpstreamToken(
+                Date.now(),
+                DEFAULT_UPSTREAM_RPS,
+                paceBucket,
+              );
+            }
+          }
+          if (!paced.allowed) {
+            res.statusCode = 429;
+            res.setHeader(KOLATRA_LIMIT_HEADER, "proxy");
+            res.setHeader("Retry-After", "1");
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            res.end("Too Many Requests (proxy): upstream-pace");
+            return;
           }
 
           const upstreamUrl = `${upstream.target.replace(/\/+$/, "")}/${path}${search}`;
@@ -113,6 +144,11 @@ export function blockfrostDevCachePlugin(upstream: ProxyTarget): Plugin {
             outHeaders.set(key, value);
           });
 
+          if (upstreamRes.status === 429) {
+            outHeaders.set(KOLATRA_LIMIT_HEADER, "upstream");
+            if (!outHeaders.has("Retry-After")) outHeaders.set("Retry-After", "1");
+          }
+
           if (
             (method === "GET" || method === "HEAD") &&
             upstreamRes.status >= 200 &&
@@ -127,7 +163,18 @@ export function blockfrostDevCachePlugin(upstream: ProxyTarget): Plugin {
             outHeaders.set("X-Kolatra-Cache", "MISS");
           }
 
-          const response = new Response(raw, {
+          let body: ArrayBuffer | string = raw;
+          if (
+            upstreamRes.status === 429 &&
+            (outHeaders.get("content-type") ?? "").includes("text")
+          ) {
+            const text = new TextDecoder().decode(raw);
+            body = /\(upstream\)/i.test(text)
+              ? text
+              : `Too Many Requests (upstream)\n${text}`;
+          }
+
+          const response = new Response(body, {
             status: upstreamRes.status,
             statusText: upstreamRes.statusText,
             headers: outHeaders,
