@@ -163,6 +163,7 @@ Interest:
 | `just test-frontend` | Vitest + Testing Library (UI + proxy logic) |
 | `just check-landing` | Static landing HTML / link smoke |
 | `just check-demo-docs` | Demo tx hashes ⊆ `deployments/preprod.json`; `docs/judges.md` relative links exist |
+| `just demo` | Read-only recorded preprod steps (hash + Cardanoscan) from `deployments/preprod.json` — no keys |
 | CI `pages-build` | `bash scripts/pages-build-frontend.sh` in plain `node:22` (no `just`) |
 
 CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-ok`.

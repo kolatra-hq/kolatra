@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `just demo` (2026-12-11): read-only printer of the recorded preprod
+  Settings→Offer→Borrow→Repay path from `deployments/preprod.json` (step, tx
+  hash, Cardanoscan); no API key or `MNEMONIC`. `scripts/demo-recorded.mjs` +
+  unit test; linked from `docs/demo.md` / README; CI `landing` job runs it.
 - dApp clear error copy (2026-12-11): distinct messages for wrong network,
   insufficient collateral vs wallet balance, Borrow paused (Settings preflight),
   wallet reject, and provider HTTP 429; Vitest coverage for each mapping.
