@@ -103,17 +103,24 @@ describe("HistoryList", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/history/);
   });
 
-  it("never shows a hard error banner — notice only on failure", async () => {
+  it("silent-retries on 503 then settles without error/notice banners", async () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ error: "proxy down", retry: true }), {
         status: 503,
       }),
     );
     render(<HistoryList />);
-    await waitFor(() => {
-      expect(screen.getByTestId("history-notice")).toBeInTheDocument();
-    });
+    expect(screen.getByTestId("history-loading")).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.queryByTestId("history-loading")).toBeNull();
+      },
+      { timeout: 8_000 },
+    );
     expect(screen.queryByTestId("history-error")).toBeNull();
+    expect(screen.queryByTestId("history-notice")).toBeNull();
+    expect(screen.getByTestId("history-empty")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
   });
 
   it("renders KOL units for Borrowed rows", async () => {
@@ -150,7 +157,7 @@ describe("HistoryList", () => {
     );
   });
 
-  it("shows subtle notice (not red error) when rate-limited with cache", async () => {
+  it("keeps cached rows silently when rate-limited (no error banner)", async () => {
     saveHistoryCache("b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936", {
       events: [
         {
@@ -172,11 +179,15 @@ describe("HistoryList", () => {
       new Response(JSON.stringify({ error: "busy" }), { status: 429 }),
     );
     render(<HistoryList />);
-    await waitFor(() => {
-      expect(screen.getByTestId("history-notice")).toBeInTheDocument();
-    });
+    expect(screen.getByTestId("history-table")).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.queryByTestId("history-loading")).toBeNull();
+      },
+      { timeout: 8_000 },
+    );
     expect(screen.queryByTestId("history-error")).toBeNull();
-    expect(screen.getByTestId("history-notice").textContent).not.toMatch(/429/);
+    expect(screen.queryByTestId("history-notice")).toBeNull();
     expect(screen.getByTestId("history-table")).toBeInTheDocument();
     expect(screen.getByTestId("history-collateral").textContent).toMatch(
       /Min fill/,

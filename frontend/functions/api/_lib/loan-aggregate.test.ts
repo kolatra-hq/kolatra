@@ -440,7 +440,7 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
     expect(third.headers.get("X-Kolatra-Aggregate")).toBe("MISS");
   });
 
-  it("serves STALE / LAST_GOOD on upstream error; friendly 503 with no last-good", async () => {
+  it("serves STALE / LAST_GOOD on upstream error; EMPTY 200 with no last-good", async () => {
     let phase: "ok" | "fail" = "ok";
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
@@ -491,20 +491,88 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
 
     clearAggregateListCacheForTests();
     now += AGGREGATE_STALE_MS + 1;
-    const err = await handleHistoryAggregate(
+    const empty = await handleHistoryAggregate(
       new Request("https://app.example/api/history"),
       baseEnv(),
       opts,
     );
-    expect(err.status).toBe(503);
-    const errBody = (await err.json()) as {
-      retry: boolean;
-      code: string;
-      error: string;
+    expect(empty.status).toBe(200);
+    expect(empty.headers.get("X-Kolatra-Aggregate")).toBe("EMPTY");
+    const emptyBody = (await empty.json()) as {
+      events: unknown[];
+      stale: boolean;
+      loanAddress: string;
     };
-    expect(errBody.retry).toBe(true);
-    expect(errBody.code).toBe("aggregate_unavailable");
-    expect(errBody.error).not.toMatch(/rate limited|error code/i);
+    expect(emptyBody.stale).toBe(true);
+    expect(emptyBody.events).toEqual([]);
+    expect(emptyBody.loanAddress).toBe(LOAN_ADDR);
+  });
+
+  it("restores LAST_GOOD from Cache API after memory wipe (cold isolate)", async () => {
+    const store = new Map<string, Response>();
+    const cache = {
+      match: async (req: Request) => store.get(new URL(req.url).href),
+      put: async (req: Request, res: Response) => {
+        store.set(new URL(req.url).href, res.clone());
+      },
+    };
+    let phase: "ok" | "fail" = "ok";
+    const fetchImpl = vi.fn(async (url: string) => {
+      const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
+        if (phase === "fail") {
+          return new Response("upstream down", { status: 503 });
+        }
+        return new Response(
+          JSON.stringify([{ tx_hash: "aa".repeat(32), block_time: 1 }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path.startsWith("txs/")) {
+        return new Response(
+          JSON.stringify({ inputs: [], outputs: [] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("[]", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    let now = 20_000_000;
+    const opts = {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      cache,
+      upstreamBucket: { tokens: 100, lastRefillMs: 0 },
+      sleep: async () => {},
+      nowMs: () => now,
+    };
+
+    const warm = await handleHistoryAggregate(
+      new Request("https://app.example/api/history"),
+      baseEnv(),
+      opts,
+    );
+    expect(warm.status).toBe(200);
+
+    // Cold isolate + SWR purge: wipe process memory and non-durable Cache API
+    // entries; keep only `snap=last-good` (BF path hits must not resurrect).
+    clearAggregateListCacheForTests();
+    for (const key of [...store.keys()]) {
+      if (!key.includes("snap=last-good")) store.delete(key);
+    }
+    now += AGGREGATE_STALE_MS + 1;
+    phase = "fail";
+    const restored = await handleHistoryAggregate(
+      new Request("https://app.example/api/history"),
+      baseEnv(),
+      opts,
+    );
+    expect(restored.status).toBe(200);
+    expect(restored.headers.get("X-Kolatra-Aggregate")).toBe("LAST_GOOD");
+    const restoredBody = (await restored.json()) as { stale: boolean };
+    expect(restoredBody.stale).toBe(true);
   });
 
   it("does not treat upstream 429 as empty redeemers (aborts to last-good/friendly)", async () => {
@@ -579,10 +647,12 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
         nowMs: () => 30_000_000,
       },
     );
-    // No successful list cached → friendly 503 (not a misclassified Offer list).
-    expect(res.status).toBe(503);
-    const body = (await res.json()) as { code: string };
-    expect(body.code).toBe("aggregate_unavailable");
+    // No successful list cached → EMPTY 200 (never 503 to browsers).
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Kolatra-Aggregate")).toBe("EMPTY");
+    const body = (await res.json()) as { events: unknown[]; stale: boolean };
+    expect(body.stale).toBe(true);
+    expect(body.events).toEqual([]);
   });
 });
 

@@ -36,12 +36,17 @@ import {
 export const AGGREGATE_FRESH_MS = 180_000;
 /** Serve stale up to this long when upstream fails. */
 export const AGGREGATE_STALE_MS = 30 * 60_000;
+/**
+ * Durable last-good snapshot TTL in Cache API (survives SWR expiry + isolate
+ * cold starts). Browsers must never see 503 when a snapshot exists.
+ */
+export const LAST_GOOD_TTL_SEC = 7 * 24 * 60 * 60;
 /** Max address txs enriched per cold History build (CF subrequest budget). */
 export const HISTORY_TX_CAP = 12;
 /** Hard ceiling on real upstream fetches per aggregate build (excl. cache hits). */
 export const MAX_UPSTREAM_CALLS_PER_BUILD = 44;
 /** Bump to invalidate edge/list cache after History field / TTL changes. */
-export const AGGREGATE_CACHE_VERSION = 6;
+export const AGGREGATE_CACHE_VERSION = 7;
 
 export type AggregateEnv = ProxyEnv & {
   LOAN_SCRIPT_ADDRESS?: string;
@@ -611,8 +616,79 @@ async function readCachedAggregate(
   return { body: mem.body, ageMs };
 }
 
-function readLastGood(keyUrl: string): string | null {
-  return defaultLastGood.get(keyUrl) ?? null;
+function lastGoodCacheUrl(keyUrl: string): string {
+  return `${keyUrl}&snap=last-good`;
+}
+
+async function readLastGood(
+  cache: AggregateCacheLike | null | undefined,
+  keyUrl: string,
+): Promise<string | null> {
+  const mem = defaultLastGood.get(keyUrl);
+  if (mem) return mem;
+  if (!cache) return null;
+  try {
+    const res = await cache.match(new Request(lastGoodCacheUrl(keyUrl), { method: "GET" }));
+    if (res && res.status === 200) {
+      const text = await res.text();
+      if (text) {
+        defaultLastGood.set(keyUrl, text);
+        return text;
+      }
+    }
+  } catch {
+    // Cache API unavailable — memory-only.
+  }
+  return null;
+}
+
+async function storeLastGood(
+  cache: AggregateCacheLike | null | undefined,
+  keyUrl: string,
+  body: string,
+  nowMs: number,
+  waitUntil?: (p: Promise<unknown>) => void,
+): Promise<void> {
+  defaultLastGood.set(keyUrl, body);
+  if (!cache) return;
+  const res = new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "Cache-Control": `public, max-age=${LAST_GOOD_TTL_SEC}`,
+      "X-Kolatra-Stored-At": String(nowMs),
+      "X-Kolatra-Snapshot": "last-good",
+    },
+  });
+  const p = cache.put(new Request(lastGoodCacheUrl(keyUrl), { method: "GET" }), res);
+  if (waitUntil) waitUntil(p);
+  else await p;
+}
+
+/** Empty degraded body — cold miss with no snapshot still returns 200. */
+function emptyHistoryBody(
+  loanAddress: string,
+  nowMs: number,
+): HistoryAggregateBody {
+  return {
+    events: [],
+    exhausted: true,
+    fetchedAt: nowMs,
+    stale: true,
+    loanAddress,
+  };
+}
+
+function emptyMarketBody(
+  loanAddress: string,
+  nowMs: number,
+): MarketAggregateBody {
+  return {
+    offers: [],
+    fetchedAt: nowMs,
+    stale: true,
+    loanAddress,
+  };
 }
 
 async function storeAggregate(
@@ -624,7 +700,7 @@ async function storeAggregate(
   waitUntil?: (p: Promise<unknown>) => void,
 ): Promise<void> {
   listCache.set(keyUrl, { body, storedAt: nowMs });
-  defaultLastGood.set(keyUrl, body);
+  const storeGood = storeLastGood(cache, keyUrl, body, nowMs, waitUntil);
   if (cache) {
     const key = new Request(keyUrl, { method: "GET" });
     const res = new Response(body, {
@@ -635,9 +711,11 @@ async function storeAggregate(
         "X-Kolatra-Stored-At": String(nowMs),
       },
     });
-    const p = cache.put(key, res);
+    const p = Promise.all([cache.put(key, res), storeGood]);
     if (waitUntil) waitUntil(p);
     else await p;
+  } else {
+    await storeGood;
   }
 }
 
@@ -741,14 +819,18 @@ export async function handleHistoryAggregate(
     parsed.stale = true;
     return jsonResponse(parsed, { stale: true, cacheStatus: "STALE" });
   }
-  const last = readLastGood(keyUrl);
+  const last = await readLastGood(options.cache, keyUrl);
   if (last) {
     const parsed = JSON.parse(last) as HistoryAggregateBody;
     parsed.stale = true;
     return jsonResponse(parsed, { stale: true, cacheStatus: "LAST_GOOD" });
   }
   void lastErr;
-  return friendlyAggregateError("history");
+  // Cold / uncached: never 503 to browsers — empty degraded snapshot.
+  return jsonResponse(emptyHistoryBody(scripts.loanAddress, now), {
+    stale: true,
+    cacheStatus: "EMPTY",
+  });
 }
 
 /**
@@ -817,12 +899,15 @@ export async function handleMarketAggregate(
       parsed.stale = true;
       return jsonResponse(parsed, { stale: true, cacheStatus: "STALE" });
     }
-    const last = readLastGood(keyUrl);
+    const last = await readLastGood(options.cache, keyUrl);
     if (last) {
       const parsed = JSON.parse(last) as MarketAggregateBody;
       parsed.stale = true;
       return jsonResponse(parsed, { stale: true, cacheStatus: "LAST_GOOD" });
     }
-    return friendlyAggregateError("market");
+    return jsonResponse(emptyMarketBody(scripts.loanAddress, now), {
+      stale: true,
+      cacheStatus: "EMPTY",
+    });
   }
 }
