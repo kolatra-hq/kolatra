@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  requiredCollateral,
+  type OfferDatum,
+} from "kolatra-off-chain";
 
 import { useApp } from "../hooks/useAppContext";
 import { ANALYTICS_EVENTS, trackEvent } from "../lib/analytics";
@@ -11,7 +15,6 @@ import {
 } from "../lib/aggregate-api";
 import { cardanoscanTxUrl } from "../lib/explorer";
 import { fetchLoanUtxos, type LoanUtxo } from "../lib/loans";
-import type { OfferDatum } from "kolatra-off-chain";
 import {
   formatAda,
   formatApr,
@@ -28,8 +31,21 @@ import { formatWalletError } from "../lib/wallet-errors";
 type PendingBorrow = {
   id: string;
   row: MarketOfferRow;
-  collateral: bigint;
+  amount: bigint;
+  collateralQty: bigint;
 };
+
+function shortAsset(row: MarketOfferRow): string {
+  const name = row.collateralName;
+  try {
+    const bytes = name.match(/.{1,2}/g)?.map((b) => parseInt(b, 16)) ?? [];
+    const decoded = String.fromCharCode(...bytes.filter((n) => n >= 32 && n < 127));
+    if (decoded.length > 0) return decoded;
+  } catch {
+    // fall through
+  }
+  return `${row.collateralPolicy.slice(0, 8)}…`;
+}
 
 export function MarketList() {
   const {
@@ -50,7 +66,7 @@ export function MarketList() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [collateralAda, setCollateralAda] = useState<Record<string, string>>({});
+  const [amountAda, setAmountAda] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<PendingBorrow | null>(null);
   const [lastTx, setLastTx] = useState<string | null>(null);
 
@@ -83,18 +99,24 @@ export function MarketList() {
       return;
     }
     const id = `${row.txHash}#${row.outputIndex}`;
-    const raw = collateralAda[id] ?? "";
+    const raw = amountAda[id] ?? "";
     try {
-      const collateral = raw.trim()
-        ? parseAda(raw)
-        : row.minCollateral;
-      if (collateral < row.minCollateral) {
+      const amount = raw.trim() ? parseAda(raw) : row.principal;
+      if (amount <= 0n || amount > row.principal) {
         throw new Error(
-          `Collateral must be at least ${formatAda(row.minCollateral)}`,
+          `Borrow amount must be between min fill and remaining principal (${formatAda(row.principal)})`,
         );
       }
+      if (amount < row.minFill && amount !== row.principal) {
+        throw new Error(`Borrow amount must be at least ${formatAda(row.minFill)}`);
+      }
+      const collateralQty = requiredCollateral(
+        amount,
+        row.priceNum,
+        row.priceDen,
+      );
       setError(null);
-      setPending({ id, row, collateral });
+      setPending({ id, row, amount, collateralQty });
     } catch (err) {
       setError(formatWalletError(err));
     }
@@ -108,7 +130,6 @@ export function MarketList() {
     setError(null);
     try {
       await assertBorrowNotPaused(provider, config.settings);
-      // Prefer live Mesh UTxO (full datum) when available; fall back to aggregate row.
       let item: LoanUtxo<OfferDatum> | null = null;
       try {
         const loans = await fetchLoanUtxos(contract, provider);
@@ -134,7 +155,7 @@ export function MarketList() {
       const builtTx = await contract.borrow(
         wallet,
         item.utxo,
-        pending.collateral,
+        pending.amount,
       );
       await builtTx.sign();
       await builtTx.submit();
@@ -145,7 +166,6 @@ export function MarketList() {
       setLastTx(builtTx.txHash);
       setPending(null);
       trackEvent(ANALYTICS_EVENTS.borrow_submitted);
-      // Optimistic remove + ?fresh=1 lists + balance + poll until on-chain.
       void afterSubmit({
         txHash: builtTx.txHash,
         kind: "borrow",
@@ -164,8 +184,8 @@ export function MarketList() {
         <div>
           <h2>Open offers</h2>
           <p>
-            Public read-only market via the chain proxy. Connect a wallet to
-            borrow against collateral.
+            Loans in ADA against a native-asset collateral. ~1.46 ₳ min-UTxO
+            travels with the token and is not collateral.
           </p>
         </div>
         <button
@@ -205,7 +225,7 @@ export function MarketList() {
         >
           <h3>Review before signing</h3>
           <p>
-            Borrow <strong>{formatAda(pending.row.principal)}</strong> @{" "}
+            Borrow <strong>{formatAda(pending.amount)}</strong> @{" "}
             <span className="k-rate">{formatApr(pending.row.rateBps)}</span>{" "}
             for{" "}
             <span className="k-term">
@@ -214,9 +234,11 @@ export function MarketList() {
             .
           </p>
           <p className="muted">
-            Lock collateral{" "}
-            <span className="k-collateral">{formatAda(pending.collateral)}</span>
-            . Deadline starts when the borrow transaction is confirmed.
+            Lock{" "}
+            <span className="k-collateral">
+              {pending.collateralQty.toString()} {shortAsset(pending.row)}
+            </span>{" "}
+            (+ ~1.46 ₳ min-UTxO). Deadline starts when the borrow is confirmed.
           </p>
           <div className="form-actions actions">
             <button
@@ -252,15 +274,20 @@ export function MarketList() {
               <tr>
                 <th>State</th>
                 <th>APR</th>
-                <th>Principal</th>
+                <th>Remaining</th>
                 <th>Duration</th>
-                <th>Min collateral</th>
+                <th>Collateral</th>
                 <th>Borrow</th>
               </tr>
             </thead>
             <tbody>
               {visibleOffers.map((item) => {
                 const id = `${item.txHash}#${item.outputIndex}`;
+                const fullQty = requiredCollateral(
+                  item.principal,
+                  item.priceNum,
+                  item.priceDen,
+                );
                 return (
                   <tr key={id} data-testid="offer-row">
                     <td>
@@ -270,19 +297,19 @@ export function MarketList() {
                     <td>{formatAda(item.principal)}</td>
                     <td className="k-term">{formatDuration(item.durationMs)}</td>
                     <td className="k-collateral">
-                      {formatAda(item.minCollateral)}
+                      {fullQty.toString()} {shortAsset(item)}
                     </td>
                     <td className="actions">
-                      <label className="sr-only" htmlFor={`col-${id}`}>
-                        Collateral ADA
+                      <label className="sr-only" htmlFor={`amt-${id}`}>
+                        Borrow amount ADA
                       </label>
                       <input
-                        id={`col-${id}`}
+                        id={`amt-${id}`}
                         className="input compact"
-                        placeholder="Collateral ₳"
-                        value={collateralAda[id] ?? ""}
+                        placeholder="Amount ₳"
+                        value={amountAda[id] ?? ""}
                         onChange={(e) =>
-                          setCollateralAda((prev) => ({
+                          setAmountAda((prev) => ({
                             ...prev,
                             [id]: e.target.value,
                           }))

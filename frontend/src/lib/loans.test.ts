@@ -34,7 +34,11 @@ describe("estimateOwed", () => {
         rateBps: 1_000n,
         startTime: start,
         deadline: start + 86_400_000,
-        collateral: 15_000_000n,
+        collateral: {
+          policyId: "dd".repeat(28),
+          assetName: "4b4f4c",
+        },
+        collateralQty: 20n,
       },
       tip,
       widthMs,
@@ -63,7 +67,11 @@ describe("interestAtDeadline", () => {
       rateBps: 1_000n,
       startTime: start,
       deadline,
-      collateral: 15_000_000n,
+      collateral: {
+        policyId: "dd".repeat(28),
+        assetName: "4b4f4c",
+      },
+      collateralQty: 20n,
     };
     expect(interestAtDeadline(active)).toBe(
       interest(10_000_000n, 1_000n, 3_600_000n),

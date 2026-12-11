@@ -18,7 +18,7 @@ export type HistoryEvent = {
   rateBps: bigint | null;
   /** Offer duration_ms, or Active (deadline - startTime) when known. */
   durationMs: bigint | null;
-  /** Offer min_collateral, or Active collateral when known. */
+  /** Offer min_fill, or Active collateral_qty when known. */
   collateral: bigint | null;
 };
 
@@ -102,12 +102,41 @@ function fieldInt(fields: unknown[], i: number): bigint | null {
   return null;
 }
 
+function fieldBytes(fields: unknown[], i: number): string | null {
+  const f = fields[i];
+  if (f == null) return null;
+  if (typeof f === "string") return f;
+  if (typeof f === "object" && f !== null && "bytes" in f) {
+    const b = (f as { bytes: unknown }).bytes;
+    return typeof b === "string" ? b : null;
+  }
+  return null;
+}
+
+function fieldCollateralAsset(
+  fields: unknown[],
+  i: number,
+): { policy: string | null; name: string | null } {
+  const f = fields[i];
+  if (!f || typeof f !== "object") return { policy: null, name: null };
+  const inner = constrFields(f);
+  return {
+    policy: fieldBytes(inner, 0),
+    name: fieldBytes(inner, 1),
+  };
+}
+
 export type LoanTerms = {
   kind: "Offer" | "Active" | null;
   principal: bigint | null;
   rateBps: bigint | null;
   durationMs: bigint | null;
+  /** Offer: min_fill; Active: collateral_qty (native units, not ADA). */
   collateral: bigint | null;
+  priceNum: bigint | null;
+  priceDen: bigint | null;
+  collateralPolicy: string | null;
+  collateralName: string | null;
 };
 
 const EMPTY_TERMS: LoanTerms = {
@@ -116,6 +145,10 @@ const EMPTY_TERMS: LoanTerms = {
   rateBps: null,
   durationMs: null,
   collateral: null,
+  priceNum: null,
+  priceDen: null,
+  collateralPolicy: null,
+  collateralName: null,
 };
 
 /**
@@ -139,28 +172,41 @@ export function termsFromLoanDatum(data: unknown): LoanTerms {
 
   const index = constrIndex(root);
   const fields = constrFields(root);
-  if (index === 0 && fields.length >= 5) {
+  // v2 Offer: lender, principal_total, rate, duration, collateral asset,
+  // price_num, price_den, min_fill
+  if (index === 0 && fields.length >= 8) {
+    const asset = fieldCollateralAsset(fields, 4);
     return {
       kind: "Offer",
       principal: fieldInt(fields, 1),
       rateBps: fieldInt(fields, 2),
       durationMs: fieldInt(fields, 3),
-      collateral: fieldInt(fields, 4),
+      collateral: fieldInt(fields, 7),
+      priceNum: fieldInt(fields, 5),
+      priceDen: fieldInt(fields, 6),
+      collateralPolicy: asset.policy,
+      collateralName: asset.name,
     };
   }
-  if (index === 1 && fields.length >= 7) {
+  // v2 Active: …, collateral asset, collateral_qty
+  if (index === 1 && fields.length >= 8) {
     const start = fieldInt(fields, 4);
     const deadline = fieldInt(fields, 5);
     const durationMs =
       start != null && deadline != null && deadline >= start
         ? deadline - start
         : null;
+    const asset = fieldCollateralAsset(fields, 6);
     return {
       kind: "Active",
       principal: fieldInt(fields, 2),
       rateBps: fieldInt(fields, 3),
       durationMs,
-      collateral: fieldInt(fields, 6),
+      collateral: fieldInt(fields, 7),
+      priceNum: null,
+      priceDen: null,
+      collateralPolicy: asset.policy,
+      collateralName: asset.name,
     };
   }
   return EMPTY_TERMS;

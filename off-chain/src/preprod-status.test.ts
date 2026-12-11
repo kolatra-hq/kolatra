@@ -12,6 +12,11 @@ import {
   pickSettingsUtxo,
 } from "./preprod-status.js";
 
+const KOL = {
+  policyId: "dd".repeat(28),
+  assetName: "4b4f4c",
+};
+
 function utxoWithDatum(plutusData: string, lovelace = "5000000"): UTxO {
   return {
     input: {
@@ -31,20 +36,26 @@ describe("decode loan status", () => {
     const cbor = serializeData(
       offerDatumToData({
         lender: "aa".repeat(28),
-        principal: 5_000_000n,
+        principalTotal: 5_000_000n,
         rateBps: 1_000n,
         durationMs: 86_400_000n,
-        minCollateral: 8_000_000n,
+        collateral: KOL,
+        priceNum: 2n,
+        priceDen: 1_000_000n,
+        minFill: 5_000_000n,
       }),
     );
     const datum = decodeLoanDatum(utxoWithDatum(cbor));
     expect(datum).toEqual({
       kind: "Offer",
       lender: "aa".repeat(28),
-      principal: 5_000_000n,
+      principalTotal: 5_000_000n,
       rateBps: 1_000n,
       durationMs: 86_400_000n,
-      minCollateral: 8_000_000n,
+      collateral: KOL,
+      priceNum: 2n,
+      priceDen: 1_000_000n,
+      minFill: 5_000_000n,
     });
     expect(loanUiState(datum, Date.now())).toBe("open");
   });
@@ -60,14 +71,16 @@ describe("decode loan status", () => {
         rateBps: 1_000n,
         startTime: start,
         deadline,
-        collateral: 8_000_000n,
+        collateral: KOL,
+        collateralQty: 10n,
       }),
     );
-    const row = decodeLoanStatusRow(utxoWithDatum(cbor, "13000000"), deadline + 1);
+    const row = decodeLoanStatusRow(utxoWithDatum(cbor, "2000000"), deadline + 1);
     expect(row.kind).toBe("Active");
     expect(row.state).toBe("claimable");
     expect(row.principal).toBe("5000000");
-    expect(row.collateral).toBe("8000000");
+    expect(row.collateralQty).toBe("10");
+    expect(row.collateralAsset).toBe(`${KOL.policyId}${KOL.assetName}`);
   });
 
   it("marks Active as active before deadline", () => {
@@ -78,25 +91,26 @@ describe("decode loan status", () => {
         lender: "aa".repeat(28),
         borrower: "bb".repeat(28),
         principal: 5_000_000n,
-        rateBps: 500n,
+        rateBps: 1_000n,
         startTime: start,
         deadline,
-        collateral: 8_000_000n,
+        collateral: KOL,
+        collateralQty: 10n,
       }),
     );
-    const row = decodeLoanStatusRow(utxoWithDatum(cbor), deadline);
+    const row = decodeLoanStatusRow(utxoWithDatum(cbor, "2000000"), deadline - 1);
     expect(row.state).toBe("active");
   });
 
-  it("picks the Settings UTxO with inline datum", () => {
-    const withDatum = utxoWithDatum("d87980");
-    const bare: UTxO = {
+  it("pickSettingsUtxo prefers inline datum", () => {
+    const withDatum = utxoWithDatum("a0");
+    const without: UTxO = {
       input: { txHash: "bb".repeat(32), outputIndex: 1 },
       output: {
-        address: "addr_test1_settings",
+        address: "addr_test1",
         amount: [{ unit: "lovelace", quantity: "2000000" }],
       },
     };
-    expect(pickSettingsUtxo([bare, withDatum])).toBe(withDatum);
+    expect(pickSettingsUtxo([without, withDatum])).toBe(withDatum);
   });
 });

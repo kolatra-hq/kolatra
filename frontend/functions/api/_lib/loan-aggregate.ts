@@ -161,7 +161,11 @@ export type MarketOfferJson = {
   principal: string;
   rateBps: string;
   durationMs: string;
-  minCollateral: string;
+  minFill: string;
+  priceNum: string;
+  priceDen: string;
+  collateralPolicy: string;
+  collateralName: string;
   lovelace: string;
   inlineDatum: string | null;
 };
@@ -503,7 +507,11 @@ async function buildMarket(
       terms.principal == null ||
       terms.rateBps == null ||
       terms.durationMs == null ||
-      terms.collateral == null
+      terms.collateral == null ||
+      terms.priceNum == null ||
+      terms.priceDen == null ||
+      terms.collateralPolicy == null ||
+      terms.collateralName == null
     ) {
       continue;
     }
@@ -515,7 +523,11 @@ async function buildMarket(
       principal: terms.principal.toString(),
       rateBps: terms.rateBps.toString(),
       durationMs: terms.durationMs.toString(),
-      minCollateral: terms.collateral.toString(),
+      minFill: terms.collateral.toString(),
+      priceNum: terms.priceNum.toString(),
+      priceDen: terms.priceDen.toString(),
+      collateralPolicy: terms.collateralPolicy,
+      collateralName: terms.collateralName,
       lovelace,
       inlineDatum: row.inline_datum ?? null,
     });

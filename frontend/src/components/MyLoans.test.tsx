@@ -67,7 +67,11 @@ const activeLoan = {
     rateBps: 1_000n,
     startTime: tip - 3_600_000,
     deadline: tip + 86_400_000,
-    collateral: 8_000_000n,
+    collateral: {
+      policyId: "dd".repeat(28),
+      assetName: "4b4f4c",
+    },
+    collateralQty: 10n,
   },
 };
 
@@ -84,10 +88,16 @@ const openOffer = {
   datum: {
     kind: "Offer" as const,
     lender: "lenderpkh",
-    principal: 5_000_000n,
+    principalTotal: 5_000_000n,
     rateBps: 1_000n,
     durationMs: 86_400_000n,
-    minCollateral: 8_000_000n,
+    collateral: {
+      policyId: "dd".repeat(28),
+      assetName: "4b4f4c",
+    },
+    priceNum: 2n,
+    priceDen: 1_000_000n,
+    minFill: 5_000_000n,
   },
 };
 

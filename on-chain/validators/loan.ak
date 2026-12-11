@@ -6,7 +6,10 @@ use cardano/address.{
   Address, Script, VerificationKey, from_script, from_verification_key,
   with_delegation_key,
 }
-use cardano/assets.{AssetName, PolicyId, from_lovelace, lovelace_of}
+use cardano/assets.{
+  AssetName, PolicyId, ada_policy_id, add, from_lovelace, lovelace_of,
+  quantity_of,
+}
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, find_input,
   placeholder,
@@ -27,14 +30,26 @@ pub const bps_denominator: Int = 10_000
 /// Keeps `start_time` / accrued interest honest against a freely chosen range.
 pub const max_validity_width_ms: Int = 3_600_000
 
-/// A lender's open offer, or a live loan after a borrower accepts it.
+/// Native asset accepted as loan collateral (never ADA).
+pub type CollateralAsset {
+  policy: PolicyId,
+  name: AssetName,
+}
+
+/// A lender's open offer, or a live loan after a borrower accepts a fill.
 pub type LoanDatum {
   Offer {
     lender: ByteArray,
-    principal: Int,
+    /// Lovelace still available to borrow.
+    principal_total: Int,
     rate_bps: Int,
     duration_ms: Int,
-    min_collateral: Int,
+    collateral: CollateralAsset,
+    /// Collateral units per lovelace as an exact ratio `num/den` (no floats).
+    price_num: Int,
+    price_den: Int,
+    /// Minimum fill size in lovelace (except when taking the whole remainder).
+    min_fill: Int,
   }
   Active {
     lender: ByteArray,
@@ -43,13 +58,15 @@ pub type LoanDatum {
     rate_bps: Int,
     start_time: Int,
     deadline: Int,
-    collateral: Int,
+    collateral: CollateralAsset,
+    /// Exact quantity of `collateral` locked (min-UTxO ADA is not collateral).
+    collateral_qty: Int,
   }
 }
 
 /// How an Offer or Active UTxO may be spent.
 pub type Redeemer {
-  Borrow
+  Borrow { amount: Int }
   Repay
   Claim
   Cancel
@@ -67,6 +84,32 @@ pub fn interest(principal: Int, rate_bps: Int, elapsed_ms: Int) -> Int {
     )
     rational.ceil(r)
   }
+}
+
+/// Required collateral units for a fill: `ceil(amount * price_num / price_den)`.
+pub fn required_collateral(amount: Int, price_num: Int, price_den: Int) -> Int {
+  expect price_num > 0
+  expect price_den > 0
+  expect amount > 0
+  expect Some(r) = rational.new(amount * price_num, price_den)
+  rational.ceil(r)
+}
+
+/// Whether `amount` is an allowed fill against remaining principal / min_fill.
+pub fn allowed_fill(amount: Int, principal_total: Int, min_fill: Int) -> Bool {
+  and {
+    amount > 0,
+    amount <= principal_total,
+    or {
+      amount >= min_fill,
+      amount == principal_total,
+    },
+  }
+}
+
+/// True iff the named asset is a native token (not ADA).
+pub fn is_native_collateral(asset: CollateralAsset) -> Bool {
+  asset.policy != ada_policy_id
 }
 
 fn signed_by(tx: Transaction, vkh: ByteArray) -> Bool {
@@ -90,6 +133,19 @@ fn lovelace_to(tx: Transaction, payment_vkh: ByteArray) -> Int {
     outputs_to(tx, payment_vkh),
     0,
     fn(output, total) { total + lovelace_of(output.value) },
+  )
+}
+
+fn asset_to(
+  tx: Transaction,
+  payment_vkh: ByteArray,
+  policy: PolicyId,
+  name: AssetName,
+) -> Int {
+  list.foldl(
+    outputs_to(tx, payment_vkh),
+    0,
+    fn(output, total) { total + quantity_of(output.value, policy, name) },
   )
 }
 
@@ -121,8 +177,7 @@ fn script_inputs_for(tx: Transaction, script_hash: ByteArray) -> List<Input> {
 }
 
 /// Anti double-satisfaction: at most one input whose payment credential is
-/// this script, regardless of stake credential. Full-address equality would
-/// miss stake-variant UTxOs of the same script.
+/// this script, regardless of stake credential.
 fn sole_script_input(
   tx: Transaction,
   script_hash: ByteArray,
@@ -153,48 +208,156 @@ fn bounded_validity(tx: Transaction, max_width: Int) -> (Int, Int) {
   (lower, upper)
 }
 
+fn same_offer_terms(
+  before: LoanDatum,
+  after: LoanDatum,
+  new_principal: Int,
+) -> Bool {
+  expect  
+      Offer {
+        lender,
+        principal_total: _,
+        rate_bps,
+        duration_ms,
+        collateral,
+        price_num,
+        price_den,
+        min_fill,
+      }
+    = before
+  expect  
+      Offer {
+        lender: out_lender,
+        principal_total: out_principal,
+        rate_bps: out_rate,
+        duration_ms: out_duration,
+        collateral: out_collateral,
+        price_num: out_num,
+        price_den: out_den,
+        min_fill: out_min_fill,
+      }
+    = after
+  and {
+    out_lender == lender,
+    out_principal == new_principal,
+    out_rate == rate_bps,
+    out_duration == duration_ms,
+    out_collateral == collateral,
+    out_num == price_num,
+    out_den == price_den,
+    out_min_fill == min_fill,
+  }
+}
+
+fn check_active_fill(
+  offer: LoanDatum,
+  active: LoanDatum,
+  amount: Int,
+  start_time: Int,
+  required_qty: Int,
+) -> Bool {
+  expect Offer { lender, rate_bps, duration_ms, collateral, .. } = offer
+  expect  
+      Active {
+        lender: out_lender,
+        borrower,
+        principal: out_principal,
+        rate_bps: out_rate,
+        start_time: out_start,
+        deadline,
+        collateral: out_collateral,
+        collateral_qty,
+      }
+    = active
+  and {
+    out_lender == lender,
+    out_principal == amount,
+    out_rate == rate_bps,
+    out_start == start_time,
+    deadline == start_time + duration_ms,
+    out_collateral == collateral,
+    collateral_qty == required_qty,
+    borrower != #"",
+  }
+}
+
 fn check_borrow(
   offer: LoanDatum,
   own_input: Input,
   script_hash: ByteArray,
+  amount: Int,
   tx: Transaction,
   settings_policy: PolicyId,
   settings_token_name: AssetName,
 ) -> Bool {
-  expect Offer { lender, principal, rate_bps, duration_ms, min_collateral } = offer
+  expect  
+      Offer {
+        lender: _,
+        principal_total,
+        rate_bps: _,
+        duration_ms: _,
+        collateral,
+        price_num,
+        price_den,
+        min_fill,
+      }
+    = offer
   let settings = protocol_settings.read(
     tx,
     settings_policy,
     settings_token_name,
   )
-  // Match continuing outputs by payment credential (any stake), then require
-  // the full address equals the spent Offer so staking delegation is preserved.
-  expect [continuing] = continuing_to_script(tx, script_hash)
-  expect  
-      Some(Active {
-        lender: out_lender,
-        borrower,
-        principal: out_principal,
-        rate_bps: out_rate,
-        start_time,
-        deadline,
-        collateral,
-      })
-    = inline_loan(continuing)
+  let required_qty = required_collateral(amount, price_num, price_den)
+  let remaining = principal_total - amount
   let (lower, _upper) = bounded_validity(tx, max_validity_width_ms)
+  let continuing = continuing_to_script(tx, script_hash)
+
+  // Split continuing outputs into Active loan + optional reduced Offer.
+  let (active_out, offer_out) = when continuing is {
+    [only] -> {
+      expect Some(active_datum) = inline_loan(only)
+      expect Active { .. } = active_datum
+      (only, None)
+    }
+    [a, b] -> {
+      expect Some(da) = inline_loan(a)
+      expect Some(db) = inline_loan(b)
+      when (da, db) is {
+        (Active { .. }, Offer { .. }) -> (a, Some(b))
+        (Offer { .. }, Active { .. }) -> (b, Some(a))
+        _ -> fail
+      }
+    }
+    _ -> fail
+  }
+
+  expect Some(active_datum) = inline_loan(active_out)
+  expect Active { borrower, collateral_qty, collateral: active_asset, .. } = active_datum
+
   and {
     !settings.pause_protocol,
-    continuing.address == own_input.output.address,
-    lovelace_of(own_input.output.value) >= principal,
-    out_lender == lender,
-    out_principal == principal,
-    out_rate == rate_bps,
-    start_time == lower,
-    deadline == start_time + duration_ms,
-    collateral >= min_collateral,
-    lovelace_of(continuing.value) >= collateral,
-    lovelace_to(tx, borrower) >= principal,
+    is_native_collateral(collateral),
+    allowed_fill(amount, principal_total, min_fill),
+    required_qty > 0,
+    collateral_qty == required_qty,
+    quantity_of(active_out.value, active_asset.policy, active_asset.name) == required_qty,
+    lovelace_of(own_input.output.value) >= principal_total,
+    active_out.address == own_input.output.address,
+    check_active_fill(offer, active_datum, amount, lower, required_qty),
+    lovelace_to(tx, borrower) >= amount,
     signed_by(tx, borrower),
+    when offer_out is {
+      None -> remaining == 0
+      Some(cont) -> {
+        expect Some(cont_datum) = inline_loan(cont)
+        and {
+          remaining > 0,
+          cont.address == own_input.output.address,
+          same_offer_terms(offer, cont_datum, remaining),
+          lovelace_of(cont.value) >= remaining,
+        }
+      }
+    },
   }
 }
 
@@ -212,6 +375,7 @@ fn check_repay(
         start_time,
         deadline: _,
         collateral,
+        collateral_qty,
       }
     = active
   // Accrue to the Finite upper bound so the borrower cannot zero interest by
@@ -222,7 +386,7 @@ fn check_repay(
     upper >= start_time,
     continuing_to_script(tx, script_hash) == [],
     lovelace_to(tx, lender) >= owed,
-    lovelace_to(tx, borrower) >= collateral,
+    asset_to(tx, borrower, collateral.policy, collateral.name) >= collateral_qty,
     signed_by(tx, borrower),
   }
 }
@@ -232,11 +396,11 @@ fn check_claim(
   script_hash: ByteArray,
   tx: Transaction,
 ) -> Bool {
-  expect Active { lender, collateral, deadline, .. } = active
+  expect Active { lender, collateral, collateral_qty, deadline, .. } = active
   and {
     is_entirely_after(tx.validity_range, deadline),
     continuing_to_script(tx, script_hash) == [],
-    lovelace_to(tx, lender) >= collateral,
+    asset_to(tx, lender, collateral.policy, collateral.name) >= collateral_qty,
     signed_by(tx, lender),
   }
 }
@@ -246,15 +410,15 @@ fn check_cancel(
   script_hash: ByteArray,
   tx: Transaction,
 ) -> Bool {
-  expect Offer { lender, principal, .. } = offer
+  expect Offer { lender, principal_total, .. } = offer
   and {
     continuing_to_script(tx, script_hash) == [],
-    lovelace_to(tx, lender) >= principal,
+    lovelace_to(tx, lender) >= principal_total,
     signed_by(tx, lender),
   }
 }
 
-/// Spending validator for Kolatra fixed-rate collateralised loans.
+/// Spending validator for Kolatra fixed-rate loans with native-asset collateral.
 /// Parameterised by the Settings NFT that gates `Borrow` while paused.
 /// Exactly one input whose payment credential is this script is allowed per
 /// transaction (double-satisfaction guard; stake credential ignored).
@@ -272,11 +436,12 @@ validator loan(settings_policy: PolicyId, settings_token_name: AssetName) {
     and {
       sole_script_input(tx, script_hash, own_ref),
       when redeemer is {
-        Borrow ->
+        Borrow { amount } ->
           check_borrow(
             loan_datum,
             own_input,
             script_hash,
+            amount,
             tx,
             settings_policy,
             settings_token_name,
@@ -301,6 +466,13 @@ const borrower_vkh = #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 const script_hash = #"cccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 
+const test_collateral_policy =
+  #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+
+const test_collateral_name = #"4b4f4c"
+
+const other_policy = #"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+
 fn script_address() -> Address {
   from_script(script_hash)
 }
@@ -313,13 +485,28 @@ fn vk_address(vkh: ByteArray) -> Address {
   from_verification_key(vkh)
 }
 
+fn kol_asset() -> CollateralAsset {
+  CollateralAsset { policy: test_collateral_policy, name: test_collateral_name }
+}
+
 fn offer_datum(
-  principal: Int,
+  principal_total: Int,
   rate_bps: Int,
   duration_ms: Int,
-  min_collateral: Int,
+  price_num: Int,
+  price_den: Int,
+  min_fill: Int,
 ) -> LoanDatum {
-  Offer { lender: lender_vkh, principal, rate_bps, duration_ms, min_collateral }
+  Offer {
+    lender: lender_vkh,
+    principal_total,
+    rate_bps,
+    duration_ms,
+    collateral: kol_asset(),
+    price_num,
+    price_den,
+    min_fill,
+  }
 }
 
 fn active_datum(
@@ -327,7 +514,7 @@ fn active_datum(
   rate_bps: Int,
   start_time: Int,
   duration_ms: Int,
-  collateral: Int,
+  collateral_qty: Int,
 ) -> LoanDatum {
   Active {
     lender: lender_vkh,
@@ -336,29 +523,34 @@ fn active_datum(
     rate_bps,
     start_time,
     deadline: start_time + duration_ms,
-    collateral,
+    collateral: kol_asset(),
+    collateral_qty,
   }
+}
+
+fn with_tokens(lovelace: Int, policy: PolicyId, name: AssetName, qty: Int) {
+  from_lovelace(lovelace) |> add(policy, name, qty)
 }
 
 fn loan_input_at(
   address: Address,
   ref: OutputReference,
   datum: LoanDatum,
-  lovelace: Int,
+  value,
 ) -> Input {
   Input {
     output_reference: ref,
     output: Output {
       address,
-      value: from_lovelace(lovelace),
+      value,
       datum: InlineDatum(datum),
       reference_script: None,
     },
   }
 }
 
-fn loan_input(ref: OutputReference, datum: LoanDatum, lovelace: Int) -> Input {
-  loan_input_at(script_address(), ref, datum, lovelace)
+fn loan_input(ref: OutputReference, datum: LoanDatum, value) -> Input {
+  loan_input_at(script_address(), ref, datum, value)
 }
 
 fn pay(vkh: ByteArray, lovelace: Int) -> Output {
@@ -370,13 +562,32 @@ fn pay(vkh: ByteArray, lovelace: Int) -> Output {
   }
 }
 
-fn lock(datum: LoanDatum, lovelace: Int) -> Output {
+fn pay_tokens(
+  vkh: ByteArray,
+  lovelace: Int,
+  policy: PolicyId,
+  name: AssetName,
+  qty: Int,
+) -> Output {
+  Output {
+    address: vk_address(vkh),
+    value: with_tokens(lovelace, policy, name, qty),
+    datum: NoDatum,
+    reference_script: None,
+  }
+}
+
+fn lock(datum: LoanDatum, value) -> Output {
   Output {
     address: script_address(),
-    value: from_lovelace(lovelace),
+    value,
     datum: InlineDatum(datum),
     reference_script: None,
   }
+}
+
+fn lock_at(address: Address, datum: LoanDatum, value) -> Output {
+  Output { address, value, datum: InlineDatum(datum), reference_script: None }
 }
 
 fn run_spend_at(
@@ -401,22 +612,46 @@ fn run_spend(datum: LoanDatum, redeemer: Redeemer, tx: Transaction) -> Bool {
   run_spend_at(0, datum, redeemer, tx)
 }
 
-// ----- interest ---------------------------------------------------------------
+// ----- interest / collateral math ---------------------------------------------
 
 test interest_zero_when_no_time_passes() {
   interest(1_000_000, 1_000, 0) == 0
 }
 
 test interest_ceils_partial_year() {
-  // 10 ADA at 10% for half a year → ceil(1_000_000) = 1_000_000 lovelace? 
   // principal=10_000_000, rate=1000 bps, elapsed=ms_per_year/2
-  // = ceil(10_000_000 * 1000 * (ms/2) / (10000 * ms)) = ceil(10_000_000 * 0.05) = 500_000
+  // = ceil(10_000_000 * 0.05) = 500_000
   interest(10_000_000, 1_000, ms_per_year / 2) == 500_000
 }
 
 test interest_ceils_tiny_fraction_up() {
-  // 1 lovelace * 1 bps * 1 ms / (10000 * year) is tiny → ceil to 1
   interest(1, 1, 1) == 1
+}
+
+test required_collateral_exact_ratio() {
+  // 5 ADA * 2/1 = 10 units
+  required_collateral(5_000_000, 2, 1_000_000) == 10
+}
+
+test required_collateral_ceils() {
+  // ceil(1_000_001 * 1 / 1_000_000) = 2
+  required_collateral(1_000_001, 1, 1_000_000) == 2
+}
+
+test allowed_fill_respects_min_fill() {
+  and {
+    allowed_fill(5_000_000, 10_000_000, 5_000_000),
+    !allowed_fill(4_999_999, 10_000_000, 5_000_000),
+    allowed_fill(3_000_000, 3_000_000, 5_000_000),
+    !allowed_fill(2_000_000, 3_000_000, 5_000_000),
+  }
+}
+
+test is_native_collateral_rejects_ada() {
+  and {
+    is_native_collateral(kol_asset()),
+    !is_native_collateral(CollateralAsset { policy: ada_policy_id, name: #"" }),
+  }
 }
 
 fn interest_inputs() -> Fuzzer<(Int, Int, Int)> {
@@ -479,13 +714,38 @@ test prop_interest_monotone_in_elapsed(
   interest(principal, rate_bps, lo) <= interest(principal, rate_bps, hi)
 }
 
-// ----- Borrow -----------------------------------------------------------------
+fn required_collateral_inputs() -> Fuzzer<(Int, Int, Int)> {
+  fuzz.map3(
+    fuzz.int_between(1, 20_000_000),
+    fuzz.int_between(1, 1_000),
+    fuzz.int_between(1, 1_000_000),
+    fn(amount, num, den) { (amount, num, den) },
+  )
+}
 
-fn borrow_tx(
+test prop_required_collateral_positive(
+  (amount, num, den) via required_collateral_inputs(),
+) {
+  required_collateral(amount, num, den) >= 1
+}
+
+test prop_required_collateral_ceils(
+  (amount, num, den) via required_collateral_inputs(),
+) {
+  let got = required_collateral(amount, num, den)
+  and {
+    got * den >= amount * num,
+    ( got - 1 ) * den < amount * num,
+  }
+}
+
+// ----- Borrow helpers ---------------------------------------------------------
+
+fn borrow_full_tx(
   offer: LoanDatum,
   active: LoanDatum,
-  collateral: Int,
-  principal: Int,
+  amount: Int,
+  collateral_qty: Int,
   lower: Int,
   upper: Int,
   paused: Bool,
@@ -493,26 +753,134 @@ fn borrow_tx(
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, offer, principal)],
-    outputs: [lock(active, collateral), pay(borrower_vkh, principal)],
+    inputs: [loan_input(own_ref, offer, from_lovelace(amount))],
+    outputs: [
+      lock(
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          collateral_qty,
+        ),
+      ),
+      pay(borrower_vkh, amount),
+    ],
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
     reference_inputs: [mock_settings_input(paused)],
   }
 }
 
-test success_borrow_when_live() {
-  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
+fn borrow_partial_tx(
+  offer: LoanDatum,
+  active: LoanDatum,
+  continuing_offer: LoanDatum,
+  amount: Int,
+  remaining: Int,
+  collateral_qty: Int,
+  lower: Int,
+  upper: Int,
+  paused: Bool,
+) -> Transaction {
+  let own_ref = mock_output_reference(0)
+  Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, from_lovelace(amount + remaining))],
+    outputs: [
+      lock(
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          collateral_qty,
+        ),
+      ),
+      lock(continuing_offer, from_lovelace(remaining)),
+      pay(borrower_vkh, amount),
+    ],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(lower, upper),
+    reference_inputs: [mock_settings_input(paused)],
+  }
+}
+
+// price: 2 units per ADA ⇒ num=2, den=1_000_000
+fn sample_offer(principal_total: Int, min_fill: Int) -> LoanDatum {
+  offer_datum(principal_total, 1_000, 86_400_000, 2, 1_000_000, min_fill)
+}
+
+test success_borrow_full_fill() {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
   let now = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 8_000_000)
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
   run_spend(
     offer,
-    Borrow,
-    borrow_tx(
+    Borrow { amount },
+    borrow_full_tx(
       offer,
       active,
-      8_000_000,
-      5_000_000,
+      amount,
+      qty,
+      now,
+      now + max_validity_width_ms,
+      False,
+    ),
+  )
+}
+
+test success_borrow_partial_fill_continues_offer() {
+  let principal_total = 20_000_000
+  let amount = 5_000_000
+  let remaining = 15_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(principal_total, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  expect Offer { .. } = offer
+  let continuing = offer_datum(
+    remaining,
+    1_000,
+    86_400_000,
+    2,
+    1_000_000,
+    5_000_000,
+  )
+  run_spend(
+    offer,
+    Borrow { amount },
+    borrow_partial_tx(
+      offer,
+      active,
+      continuing,
+      amount,
+      remaining,
+      qty,
+      now,
+      now + max_validity_width_ms,
+      False,
+    ),
+  )
+}
+
+test success_borrow_remainder_below_min_fill() {
+  let principal_total = 3_000_000
+  let amount = 3_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(principal_total, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  run_spend(
+    offer,
+    Borrow { amount },
+    borrow_full_tx(
+      offer,
+      active,
+      amount,
+      qty,
       now,
       now + max_validity_width_ms,
       False,
@@ -521,17 +889,19 @@ test success_borrow_when_live() {
 }
 
 test fail_borrow_when_paused() fail {
-  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
   let now = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 8_000_000)
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
   run_spend(
     offer,
-    Borrow,
-    borrow_tx(
+    Borrow { amount },
+    borrow_full_tx(
       offer,
       active,
-      8_000_000,
-      5_000_000,
+      amount,
+      qty,
       now,
       now + max_validity_width_ms,
       True,
@@ -540,34 +910,40 @@ test fail_borrow_when_paused() fail {
 }
 
 test fail_borrow_without_borrower_signature() fail {
-  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
   let now = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 8_000_000)
-  let tx = borrow_tx(
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let tx = borrow_full_tx(
     offer,
     active,
-    8_000_000,
-    5_000_000,
+    amount,
+    qty,
     now,
     now + max_validity_width_ms,
     False,
   )
     |> fn(t) { Transaction { ..t, extra_signatories: [] } }
-  run_spend(offer, Borrow, tx)
+  run_spend(offer, Borrow { amount }, tx)
 }
 
-test fail_borrow_with_short_collateral() fail {
-  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
+test fail_borrow_below_min_fill() fail {
+  let amount = 4_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(10_000_000, 5_000_000)
   let now = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 7_000_000)
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
   run_spend(
     offer,
-    Borrow,
-    borrow_tx(
+    Borrow { amount },
+    borrow_partial_tx(
       offer,
       active,
-      7_000_000,
-      5_000_000,
+      offer_datum(6_000_000, 1_000, 86_400_000, 2, 1_000_000, 5_000_000),
+      amount,
+      6_000_000,
+      qty,
       now,
       now + max_validity_width_ms,
       False,
@@ -575,36 +951,132 @@ test fail_borrow_with_short_collateral() fail {
   )
 }
 
-test fail_borrow_with_unbounded_validity() fail {
-  // Without a Finite upper bound the borrower could backdate start_time via
-  // invalid_before while the tx lands much later.
-  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
+test fail_borrow_with_short_collateral() fail {
+  let amount = 5_000_000
+  let needed = required_collateral(amount, 2, 1_000_000)
+  let short = needed - 1
+  let offer = sample_offer(amount, 5_000_000)
   let now = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 8_000_000)
+  let active = active_datum(amount, 1_000, now, 86_400_000, short)
+  run_spend(
+    offer,
+    Borrow { amount },
+    borrow_full_tx(
+      offer,
+      active,
+      amount,
+      short,
+      now,
+      now + max_validity_width_ms,
+      False,
+    ),
+  )
+}
+
+test fail_borrow_with_wrong_asset() fail {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
   let own_ref = mock_output_reference(0)
   let tx = Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, offer, 5_000_000)],
-    outputs: [lock(active, 8_000_000), pay(borrower_vkh, 5_000_000)],
+    inputs: [loan_input(own_ref, offer, from_lovelace(amount))],
+    outputs: [
+      lock(
+        active,
+        with_tokens(2_000_000, other_policy, test_collateral_name, qty),
+      ),
+      pay(borrower_vkh, amount),
+    ],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test fail_borrow_lovelace_only_collateral() fail {
+  let amount = 5_000_000
+  // Offer wrongly names ADA as collateral asset.
+  let offer = Offer {
+    lender: lender_vkh,
+    principal_total: amount,
+    rate_bps: 1_000,
+    duration_ms: 86_400_000,
+    collateral: CollateralAsset { policy: ada_policy_id, name: #"" },
+    price_num: 2,
+    price_den: 1,
+    min_fill: amount,
+  }
+  let now = 1_700_000_000_000
+  let qty = 10_000_000
+  let active = Active {
+    lender: lender_vkh,
+    borrower: borrower_vkh,
+    principal: amount,
+    rate_bps: 1_000,
+    start_time: now,
+    deadline: now + 86_400_000,
+    collateral: CollateralAsset { policy: ada_policy_id, name: #"" },
+    collateral_qty: qty,
+  }
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, from_lovelace(amount))],
+    outputs: [lock(active, from_lovelace(qty)), pay(borrower_vkh, amount)],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test fail_borrow_with_unbounded_validity() fail {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, from_lovelace(amount))],
+    outputs: [
+      lock(
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+      pay(borrower_vkh, amount),
+    ],
     extra_signatories: [borrower_vkh],
     validity_range: after(now),
     reference_inputs: [mock_settings_input(False)],
   }
-  run_spend(offer, Borrow, tx)
+  run_spend(offer, Borrow { amount }, tx)
 }
 
 test fail_borrow_with_too_wide_validity() fail {
-  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
   let now = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 8_000_000)
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
   run_spend(
     offer,
-    Borrow,
-    borrow_tx(
+    Borrow { amount },
+    borrow_full_tx(
       offer,
       active,
-      8_000_000,
-      5_000_000,
+      amount,
+      qty,
       now,
       now + max_validity_width_ms + 1,
       False,
@@ -613,30 +1085,111 @@ test fail_borrow_with_too_wide_validity() fail {
 }
 
 test fail_borrow_double_satisfaction_two_offers() fail {
-  // Two identical Offers + one continuing Active + one principal payout would
-  // previously satisfy both spends via aggregate lovelace_to / continuing_at.
-  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
   let now = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 8_000_000)
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
   let tx = Transaction {
     ..placeholder,
     inputs: [
-      loan_input(mock_output_reference(0), offer, 5_000_000),
-      loan_input(mock_output_reference(1), offer, 5_000_000),
+      loan_input(mock_output_reference(0), offer, from_lovelace(amount)),
+      loan_input(mock_output_reference(1), offer, from_lovelace(amount)),
     ],
-    outputs: [lock(active, 8_000_000), pay(borrower_vkh, 5_000_000)],
+    outputs: [
+      lock(
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+      pay(borrower_vkh, amount),
+    ],
     extra_signatories: [borrower_vkh],
     validity_range: between(now, now + max_validity_width_ms),
     reference_inputs: [mock_settings_input(False)],
   }
-  run_spend_at(0, offer, Borrow, tx)
+  run_spend_at(0, offer, Borrow { amount }, tx)
+}
+
+test fail_borrow_continuing_changes_stake() fail {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let stake = #"11111111111111111111111111111111111111111111111111111111"
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      loan_input_at(
+        script_address_staked(stake),
+        own_ref,
+        offer,
+        from_lovelace(amount),
+      ),
+    ],
+    outputs: [
+      // Same script payment credential, different (no) stake → rejected.
+      lock(
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+      pay(borrower_vkh, amount),
+    ],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test success_borrow_preserves_stake_on_continuing() {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let stake = #"11111111111111111111111111111111111111111111111111111111"
+  let addr = script_address_staked(stake)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input_at(addr, own_ref, offer, from_lovelace(amount))],
+    outputs: [
+      lock_at(
+        addr,
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+      pay(borrower_vkh, amount),
+    ],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
 }
 
 // ----- Repay ------------------------------------------------------------------
 
 fn repay_tx(
   active: LoanDatum,
-  collateral: Int,
+  collateral_qty: Int,
   owed: Int,
   lower: Int,
   upper: Int,
@@ -644,8 +1197,28 @@ fn repay_tx(
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, active, collateral)],
-    outputs: [pay(lender_vkh, owed), pay(borrower_vkh, collateral)],
+    inputs: [
+      loan_input(
+        own_ref,
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          collateral_qty,
+        ),
+      ),
+    ],
+    outputs: [
+      pay(lender_vkh, owed),
+      pay_tokens(
+        borrower_vkh,
+        2_000_000,
+        test_collateral_policy,
+        test_collateral_name,
+        collateral_qty,
+      ),
+    ],
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
@@ -658,9 +1231,10 @@ test success_repay_with_accrued_interest() {
   let rate = 1_000
   let lower = start + 1_000
   let upper = lower + max_validity_width_ms
-  let active = active_datum(principal, rate, start, duration, 15_000_000)
+  let qty = 20
+  let active = active_datum(principal, rate, start, duration, qty)
   let owed = principal + interest(principal, rate, upper - start)
-  run_spend(active, Repay, repay_tx(active, 15_000_000, owed, lower, upper))
+  run_spend(active, Repay, repay_tx(active, qty, owed, lower, upper))
 }
 
 test fail_repay_underpaying_lender() fail {
@@ -669,9 +1243,45 @@ test fail_repay_underpaying_lender() fail {
   let rate = 1_000
   let lower = start + 1_000
   let upper = lower + max_validity_width_ms
-  let active = active_datum(principal, rate, start, 86_400_000, 15_000_000)
+  let qty = 20
+  let active = active_datum(principal, rate, start, 86_400_000, qty)
   let owed = principal + interest(principal, rate, upper - start)
-  run_spend(active, Repay, repay_tx(active, 15_000_000, owed - 1, lower, upper))
+  run_spend(active, Repay, repay_tx(active, qty, owed - 1, lower, upper))
+}
+
+test fail_repay_without_returning_collateral() fail {
+  let start = 1_700_000_000_000
+  let principal = 10_000_000
+  let rate = 1_000
+  let lower = start + 1_000
+  let upper = lower + max_validity_width_ms
+  let qty = 20
+  let active = active_datum(principal, rate, start, 86_400_000, qty)
+  let owed = principal + interest(principal, rate, upper - start)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      loan_input(
+        own_ref,
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+    ],
+    outputs: [
+      pay(lender_vkh, owed),
+      // Borrower gets ADA only — missing collateral tokens.
+      pay(borrower_vkh, 2_000_000),
+    ],
+    extra_signatories: [borrower_vkh],
+    validity_range: between(lower, upper),
+  }
+  run_spend(active, Repay, tx)
 }
 
 test fail_repay_without_borrower_signature() fail {
@@ -679,28 +1289,28 @@ test fail_repay_without_borrower_signature() fail {
   let principal = 10_000_000
   let lower = start + 1
   let upper = lower + max_validity_width_ms
-  let active = active_datum(principal, 1_000, start, 86_400_000, 15_000_000)
+  let qty = 20
+  let active = active_datum(principal, 1_000, start, 86_400_000, qty)
   let owed = principal + interest(principal, 1_000, upper - start)
-  let tx = repay_tx(active, 15_000_000, owed, lower, upper)
+  let tx = repay_tx(active, qty, owed, lower, upper)
     |> fn(t) { Transaction { ..t, extra_signatories: [] } }
   run_spend(active, Repay, tx)
 }
 
 test fail_repay_zeroing_interest_via_lower_bound() fail {
-  // Borrower sets invalid_before = start_time but a late upper bound: interest
-  // must still accrue to the upper bound, so paying only principal fails.
   let start = 1_700_000_000_000
   let principal = 10_000_000
   let rate = 1_000
   let lower = start
   let upper = start + max_validity_width_ms
-  let active = active_datum(principal, rate, start, 86_400_000, 15_000_000)
+  let qty = 20
+  let active = active_datum(principal, rate, start, 86_400_000, qty)
   let owed_if_lower_only = principal + interest(principal, rate, lower - start)
   expect owed_if_lower_only == principal
   run_spend(
     active,
     Repay,
-    repay_tx(active, 15_000_000, owed_if_lower_only, lower, upper),
+    repay_tx(active, qty, owed_if_lower_only, lower, upper),
   )
 }
 
@@ -710,29 +1320,56 @@ test success_repay_pays_interest_to_upper_bound() {
   let rate = 1_000
   let lower = start
   let upper = start + max_validity_width_ms
-  let active = active_datum(principal, rate, start, 86_400_000, 15_000_000)
+  let qty = 20
+  let active = active_datum(principal, rate, start, 86_400_000, qty)
   let owed = principal + interest(principal, rate, upper - start)
   expect owed > principal
-  run_spend(active, Repay, repay_tx(active, 15_000_000, owed, lower, upper))
+  run_spend(active, Repay, repay_tx(active, qty, owed, lower, upper))
 }
 
 test fail_repay_double_satisfaction_two_actives() fail {
-  // Two Active loans to the same lender + one combined payout would previously
-  // satisfy both Repay spends via aggregate lovelace_to.
   let start = 1_700_000_000_000
   let principal = 10_000_000
   let rate = 1_000
   let lower = start + 1_000
   let upper = lower + max_validity_width_ms
-  let active = active_datum(principal, rate, start, 86_400_000, 15_000_000)
+  let qty = 20
+  let active = active_datum(principal, rate, start, 86_400_000, qty)
   let owed_one = principal + interest(principal, rate, upper - start)
   let tx = Transaction {
     ..placeholder,
     inputs: [
-      loan_input(mock_output_reference(0), active, 15_000_000),
-      loan_input(mock_output_reference(1), active, 15_000_000),
+      loan_input(
+        mock_output_reference(0),
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+      loan_input(
+        mock_output_reference(1),
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
     ],
-    outputs: [pay(lender_vkh, owed_one), pay(borrower_vkh, 30_000_000)],
+    outputs: [
+      pay(lender_vkh, owed_one),
+      pay_tokens(
+        borrower_vkh,
+        4_000_000,
+        test_collateral_policy,
+        test_collateral_name,
+        qty * 2,
+      ),
+    ],
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
@@ -740,18 +1377,22 @@ test fail_repay_double_satisfaction_two_actives() fail {
 }
 
 test fail_repay_double_satisfaction_stake_variants() fail {
-  // Same script payment credential, different stake credentials → different
-  // full addresses. Full-address sole-input would miss the second; payment
-  // credential counting must reject this.
   let start = 1_700_000_000_000
   let principal = 10_000_000
   let rate = 1_000
   let lower = start + 1_000
   let upper = lower + max_validity_width_ms
-  let active = active_datum(principal, rate, start, 86_400_000, 15_000_000)
+  let qty = 20
+  let active = active_datum(principal, rate, start, 86_400_000, qty)
   let owed_one = principal + interest(principal, rate, upper - start)
   let stake_a = #"11111111111111111111111111111111111111111111111111111111"
   let stake_b = #"22222222222222222222222222222222222222222222222222222222"
+  let valued = with_tokens(
+    2_000_000,
+    test_collateral_policy,
+    test_collateral_name,
+    qty,
+  )
   let tx = Transaction {
     ..placeholder,
     inputs: [
@@ -759,58 +1400,62 @@ test fail_repay_double_satisfaction_stake_variants() fail {
         script_address_staked(stake_a),
         mock_output_reference(0),
         active,
-        15_000_000,
+        valued,
       ),
       loan_input_at(
         script_address_staked(stake_b),
         mock_output_reference(1),
         active,
-        15_000_000,
+        valued,
       ),
     ],
-    outputs: [pay(lender_vkh, owed_one), pay(borrower_vkh, 30_000_000)],
+    outputs: [
+      pay(lender_vkh, owed_one),
+      pay_tokens(
+        borrower_vkh,
+        4_000_000,
+        test_collateral_policy,
+        test_collateral_name,
+        qty * 2,
+      ),
+    ],
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
   run_spend_at(0, active, Repay, tx)
 }
 
-test fail_borrow_continuing_changes_stake() fail {
-  // Continuing Active must keep the Offer's full address (staking preserved).
-  let offer = offer_datum(5_000_000, 1_000, 86_400_000, 8_000_000)
-  let now = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, now, 86_400_000, 8_000_000)
-  let stake = #"11111111111111111111111111111111111111111111111111111111"
-  let own_ref = mock_output_reference(0)
-  let tx = Transaction {
-    ..placeholder,
-    inputs: [
-      loan_input_at(script_address_staked(stake), own_ref, offer, 5_000_000),
-    ],
-    outputs: [
-      // Same script payment credential, different (no) stake → rejected.
-      lock(active, 8_000_000),
-      pay(borrower_vkh, 5_000_000),
-    ],
-    extra_signatories: [borrower_vkh],
-    validity_range: between(now, now + max_validity_width_ms),
-    reference_inputs: [mock_settings_input(False)],
-  }
-  run_spend(offer, Borrow, tx)
-}
-
 // ----- Claim ------------------------------------------------------------------
 
 fn claim_tx(
   active: LoanDatum,
-  collateral: Int,
+  collateral_qty: Int,
   after_deadline: Int,
 ) -> Transaction {
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, active, collateral)],
-    outputs: [pay(lender_vkh, collateral)],
+    inputs: [
+      loan_input(
+        own_ref,
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          collateral_qty,
+        ),
+      ),
+    ],
+    outputs: [
+      pay_tokens(
+        lender_vkh,
+        2_000_000,
+        test_collateral_policy,
+        test_collateral_name,
+        collateral_qty,
+      ),
+    ],
     extra_signatories: [lender_vkh],
     validity_range: after(after_deadline),
   }
@@ -819,24 +1464,53 @@ fn claim_tx(
 test success_claim_after_deadline() {
   let start = 1_700_000_000_000
   let duration = 86_400_000
-  let active = active_datum(5_000_000, 1_000, start, duration, 8_000_000)
-  // is_entirely_after requires lower bound strictly after deadline
-  run_spend(active, Claim, claim_tx(active, 8_000_000, start + duration + 1))
+  let qty = 10
+  let active = active_datum(5_000_000, 1_000, start, duration, qty)
+  run_spend(active, Claim, claim_tx(active, qty, start + duration + 1))
 }
 
 test fail_claim_before_deadline() fail {
   let start = 1_700_000_000_000
   let duration = 86_400_000
-  let active = active_datum(5_000_000, 1_000, start, duration, 8_000_000)
-  run_spend(active, Claim, claim_tx(active, 8_000_000, start + duration))
+  let qty = 10
+  let active = active_datum(5_000_000, 1_000, start, duration, qty)
+  run_spend(active, Claim, claim_tx(active, qty, start + duration))
 }
 
 test fail_claim_without_lender_signature() fail {
   let start = 1_700_000_000_000
   let duration = 86_400_000
-  let active = active_datum(5_000_000, 1_000, start, duration, 8_000_000)
-  let tx = claim_tx(active, 8_000_000, start + duration + 1)
+  let qty = 10
+  let active = active_datum(5_000_000, 1_000, start, duration, qty)
+  let tx = claim_tx(active, qty, start + duration + 1)
     |> fn(t) { Transaction { ..t, extra_signatories: [] } }
+  run_spend(active, Claim, tx)
+}
+
+test fail_claim_without_collateral_asset() fail {
+  let start = 1_700_000_000_000
+  let duration = 86_400_000
+  let qty = 10
+  let active = active_datum(5_000_000, 1_000, start, duration, qty)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      loan_input(
+        own_ref,
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+    ],
+    outputs: [pay(lender_vkh, 2_000_000)],
+    extra_signatories: [lender_vkh],
+    validity_range: after(start + duration + 1),
+  }
   run_spend(active, Claim, tx)
 }
 
@@ -846,30 +1520,30 @@ fn cancel_tx(offer: LoanDatum, principal: Int) -> Transaction {
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, offer, principal)],
+    inputs: [loan_input(own_ref, offer, from_lovelace(principal))],
     outputs: [pay(lender_vkh, principal)],
     extra_signatories: [lender_vkh],
   }
 }
 
 test success_cancel_offer() {
-  let offer = offer_datum(5_000_000, 500, 86_400_000, 8_000_000)
+  let offer = sample_offer(5_000_000, 5_000_000)
   run_spend(offer, Cancel, cancel_tx(offer, 5_000_000))
 }
 
 test fail_cancel_without_lender_signature() fail {
-  let offer = offer_datum(5_000_000, 500, 86_400_000, 8_000_000)
+  let offer = sample_offer(5_000_000, 5_000_000)
   let tx = cancel_tx(offer, 5_000_000)
     |> fn(t) { Transaction { ..t, extra_signatories: [] } }
   run_spend(offer, Cancel, tx)
 }
 
 test fail_cancel_underpaying_lender() fail {
-  let offer = offer_datum(5_000_000, 500, 86_400_000, 8_000_000)
+  let offer = sample_offer(5_000_000, 5_000_000)
   let own_ref = mock_output_reference(0)
   let tx = Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, offer, 5_000_000)],
+    inputs: [loan_input(own_ref, offer, from_lovelace(5_000_000))],
     outputs: [pay(lender_vkh, 4_999_999)],
     extra_signatories: [lender_vkh],
   }
@@ -877,7 +1551,7 @@ test fail_cancel_underpaying_lender() fail {
 }
 
 test fail_cancel_by_non_lender() fail {
-  let offer = offer_datum(5_000_000, 500, 86_400_000, 8_000_000)
+  let offer = sample_offer(5_000_000, 5_000_000)
   let tx = cancel_tx(offer, 5_000_000)
     |> fn(t) { Transaction { ..t, extra_signatories: [borrower_vkh] } }
   run_spend(offer, Cancel, tx)
@@ -897,22 +1571,21 @@ fn repay_underpay_inputs() -> Fuzzer<(Int, Int, Int, Int)> {
   )
 }
 
-/// Underpaying the lender on Repay must be rejected for any positive shortfall.
 test prop_repay_rejects_underpay(
   (principal, rate_bps, width, shortfall) via repay_underpay_inputs(),
 ) {
   let start = 1_700_000_000_000
   let lower = start + 1_000
   let upper = lower + width
-  let collateral = principal + 5_000_000
-  let active = active_datum(principal, rate_bps, start, 86_400_000, collateral)
+  let qty = 20
+  let active = active_datum(principal, rate_bps, start, 86_400_000, qty)
   let owed = principal + interest(principal, rate_bps, upper - start)
   let paid = if owed > shortfall {
     owed - shortfall
   } else {
     0
   }
-  !run_spend(active, Repay, repay_tx(active, collateral, paid, lower, upper))
+  !run_spend(active, Repay, repay_tx(active, qty, paid, lower, upper))
 }
 
 fn claim_before_inputs() -> Fuzzer<(Int, Int)> {
@@ -930,13 +1603,13 @@ fn claim_before_inputs() -> Fuzzer<(Int, Int)> {
   )
 }
 
-/// Claim validity must be entirely after the deadline (at-or-before lower bound fails).
 test prop_claim_rejects_before_or_at_deadline(
   (duration_ms, offset) via claim_before_inputs(),
 ) {
   let start = 1_700_000_000_000
-  let active = active_datum(5_000_000, 1_000, start, duration_ms, 8_000_000)
-  !run_spend(active, Claim, claim_tx(active, 8_000_000, start + offset))
+  let qty = 10
+  let active = active_datum(5_000_000, 1_000, start, duration_ms, qty)
+  !run_spend(active, Claim, claim_tx(active, qty, start + offset))
 }
 
 fn cancel_non_lender_inputs() -> Fuzzer<(Int, Int)> {
@@ -947,11 +1620,17 @@ fn cancel_non_lender_inputs() -> Fuzzer<(Int, Int)> {
   )
 }
 
-/// Cancel signed by anyone other than the Offer lender must fail.
 test prop_cancel_rejects_non_lender(
   (principal, rate_bps) via cancel_non_lender_inputs(),
 ) {
-  let offer = offer_datum(principal, rate_bps, 86_400_000, principal + 1)
+  let offer = offer_datum(
+    principal,
+    rate_bps,
+    86_400_000,
+    2,
+    1_000_000,
+    principal,
+  )
   let tx = cancel_tx(offer, principal)
     |> fn(t) { Transaction { ..t, extra_signatories: [borrower_vkh] } }
   !run_spend(offer, Cancel, tx)
@@ -965,23 +1644,37 @@ fn double_satisfaction_inputs() -> Fuzzer<(Int, Int)> {
   )
 }
 
-/// Two script inputs + one lender payout must not satisfy Repay (double satisfaction).
 test prop_repay_rejects_double_script_input(
   (principal, rate_bps) via double_satisfaction_inputs(),
 ) {
   let start = 1_700_000_000_000
   let lower = start + 1_000
   let upper = lower + max_validity_width_ms
-  let collateral = principal + 5_000_000
-  let active = active_datum(principal, rate_bps, start, 86_400_000, collateral)
+  let qty = 20
+  let active = active_datum(principal, rate_bps, start, 86_400_000, qty)
   let owed_one = principal + interest(principal, rate_bps, upper - start)
+  let valued = with_tokens(
+    2_000_000,
+    test_collateral_policy,
+    test_collateral_name,
+    qty,
+  )
   let tx = Transaction {
     ..placeholder,
     inputs: [
-      loan_input(mock_output_reference(0), active, collateral),
-      loan_input(mock_output_reference(1), active, collateral),
+      loan_input(mock_output_reference(0), active, valued),
+      loan_input(mock_output_reference(1), active, valued),
     ],
-    outputs: [pay(lender_vkh, owed_one), pay(borrower_vkh, collateral * 2)],
+    outputs: [
+      pay(lender_vkh, owed_one),
+      pay_tokens(
+        borrower_vkh,
+        4_000_000,
+        test_collateral_policy,
+        test_collateral_name,
+        qty * 2,
+      ),
+    ],
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
@@ -996,62 +1689,46 @@ fn validity_width_inputs() -> Fuzzer<(Int, Int)> {
   )
 }
 
-/// Borrow with a validity window wider than 1h must abort (expect in bounded_validity).
 test prop_borrow_rejects_overwide_validity(
   (principal, width) via validity_width_inputs(),
 ) fail {
-  let offer = offer_datum(principal, 1_000, 86_400_000, principal + 1_000_000)
+  let qty = required_collateral(principal, 2, 1_000_000)
+  let offer = sample_offer(principal, principal)
   let now = 1_700_000_000_000
-  let active = active_datum(
-    principal,
-    1_000,
-    now,
-    86_400_000,
-    principal + 1_000_000,
-  )
+  let active = active_datum(principal, 1_000, now, 86_400_000, qty)
   run_spend(
     offer,
-    Borrow,
-    borrow_tx(
-      offer,
-      active,
-      principal + 1_000_000,
-      principal,
-      now,
-      now + width,
-      False,
-    ),
+    Borrow { amount: principal },
+    borrow_full_tx(offer, active, principal, qty, now, now + width, False),
   )
 }
 
-/// Repay with a validity window wider than 1h must abort.
 test prop_repay_rejects_overwide_validity(
   (principal, width) via validity_width_inputs(),
 ) fail {
   let start = 1_700_000_000_000
   let lower = start + 1
   let upper = lower + width
-  let collateral = principal + 5_000_000
-  let active = active_datum(principal, 1_000, start, 86_400_000, collateral)
+  let qty = 20
+  let active = active_datum(principal, 1_000, start, 86_400_000, qty)
   let owed = principal + interest(principal, 1_000, upper - start)
-  run_spend(active, Repay, repay_tx(active, collateral, owed, lower, upper))
+  run_spend(active, Repay, repay_tx(active, qty, owed, lower, upper))
 }
 
 fn allowed_width_inputs() -> Fuzzer<Int> {
   fuzz.int_between(1, max_validity_width_ms)
 }
 
-/// Within the 1h cap, Repay that pays interest to the upper bound must succeed.
 test prop_repay_accepts_bounded_validity(width via allowed_width_inputs()) {
   let start = 1_700_000_000_000
   let principal = 10_000_000
   let rate = 1_000
   let lower = start + 1_000
   let upper = lower + width
-  let collateral = 15_000_000
-  let active = active_datum(principal, rate, start, 86_400_000, collateral)
+  let qty = 20
+  let active = active_datum(principal, rate, start, 86_400_000, qty)
   let owed = principal + interest(principal, rate, upper - start)
-  run_spend(active, Repay, repay_tx(active, collateral, owed, lower, upper))
+  run_spend(active, Repay, repay_tx(active, qty, owed, lower, upper))
 }
 
 fn malformed_redeemer_inputs() -> Fuzzer<(Int, Int)> {
@@ -1062,40 +1739,41 @@ fn malformed_redeemer_inputs() -> Fuzzer<(Int, Int)> {
   )
 }
 
-/// Cancel must not spend an Active datum (wrong shape → expect abort).
 test prop_cancel_rejects_active_datum(
   (principal, rate_bps) via malformed_redeemer_inputs(),
 ) fail {
   let start = 1_700_000_000_000
-  let active = active_datum(
-    principal,
-    rate_bps,
-    start,
-    86_400_000,
-    principal + 1,
-  )
+  let active = active_datum(principal, rate_bps, start, 86_400_000, 10)
   run_spend(active, Cancel, cancel_tx(active, principal))
 }
 
-/// Repay must not spend an Offer datum (wrong shape → expect abort).
 test prop_repay_rejects_offer_datum(
   (principal, rate_bps) via malformed_redeemer_inputs(),
 ) fail {
-  let offer = offer_datum(principal, rate_bps, 86_400_000, principal + 1)
+  let offer = offer_datum(
+    principal,
+    rate_bps,
+    86_400_000,
+    2,
+    1_000_000,
+    principal,
+  )
   let lower = 1_700_000_000_000
   let upper = lower + max_validity_width_ms
-  run_spend(
-    offer,
-    Repay,
-    repay_tx(offer, principal + 1, principal, lower, upper),
-  )
+  run_spend(offer, Repay, repay_tx(offer, 10, principal, lower, upper))
 }
 
-/// Missing inline datum must abort (malformed spend).
 test prop_spend_rejects_missing_datum(
   (principal, rate_bps) via malformed_redeemer_inputs(),
 ) fail {
-  let offer = offer_datum(principal, rate_bps, 86_400_000, principal + 1)
+  let offer = offer_datum(
+    principal,
+    rate_bps,
+    86_400_000,
+    2,
+    1_000_000,
+    principal,
+  )
   let own_ref = mock_output_reference(0)
   let tx = cancel_tx(offer, principal)
   loan.spend(
@@ -1108,7 +1786,6 @@ test prop_spend_rejects_missing_datum(
   )
 }
 
-/// Interest paid on Repay equals ceil formula against the Finite upper bound.
 test prop_repay_interest_matches_upper_bound(
   (principal, rate_bps, width, _) via repay_underpay_inputs(),
 ) {
@@ -1127,4 +1804,50 @@ test prop_repay_interest_matches_upper_bound(
       expected * denom >= floor_num && ( expected - 1 ) * denom < floor_num
     },
   }
+}
+
+fn min_fill_inputs() -> Fuzzer<(Int, Int, Int)> {
+  fuzz.map3(
+    fuzz.int_between(6_000_000, 30_000_000),
+    fuzz.int_between(5_000_000, 5_000_000),
+    fuzz.int_between(1, 4_999_999),
+    fn(principal_total, min_fill, amount) {
+      (principal_total, min_fill, amount)
+    },
+  )
+}
+
+test prop_borrow_rejects_below_min_fill(
+  (principal_total, min_fill, amount) via min_fill_inputs(),
+) {
+  expect amount < min_fill
+  expect amount < principal_total
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(principal_total, min_fill)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let remaining = principal_total - amount
+  let continuing = offer_datum(
+    remaining,
+    1_000,
+    86_400_000,
+    2,
+    1_000_000,
+    min_fill,
+  )
+  !run_spend(
+    offer,
+    Borrow { amount },
+    borrow_partial_tx(
+      offer,
+      active,
+      continuing,
+      amount,
+      remaining,
+      qty,
+      now,
+      now + max_validity_width_ms,
+      False,
+    ),
+  )
 }

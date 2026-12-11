@@ -6,26 +6,10 @@ import {
   LOAN_STATE_LABEL,
   type LoanState,
 } from "./loan-state";
+import { sampleActive, sampleOffer } from "./v2-fixtures";
 
-const offer = {
-  kind: "Offer" as const,
-  lender: "aa",
-  principal: 5_000_000n,
-  rateBps: 1_000n,
-  durationMs: 86_400_000n,
-  minCollateral: 8_000_000n,
-};
-
-const active = {
-  kind: "Active" as const,
-  lender: "aa",
-  borrower: "bb",
-  principal: 5_000_000n,
-  rateBps: 1_000n,
-  startTime: 1_700_000_000_000,
-  deadline: 1_700_086_400_000,
-  collateral: 8_000_000n,
-};
+const offer = sampleOffer();
+const active = sampleActive();
 
 describe("loan states", () => {
   it("exposes all brand token states", () => {
