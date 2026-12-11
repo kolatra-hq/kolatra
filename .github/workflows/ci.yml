@@ -102,6 +102,14 @@ jobs:
           npm test
           npm run build
 
+      - name: Install Chromium for production smoke
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Production preview smoke (pageerror / empty #root)
+        working-directory: frontend
+        run: npm run test:prod-smoke
+
   landing:
     name: landing
     runs-on: ubuntu-latest

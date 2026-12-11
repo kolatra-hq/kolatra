@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:prod-smoke": "node scripts/prod-smoke.mjs"
   },
   "dependencies": {
     "@meshsdk/core": "2.0.1",
@@ -33,8 +34,10 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^26.0.0",
+    "playwright": "^1.49.1",
     "typescript": "~5.7.3",
     "vite": "^5.4.11",
+    "vite-plugin-node-polyfills": "^0.28.0",
     "vitest": "^2.1.9"
   }
 }
