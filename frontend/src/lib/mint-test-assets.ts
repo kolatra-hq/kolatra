@@ -8,6 +8,10 @@ import {
 } from "@meshsdk/core";
 
 import type { CardanoNetwork } from "../config";
+import {
+  assertCip25MetadataStrings,
+  cip25Text,
+} from "./cip25-metadata";
 
 /** Fungible preprod test token for loan collateral. */
 export const TEST_KOL_ASSET_NAME = "KOL";
@@ -19,6 +23,12 @@ export const TEST_KOL_QTY = 1000n;
 
 export const ERR_MINT_MAINNET =
   "Get test assets is preprod-only. Refusing to mint on mainnet.";
+
+/** Short CIP-25 copy (each field ≤64 UTF-8 bytes after {@link cip25Text}). */
+export const TEST_KOL_DESCRIPTION =
+  "Preprod-only Kolatra $KOL test token for loan collateral.";
+export const TEST_NFT_DESCRIPTION =
+  "Preprod-only Kolatra test NFT for loan collateral QA.";
 
 /** UI + CLI: only when the app/network is preprod. */
 export function isTestAssetsAvailable(network: CardanoNetwork): boolean {
@@ -34,6 +44,28 @@ export function assertPreprodOnly(network: CardanoNetwork): void {
 /** Deterministic one-signature policy id for a payment address. */
 export function testAssetsPolicyId(changeAddress: string): string {
   return resolveScriptHash(ForgeScript.withOneSignature(changeAddress));
+}
+
+/** Build label-721 metadata with CIP-25 ≤64-byte string guard. */
+export function buildTestAssetsMetadata(
+  policyId: string,
+  kolAssetName: string,
+  nftAssetName: string,
+): Record<string, Record<string, { name: string | string[]; description: string | string[] }>> {
+  const metadata = {
+    [policyId]: {
+      [kolAssetName]: {
+        name: cip25Text("$KOL"),
+        description: cip25Text(TEST_KOL_DESCRIPTION),
+      },
+      [nftAssetName]: {
+        name: cip25Text(nftAssetName),
+        description: cip25Text(TEST_NFT_DESCRIPTION),
+      },
+    },
+  };
+  assertCip25MetadataStrings(metadata);
+  return metadata;
 }
 
 export type MintTestAssetsResult = {
@@ -84,20 +116,7 @@ export async function mintTestAssets(
   const kolUnit = `${policyId}${kolHex}`;
   const nftUnit = `${policyId}${nftHex}`;
 
-  const metadata = {
-    [policyId]: {
-      [kolName]: {
-        name: "$KOL",
-        description:
-          "Preprod-only Kolatra test fungible token for loan collateral QA.",
-      },
-      [nftName]: {
-        name: nftName,
-        description:
-          "Preprod-only Kolatra test NFT for loan collateral QA. Not mainnet.",
-      },
-    },
-  };
+  const metadata = buildTestAssetsMetadata(policyId, kolName, nftName);
 
   const unsignedTx = await new MeshTxBuilder({
     fetcher: deps.provider,

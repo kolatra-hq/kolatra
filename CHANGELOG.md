@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Get test assets CIP-25 metadata (2026-12-11): keep every label-721 string
+  ≤64 UTF-8 bytes (chunk longer text). Fixes Lace submit failure
+  `text longer than 64 bytes` on the NFT description.
+
 - Header balance / coin selection vs Lace CIP-30 (2026-12-11): verified that
   Lace/`getBalance` can still include a **spent** UTxO (e.g. 998.604161 +
   984.464727 → header 1983.06 while stake holds 984.464727). Header lovelace
