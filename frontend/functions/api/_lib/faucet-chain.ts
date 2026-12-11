@@ -14,17 +14,47 @@ export type AddressKeys = {
   stakeKeyHash: string | null;
 };
 
+/** True for likely script payment credentials (not a CIP-30 wallet addr). */
+export function isScriptPaymentAddress(address: string): boolean {
+  const a = address.trim().toLowerCase();
+  // Cardano bech32: key payment → …1q…; script payment → …1w… (test/main).
+  return (
+    /^addr(_test)?1w[0-9a-z]+$/.test(a) ||
+    /^addr(_test)?1z[0-9a-z]+$/.test(a)
+  );
+}
+
+export class InvalidFaucetAddressError extends Error {
+  readonly status = 400;
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidFaucetAddressError";
+  }
+}
+
 /** Bech32 addr → payment (+ optional stake) key hashes via Mesh. */
 export async function addressKeys(address: string): Promise<AddressKeys> {
-  const { deserializeAddress } = await import("@meshsdk/core");
-  const d = deserializeAddress(address);
-  const paymentKeyHash = (d.pubKeyHash ?? "").trim();
-  if (!/^[0-9a-f]{56}$/i.test(paymentKeyHash)) {
-    throw new Error("Address has no payment key hash");
+  if (isScriptPaymentAddress(address)) {
+    throw new InvalidFaucetAddressError(
+      "Script address is not eligible for test assets",
+    );
   }
-  const stakeRaw = (d.stakeCredentialHash ?? "").trim();
-  const stakeKeyHash = /^[0-9a-f]{56}$/i.test(stakeRaw) ? stakeRaw : null;
-  return { paymentKeyHash: paymentKeyHash.toLowerCase(), stakeKeyHash };
+  try {
+    const { deserializeAddress } = await import("@meshsdk/core");
+    const d = deserializeAddress(address);
+    const paymentKeyHash = (d.pubKeyHash ?? "").trim();
+    if (!/^[0-9a-f]{56}$/i.test(paymentKeyHash)) {
+      throw new InvalidFaucetAddressError(
+        "Address has no payment key hash (use a wallet address)",
+      );
+    }
+    const stakeRaw = (d.stakeCredentialHash ?? "").trim();
+    const stakeKeyHash = /^[0-9a-f]{56}$/i.test(stakeRaw) ? stakeRaw : null;
+    return { paymentKeyHash: paymentKeyHash.toLowerCase(), stakeKeyHash };
+  } catch (err) {
+    if (err instanceof InvalidFaucetAddressError) throw err;
+    throw new InvalidFaucetAddressError("Missing or invalid address");
+  }
 }
 
 async function upstreamFetch(

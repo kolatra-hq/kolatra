@@ -1,6 +1,10 @@
 /// <reference path="../../types.d.ts" />
 import type { ProxyEnv } from "../blockfrost/proxy-logic";
-import { addressKeys, fetchKolBalance } from "../_lib/faucet-chain";
+import {
+  addressKeys,
+  fetchKolBalance,
+  InvalidFaucetAddressError,
+} from "../_lib/faucet-chain";
 import {
   evaluateFaucetEligibility,
   latestMintMs,
@@ -63,7 +67,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       stakeKeyHash: keys.stakeKeyHash,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Eligibility check failed";
+    if (err instanceof InvalidFaucetAddressError) {
+      return json({ error: err.message }, 400);
+    }
+    const message =
+      err instanceof Error ? err.message : "Eligibility check failed";
+    // Treat address-shape failures as client errors (not provider 500s).
+    if (/address|bech32|deserialize|payment key/i.test(message)) {
+      return json({ error: message }, 400);
+    }
     return json({ error: message }, 500);
   }
 };
