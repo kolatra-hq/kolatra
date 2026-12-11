@@ -30,7 +30,12 @@ npm ci
 npm run dev                  # local Vite (proxy if Demeter/Blockfrost secret set)
 npm run build                # → dist/ (+ Pages Functions under functions/)
 npm test                     # Vitest + Testing Library (includes proxy logic)
+npm run test:prod-smoke      # Vite preview + headless Chromium (needs dist/)
 ```
+
+Production builds use `vite-plugin-node-polyfills` in full mode (`process`,
+`Buffer`, `global`, and Node built-ins including stream/crypto/util/events) so
+Mesh / readable-stream do not blank the page with `process is not defined`.
 
 Root helpers:
 

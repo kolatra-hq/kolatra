@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Browser Node polyfills for the dApp production bundle (2026-12-11):
+  `vite-plugin-node-polyfills` in full mode (`globals` Buffer/global/process,
+  `protocolImports`, all Node built-in polyfills) so Mesh / readable-stream /
+  cardano-sdk no longer blank app.kolatra.com with
+  `ReferenceError: process is not defined`. Lazy `@harmoniclabs/cbor` SubCborRef
+  keeps circular CJS init safe under full inject. CI frontend job serves `dist/`
+  with Vite preview in headless Chromium and fails on any `pageerror` or empty
+  `#root` (`npm run test:prod-smoke`).
 - dApp Claim-after-deadline Vitest (2026-12-11): lender Claim stays disabled
   before deadline, enables with claimable badge after; borrower never sees Claim;
   tip copy under As lender — active.

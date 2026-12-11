@@ -14,6 +14,11 @@ typecheck: _install
 test: _install
     @npm run --silent test
 
+# Serve dist/ in headless Chromium; fail on pageerror or empty #root.
+# Requires a prior `just build` (or npm run build) so dist/ exists.
+prod-smoke: _install
+    @npm run --silent test:prod-smoke
+
 dev: _install
     npm run dev
 

@@ -166,7 +166,8 @@ Interest:
 | `just demo` | Read-only recorded preprod steps (hash + Cardanoscan) from `deployments/preprod.json` — no keys |
 | CI `pages-build` | `bash scripts/pages-build-frontend.sh` in plain `node:22` (no `just`) |
 
-CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-ok`.
+CI jobs: `unit`, `e2e`, `frontend` (includes production preview Chromium smoke),
+`landing`, `pages-build` → aggregate `ci-ok`.
 
 ## Security
 
