@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `docs/demo.md` (2026-12-11): ~3-minute judge walkthrough of the recorded
+  preprod lifecycle (Settings → Offer → Borrow → Repay) with Cardanoscan links
+  and expected datum/state changes; hashes only from `deployments/preprod.json`.
+  Linked from the root README preprod table. `just check-demo-docs` /
+  `scripts/check-demo-docs.mjs` asserts every tx hash in the walkthrough is in
+  that deployment file (wired into the CI `landing` job).
 - `just preprod-status` (2026-12-11): read-only preprod view of Settings pause
   flag and loan script UTxOs with decoded Offer/Active state; loads
   `DEMETER_API_KEY` / `BLOCKFROST_PROJECT_ID` from `.env.local` /
@@ -25,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Provider guidance (2026-12-11): root `.env.example` and README recommend
+  `DEMETER_API_KEY`; document Blockfrost shutdown dates (preprod **30 Dec 2026**,
+  mainnet **31 Jan 2027**) and keep `BLOCKFROST_PROJECT_ID` as a temporary
+  fallback only.
 - Root README: Team section (Joel Domenech, sole builder, Systems Architect,
   [@jowy81](https://github.com/jowy81)); Prior work states cardano-init as first
   commit and contracts-library Settings, and that only new work is judged

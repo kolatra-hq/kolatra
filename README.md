@@ -26,10 +26,14 @@ On-chain: Aiken · Off-chain: MeshJS · dApp: Vite + React (CIP-30) · Network d
 ```bash
 cp .env.example .env.local
 # Paste ONE server-side key (never into committed `.env`, never VITE_):
-#   DEMETER_API_KEY=…          # preferred (Demeter Blockfrost-compatible)
-#   BLOCKFROST_PROJECT_ID=…    # blockfrost.io alternative
+#   DEMETER_API_KEY=…          # recommended (Demeter Blockfrost-compatible)
+#   BLOCKFROST_PROJECT_ID=…    # temporary fallback (see note below)
 just frontend
 ```
+
+**Provider note:** Prefer `DEMETER_API_KEY`. Blockfrost is shutting down —
+**preprod** API ends **30 Dec 2026**, **mainnet** ends **31 Jan 2027**. Keep
+`BLOCKFROST_PROJECT_ID` only as a temporary fallback until then.
 
 Public Settings (`VITE_SETTINGS_*`) are filled from
 [`deployments/preprod.json`](deployments/preprod.json) when present. No `MNEMONIC`
@@ -50,7 +54,9 @@ is required to run the dApp.
 | Smoke borrow | [`6655666b…e08f`](https://preprod.cardanoscan.io/transaction/6655666ba6351349a5296e2eb44a1810bbd0880f961439fea192c7df28b2e08f) |
 | Smoke repay | [`b9320fc6…674b`](https://preprod.cardanoscan.io/transaction/b9320fc658204efc1e99dfe894d30a2230ce6321c5bb01ec6558c8056014674b) |
 
-Machine-readable: [`deployments/preprod.json`](deployments/preprod.json).
+Machine-readable: [`deployments/preprod.json`](deployments/preprod.json).  
+**3-minute judge walkthrough** (Settings → Offer → Borrow → Repay, recorded txs):
+[`docs/demo.md`](docs/demo.md).
 
 ### Redeploy Settings (operators)
 
@@ -79,9 +85,9 @@ just preprod-status
 - [ ] `just test` (unit + e2e) — needs
       [yaci-devkit](https://www.npmjs.com/package/@bloxbean/yaci-devkit) (`npm i -g @bloxbean/yaci-devkit`)
       and **JDK 21**. Shortcut without Yaci: `just test-unit`
-- [ ] `cp .env.example .env.local` → paste `DEMETER_API_KEY` or `BLOCKFROST_PROJECT_ID`
+- [ ] `cp .env.example .env.local` → paste `DEMETER_API_KEY` (recommended) or temporary `BLOCKFROST_PROJECT_ID`
 - [ ] `just frontend` → connect Lace/Eternl on Preprod → Offer / Borrow / Repay
-- [ ] Skim [`spec/loan.md`](spec/loan.md) (datums, redeemers, interest, limitations)
+- [ ] Skim [`docs/demo.md`](docs/demo.md) (~3 min preprod walkthrough) and [`spec/loan.md`](spec/loan.md)
 - [ ] Confirm smoke txs on Cardanoscan ([Preprod deployment](#preprod-deployment))
 
 ## Architecture
@@ -156,6 +162,7 @@ Interest:
 | `just test-e2e` | Yaci DevKit lifecycle + pause / double-script-input rejection |
 | `just test-frontend` | Vitest + Testing Library (UI + proxy logic) |
 | `just check-landing` | Static landing HTML / link smoke |
+| `just check-demo-docs` | Assert every tx hash in `docs/demo.md` is in `deployments/preprod.json` |
 | CI `pages-build` | `bash scripts/pages-build-frontend.sh` in plain `node:22` (no `just`) |
 
 CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-ok`.
@@ -171,7 +178,8 @@ CI jobs: `unit`, `e2e`, `frontend`, `landing`, `pages-build` → aggregate `ci-o
 - **Known limitation:** no thread / auth token — see [`spec/loan.md`](spec/loan.md).
 - **Threat model:** attack surface, mitigations, and fuzz property coverage —
   [`spec/threat-model.md`](spec/threat-model.md).
-- **Proxy:** same-origin `/api/blockfrost` keeps keys server-side (`DEMETER_API_KEY` preferred).
+- **Proxy:** same-origin `/api/blockfrost` keeps keys server-side (`DEMETER_API_KEY` recommended).
+  Blockfrost fallback ends **30 Dec 2026** (preprod) / **31 Jan 2027** (mainnet).
   Origin-less clients can still hit the proxy — prefer a Cloudflare rate-limit on
   `/api/blockfrost*` in production. Never put chain keys in `VITE_*` or committed `.env`.
 
