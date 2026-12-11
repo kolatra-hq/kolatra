@@ -10,6 +10,7 @@ import {
   fetchLoanUtxos,
   filterActives,
   filterOffers,
+  interestAtDeadline,
   lenderLoans,
   ownedOffers,
   type LoanUtxo,
@@ -18,6 +19,7 @@ import { classifyLoanState, type LoanState } from "../lib/loan-state";
 import type { ActiveDatum, OfferDatum } from "kolatra-off-chain";
 import {
   formatAda,
+  formatAdaPrecise,
   formatApr,
   formatDeadline,
   formatDuration,
@@ -238,12 +240,18 @@ export function MyLoans({ refreshKey = 0 }: Props) {
             <>
               <p>
                 Repay principal {formatAda(pending.item.datum.principal)} plus ≈{" "}
-                <span className="k-rate">{formatAda(pending.quote.interest)}</span> interest
-                (accrues to the validity upper bound).
+                <span className="k-rate">
+                  {formatAdaPrecise(pending.quote.interest)}
+                </span>{" "}
+                interest (accrues to the validity upper bound).
               </p>
               <p className="muted">
-                Total ≈ <strong>{formatAda(pending.quote.total)}</strong> · Deadline{" "}
-                <span className="k-term">{formatDeadline(pending.item.datum.deadline)}</span>
+                Total ≈{" "}
+                <strong>{formatAdaPrecise(pending.quote.total)}</strong> ·
+                Deadline{" "}
+                <span className="k-term">
+                  {formatDeadline(pending.item.datum.deadline)}
+                </span>
               </p>
             </>
           ) : null}
@@ -301,6 +309,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                 const id = `repay-${item.utxo.input.txHash}-${item.utxo.input.outputIndex}`;
                 if (isLoanPending(optimistic, id)) return null;
                 const quote = estimateOwed(item.datum, tipMs);
+                const deadlineInterest = interestAtDeadline(item.datum);
                 const state = classifyLoanState(item.datum, tipMs, "borrower");
                 return (
                   <li key={id} className="loan-row" data-testid="borrower-loan">
@@ -310,9 +319,14 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                         <strong>{formatAda(item.datum.principal)}</strong> @{" "}
                         <span className="k-rate">{formatApr(item.datum.rateBps)}</span>
                       </div>
-                      <div className="muted">
-                        Owed now ≈ {formatAda(quote.total)} (incl.{" "}
-                        {formatAda(quote.interest)} interest to validity upper bound)
+                      <div className="muted" data-testid="borrower-owed-now">
+                        Owed now ≈ {formatAdaPrecise(quote.total)} (incl.{" "}
+                        {formatAdaPrecise(quote.interest)} interest to validity
+                        upper bound)
+                      </div>
+                      <div className="muted" data-testid="borrower-interest-deadline">
+                        Interest at deadline ≈{" "}
+                        {formatAdaPrecise(deadlineInterest)} (full term)
                       </div>
                       <div className="muted">
                         Deadline{" "}

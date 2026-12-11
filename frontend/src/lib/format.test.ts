@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatAda,
+  formatAdaPrecise,
   formatApr,
   formatDuration,
   parseAda,
@@ -21,6 +22,16 @@ describe("format helpers", () => {
     expect(formatAda(5_000n)).toBe("0.00 ₳");
     // 1000.001 ADA → 1000.00
     expect(formatAda(1_000_001_000n)).toBe("1000.00 ₳");
+  });
+
+  it("formats owed/interest ADA up to 6 decimals (trim zeros, min 2)", () => {
+    expect(formatAdaPrecise(5_000_000n)).toBe("5.00 ₳");
+    expect(formatAdaPrecise(5_100_000n)).toBe("5.10 ₳");
+    expect(formatAdaPrecise(5_123_000n)).toBe("5.123 ₳");
+    expect(formatAdaPrecise(5_123_450n)).toBe("5.12345 ₳");
+    expect(formatAdaPrecise(5_123_456n)).toBe("5.123456 ₳");
+    expect(formatAdaPrecise(1n)).toBe("0.000001 ₳");
+    expect(formatAdaPrecise(-5_100_000n)).toBe("-5.10 ₳");
   });
 
   it("formats APR from basis points", () => {

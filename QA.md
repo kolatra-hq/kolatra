@@ -141,8 +141,8 @@ Run this **before** QA-03 so the wait overlaps later cases. Record results under
 | **ID** | QA-04 |
 | **Preconditions** | Offer B open on **Market**; wallet has ≥8 ₳ + fees. Collateral is **ADA**, not `KolatraTestCollateral`. |
 | **Steps** | 1. Tab **Market**. 2. On Offer B row, **Collateral ₳**=`8`. 3. Click **Borrow**. 4. **Review before signing** → **Sign in wallet**; approve in Lace. |
-| **Expected** | Banner: **Active** + **Borrow submitted:** + **View on Cardanoscan**. Offer B leaves Market. Tab **My loans** → **As borrower** shows the loan with **Repay**. |
-| **PASS when** | **Borrow submitted:** + **View on Cardanoscan** visible, and **My loans** → **As borrower** lists the loan. |
+| **Expected** | Banner: **Active** + **Borrow submitted:** + **View on Cardanoscan**. Offer B leaves Market. Tab **My loans** → **As borrower** shows the loan with **Repay**, **Owed now ≈** (ADA up to 6 decimals) and **Interest at deadline ≈** (full term). |
+| **PASS when** | **Borrow submitted:** + **View on Cardanoscan** visible, and **My loans** → **As borrower** lists the loan with owed-now and interest-at-deadline lines. |
 | **FAIL** | Borrow blocked without clear pause/network/collateral message; no tx. |
 | **Screenshots** | `QA-04_borrow_confirmed.png` |
 | **Tx** | _______________ |
@@ -153,7 +153,7 @@ Run this **before** QA-03 so the wait overlaps later cases. Record results under
 |--|--|
 | **ID** | QA-05 |
 | **Preconditions** | Active borrower loan from QA-04; enough ADA for principal + interest + fees. |
-| **Steps** | 1. Tab **My loans**. 2. Under **As borrower**, click **Repay**. 3. **Review before signing** shows principal plus interest estimate → **Sign in wallet**; approve in Lace. |
+| **Steps** | 1. Tab **My loans**. 2. Under **As borrower**, confirm **Owed now ≈** and **Interest at deadline ≈ (full term)**. 3. Click **Repay**. 4. **Review before signing** shows principal plus interest estimate → **Sign in wallet**; approve in Lace. |
 | **Expected** | Banner: **Repaid** (or success badge) + **Repay submitted:** + **View on Cardanoscan**. Loan leaves **As borrower** active list. |
 | **PASS when** | **Repay submitted:** + **View on Cardanoscan** visible. |
 | **FAIL** | Repay fails without readable error. |

@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- My loans **As borrower** (2026-12-11): owed/interest ADA uses up to 6
+  decimals (lovelace, trim trailing zeros, min 2); also shows **Interest at
+  deadline** (full-term). Unit tests cover `formatAdaPrecise` +
+  `interestAtDeadline`. QA.md updated.
 - Market + History aggregators (2026-12-11): `GET /api/history` and
   `GET /api/market` Pages Functions (and matching Vite middleware) fetch loan
   txs server-side, decode with the existing datum/redeemer classifier, and
