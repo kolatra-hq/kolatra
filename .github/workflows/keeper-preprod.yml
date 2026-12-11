@@ -26,17 +26,25 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install just
+        uses: extractions/setup-just@v3
+
+      - name: Install Aiken
+        uses: aiken-lang/setup-aiken@v1
+        with:
+          version: v1.1.24
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: off-chain/package-lock.json
+          cache-dependency-path: |
+            off-chain/package-lock.json
 
-      - name: Install + build off-chain
-        working-directory: off-chain
+      - name: Build on-chain + off-chain
         run: |
-          npm ci --no-fund --no-audit
-          npm run build
+          just build-on-chain
+          just build-off-chain
 
       - name: Run keeper top-up
         working-directory: off-chain
