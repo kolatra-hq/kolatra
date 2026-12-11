@@ -72,6 +72,11 @@ check-landing:
     @echo '{{BOLD + CYAN}}▶ landing · HTML / link check{{NORMAL}}'
     @just -f landing/Justfile check
 
+# Assert docs/demo.md tx hashes ⊆ deployments/preprod.json (no network).
+check-demo-docs:
+    @echo '{{BOLD + CYAN}}▶ docs · demo walkthrough hash check{{NORMAL}}'
+    node scripts/check-demo-docs.mjs
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
