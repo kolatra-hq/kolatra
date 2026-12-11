@@ -15,6 +15,8 @@
 
 import { deserializeDatum } from "@meshsdk/core";
 
+import { mapWithConcurrency } from "./limited-get";
+
 export type HistoryEventType =
   | "Offer"
   | "Borrowed"
@@ -308,70 +310,104 @@ export function classifyLoanTx(input: {
   };
 }
 
+export type FetchLoanHistoryResult = {
+  events: HistoryEvent[];
+  /** True when the address page returned fewer txs than requested. */
+  exhausted: boolean;
+};
+
 /**
  * Fetch public History for a loan script address (newest first).
- * Paginates address transactions; skips undecodable rows.
+ * Scans one address-tx page; enriches each tx with bounded concurrency.
  */
 export async function fetchLoanHistory(
   fetcher: HistoryFetcher,
   opts: {
     loanAddress: string;
     loanScriptHash: string;
-    /** Max address txs to scan (default 50). */
+    /** Max address txs to scan this page (default 20). */
     limit?: number;
+    /** Blockfrost page (1-based). */
+    page?: number;
+    /** Max parallel tx enrichments (default 3). */
+    concurrency?: number;
   },
 ): Promise<HistoryEvent[]> {
-  const limit = opts.limit ?? 50;
-  const pageSize = Math.min(100, limit);
+  const result = await fetchLoanHistoryPage(fetcher, opts);
+  return result.events;
+}
+
+export async function fetchLoanHistoryPage(
+  fetcher: HistoryFetcher,
+  opts: {
+    loanAddress: string;
+    loanScriptHash: string;
+    limit?: number;
+    page?: number;
+    concurrency?: number;
+  },
+): Promise<FetchLoanHistoryResult> {
+  const limit = opts.limit ?? 20;
+  const page = Math.max(1, opts.page ?? 1);
+  const concurrency = opts.concurrency ?? 3;
+  const pageSize = Math.min(100, Math.max(1, limit));
   const addrTxs = (await fetcher.get(
-    `addresses/${opts.loanAddress}/transactions?count=${pageSize}&order=desc`,
+    `addresses/${opts.loanAddress}/transactions?count=${pageSize}&page=${page}&order=desc`,
   )) as BlockfrostAddressTx[];
 
-  const events: HistoryEvent[] = [];
-  for (const row of addrTxs.slice(0, limit)) {
-    const txHash = row.tx_hash;
-    const [utxos, redeemersRaw] = await Promise.all([
-      fetcher.get(`txs/${txHash}/utxos`) as Promise<BlockfrostTxUtxos>,
-      fetcher
-        .get(`txs/${txHash}/redeemers`)
-        .catch(() => []) as Promise<BlockfrostRedeemer[] | BlockfrostRedeemer>,
-    ]);
-    const redeemers = Array.isArray(redeemersRaw)
-      ? redeemersRaw
-      : redeemersRaw
-        ? [redeemersRaw]
-        : [];
+  const rows = Array.isArray(addrTxs) ? addrTxs : [];
+  const exhausted = rows.length < pageSize;
 
-    const hashes = new Set<string>();
-    for (const r of redeemers) {
-      const h = r.redeemer_data_hash ?? r.datum_hash;
-      if (h) hashes.add(h);
-    }
-    for (const o of [...utxos.inputs, ...utxos.outputs]) {
-      if (o.data_hash && !o.inline_datum) hashes.add(o.data_hash);
-    }
+  const classified = await mapWithConcurrency(
+    rows.slice(0, pageSize),
+    concurrency,
+    async (row) => {
+      const txHash = row.tx_hash;
+      const [utxos, redeemersRaw] = await Promise.all([
+        fetcher.get(`txs/${txHash}/utxos`) as Promise<BlockfrostTxUtxos>,
+        fetcher
+          .get(`txs/${txHash}/redeemers`)
+          .catch(() => []) as Promise<
+          BlockfrostRedeemer[] | BlockfrostRedeemer
+        >,
+      ]);
+      const redeemers = Array.isArray(redeemersRaw)
+        ? redeemersRaw
+        : redeemersRaw
+          ? [redeemersRaw]
+          : [];
 
-    const datumByHash: Record<string, unknown> = {};
-    await Promise.all(
-      [...hashes].map(async (h) => {
+      const hashes = new Set<string>();
+      for (const r of redeemers) {
+        const h = r.redeemer_data_hash ?? r.datum_hash;
+        if (h) hashes.add(h);
+      }
+      for (const o of [...utxos.inputs, ...utxos.outputs]) {
+        if (o.data_hash && !o.inline_datum) hashes.add(o.data_hash);
+      }
+
+      const datumByHash: Record<string, unknown> = {};
+      await mapWithConcurrency([...hashes], concurrency, async (h) => {
         try {
           datumByHash[h] = await fetcher.get(`scripts/datum/${h}`);
         } catch {
           // Optional enrichment; classification may still succeed via inline CBOR.
         }
-      }),
-    );
+        return h;
+      });
 
-    const event = classifyLoanTx({
-      txHash,
-      blockTime: row.block_time,
-      loanAddress: opts.loanAddress,
-      loanScriptHash: opts.loanScriptHash,
-      utxos,
-      redeemers,
-      datumByHash,
-    });
-    if (event) events.push(event);
-  }
-  return events;
+      return classifyLoanTx({
+        txHash,
+        blockTime: row.block_time,
+        loanAddress: opts.loanAddress,
+        loanScriptHash: opts.loanScriptHash,
+        utxos,
+        redeemers,
+        datumByHash,
+      });
+    },
+  );
+
+  const events = classified.filter((e): e is HistoryEvent => e != null);
+  return { events, exhausted };
 }

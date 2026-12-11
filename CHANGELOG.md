@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- History 429 hardening (2026-12-11): Cache API on `/api/blockfrost` GETs
+  (immutable long TTL for txs/datum; ~20s for addr/utxo/list). Client History
+  uses concurrency 3, 429 backoff+jitter, ~20-row pages + **Load more**, and
+  memory/sessionStorage cache with a subtle stale notice (never a red 429).
+  Unit tests cover retry/concurrency and cache TTLs.
 - Compact dApp shell (2026-12-11): remove large hero; top bar is logo + network
   pill + **Connect wallet** (opens picker modal with exact Lace subtitle,
   **Recommended**, **Retry**). Tabs on load: **Market** (default) +

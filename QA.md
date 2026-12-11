@@ -89,10 +89,10 @@ Do cases in this order so the 90s claim wait overlaps other work:
 |--|--|
 | **ID** | QA-01 |
 | **Preconditions** | Lace installed; **not** connected to the site. |
-| **Steps** | 1. Open https://app.kolatra.com. 2. Wait until the page finishes loading. 3. If an analytics banner appears, click **Decline** or **Accept** (note which). 4. Confirm compact top bar: brand **Kolatra**, network pill `preprod`, button **Connect wallet** (no large hero / no explanatory headline). 5. Confirm tabs **Market** (default) and **History** are visible **without** connecting. 6. Click **Market** — open offers table or empty copy loads (no wallet). 7. Click **History** — history table, empty copy, or loading appears (no wallet). 8. Confirm small secondary **Get test collateral** shows hint *Connect Lace on Preprod to enable Get test collateral.* (button disabled). |
-| **Expected** | Compact shell (logo + preprod + Connect); tabs **Market** + **History** usable disconnected; **Create offer** / **My loans** hidden until connect; no big hero copy. |
-| **PASS when** | Expected chrome visible **and** Market/History work without wallet. |
-| **FAIL** | Blank page; large hero still present; Market/History require connect; or Create offer visible while disconnected. |
+| **Steps** | 1. Open https://app.kolatra.com. 2. Wait until the page finishes loading. 3. If an analytics banner appears, click **Decline** or **Accept** (note which). 4. Confirm compact top bar: brand **Kolatra**, network pill `preprod`, button **Connect wallet** (no large hero / no explanatory headline). 5. Confirm tabs **Market** (default) and **History** are visible **without** connecting. 6. Click **Market** — open offers table or empty copy loads (no wallet). 7. Click **History** — history table, empty copy, loading, or a subtle (non-red) cached notice; optional **Load more** when more pages exist. 8. Confirm small secondary **Get test collateral** shows hint *Connect Lace on Preprod to enable Get test collateral.* (button disabled). |
+| **Expected** | Compact shell (logo + preprod + Connect); tabs **Market** + **History** usable disconnected; **Create offer** / **My loans** hidden until connect; no big hero copy. History must **not** show a red **429** error banner. |
+| **PASS when** | Expected chrome visible **and** Market/History work without wallet (no red 429). |
+| **FAIL** | Blank page; large hero still present; Market/History require connect; Create offer visible while disconnected; or History shows a red 429. |
 | **Screenshots** | `QA-01_dapp_disconnected.png` |
 
 ### QA-02 — Connect Lace (preprod)
