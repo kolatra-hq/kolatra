@@ -124,7 +124,7 @@ kolatra/
 ├── blueprint/         # scaffold (cardano-init) — CIP-57 plutus.json
 ├── spec/              # scaffold (cardano-init) — protocol spec
 ├── devnet/            # scaffold (cardano-init) — Yaci DevKit (e2e)
-├── Justfile           # scaffold (cardano-init) — aggregate recipes (unchanged)
+├── Justfile           # scaffold (cardano-init) — see note below
 ├── frontend/          # addition — dApp + Pages Function proxy
 ├── landing/           # addition — static kolatra.com
 ├── docs/              # addition — demo walkthrough, judges map
@@ -133,6 +133,11 @@ kolatra/
 ├── scripts/           # addition — Pages build + landing check
 └── QA.md              # addition — black-box QA guide (Lace / preprod)
 ```
+
+Scaffold `just` recipes (`build`, `test`, `devnet`, …) keep the same names and
+are extended with frontend, deploy, and test-collateral recipes. Scaffold
+sub-`Justfile`s and `devnet/scripts/devnet-test.sh` were adapted to the loan
+validator (gift-card example removed).
 
 ## Loan lifecycle
 
