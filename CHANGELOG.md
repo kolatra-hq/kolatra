@@ -14,6 +14,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   LAST_GOOD / EMPTY 200); client silent-retries under a loading state with no
   error banner.
 
+- Mobile Market/History tables (2026-12-11): clip page-level horizontal scroll at
+  ~390px; keep overflow inside `.table-wrap`.
+
+### Changed
+
+- Market pricing copy (2026-12-11): show ADA per 1000 collateral units; rename
+  collateral column to “Lock for full” (qty for remaining principal).
+
+- Network menu (2026-12-11): drop Midnight rows; Cardano Preprod selectable,
+  Mainnet Coming soon.
+
+- Landing History CTAs (2026-12-11): deep-link to `app.kolatra.com/#history`;
+  dApp hash-routes tabs (`#market` / `#history` / …).
+
 ### Changed
 
 - Judge-facing docs (2026-12-11): shorten root README (~60 lines); move detail to

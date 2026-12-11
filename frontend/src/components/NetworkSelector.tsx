@@ -1,10 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-export type NetworkOptionId =
-  | "cardano-preprod"
-  | "cardano-mainnet"
-  | "midnight-preprod"
-  | "midnight-mainnet";
+export type NetworkOptionId = "cardano-preprod" | "cardano-mainnet";
 
 export type NetworkOption = {
   id: NetworkOptionId;
@@ -33,29 +29,13 @@ export const NETWORK_OPTIONS: readonly NetworkOption[] = [
     logoAlt: "Cardano",
     selectable: false,
   },
-  {
-    id: "midnight-preprod",
-    label: "Midnight Preprod",
-    triggerLabel: "Preprod",
-    logoSrc: "/brand/networks/midnight-mark.svg",
-    logoAlt: "Midnight",
-    selectable: false,
-  },
-  {
-    id: "midnight-mainnet",
-    label: "Midnight Mainnet",
-    triggerLabel: "Mainnet",
-    logoSrc: "/brand/networks/midnight-mark.svg",
-    logoAlt: "Midnight",
-    selectable: false,
-  },
 ] as const;
 
 const SELECTED_ID: NetworkOptionId = "cardano-preprod";
 
 /**
  * Compact header control: Cardano mark + “Preprod”, opening a small network
- * menu. Mainnet / Midnight rows stay disabled (coming soon); no network switch.
+ * menu. Mainnet stays disabled (coming soon); no network switch.
  */
 export function NetworkSelector() {
   const [open, setOpen] = useState(false);
