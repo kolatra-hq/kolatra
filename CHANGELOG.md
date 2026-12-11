@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- dApp Claim-after-deadline Vitest (2026-12-11): lender Claim stays disabled
+  before deadline, enables with claimable badge after; borrower never sees Claim;
+  tip copy under As lender — active.
 - `just demo` (2026-12-11): read-only printer of the recorded preprod
   Settings→Offer→Borrow→Repay path from `deployments/preprod.json` (step, tx
   hash, Cardanoscan); no API key or `MNEMONIC`. `scripts/demo-recorded.mjs` +

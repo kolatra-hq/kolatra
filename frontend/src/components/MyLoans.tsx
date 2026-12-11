@@ -299,6 +299,10 @@ export function MyLoans({ refreshKey = 0 }: Props) {
 
         <div>
           <h3>As lender — active</h3>
+          <p className="muted tip" data-testid="lender-claim-tip">
+            After the loan deadline, Claim unlocks here so you can take the
+            locked collateral. Before then the button stays disabled.
+          </p>
           {asLender.length === 0 ? (
             <p className="muted">No active loans as lender.</p>
           ) : (
