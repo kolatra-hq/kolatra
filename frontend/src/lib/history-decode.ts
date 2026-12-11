@@ -18,8 +18,12 @@ export type HistoryEvent = {
   rateBps: bigint | null;
   /** Offer duration_ms, or Active (deadline - startTime) when known. */
   durationMs: bigint | null;
-  /** Offer min_fill, or Active collateral_qty when known. */
+  /** Offer min_fill (lovelace), or Active collateral_qty (native units). */
   collateral: bigint | null;
+  /** Hex asset name when known (Active / Offer collateral). */
+  collateralName: string | null;
+  /** Policy id when known. */
+  collateralPolicy: string | null;
 };
 
 export type BlockfrostAddressTx = {
@@ -298,6 +302,8 @@ export function classifyLoanTx(input: {
       rateBps: terms.rateBps,
       durationMs: terms.durationMs,
       collateral: terms.collateral,
+      collateralName: terms.collateralName,
+      collateralPolicy: terms.collateralPolicy,
     };
   }
 
@@ -318,5 +324,7 @@ export function classifyLoanTx(input: {
     rateBps: terms.rateBps,
     durationMs: terms.durationMs,
     collateral: terms.collateral,
+    collateralName: terms.collateralName,
+    collateralPolicy: terms.collateralPolicy,
   };
 }

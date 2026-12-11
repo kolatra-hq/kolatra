@@ -32,16 +32,16 @@ import {
   type UpstreamTokenBucket,
 } from "../blockfrost/proxy-logic";
 
-/** Aggregated list TTL (~60s SWR). */
-export const AGGREGATE_FRESH_MS = 60_000;
+/** Aggregated list TTL (~3 min SWR — fewer cold rebuilds under judge load). */
+export const AGGREGATE_FRESH_MS = 180_000;
 /** Serve stale up to this long when upstream fails. */
-export const AGGREGATE_STALE_MS = 5 * 60_000;
+export const AGGREGATE_STALE_MS = 30 * 60_000;
 /** Max address txs enriched per cold History build (CF subrequest budget). */
 export const HISTORY_TX_CAP = 12;
 /** Hard ceiling on real upstream fetches per aggregate build (excl. cache hits). */
 export const MAX_UPSTREAM_CALLS_PER_BUILD = 44;
-/** Bump to invalidate edge/list cache after v2-only cutover. */
-export const AGGREGATE_CACHE_VERSION = 5;
+/** Bump to invalidate edge/list cache after History field / TTL changes. */
+export const AGGREGATE_CACHE_VERSION = 6;
 
 export type AggregateEnv = ProxyEnv & {
   LOAN_SCRIPT_ADDRESS?: string;
@@ -145,6 +145,8 @@ export type HistoryJsonEvent = {
   rateBps: string | null;
   durationMs: string | null;
   collateral: string | null;
+  collateralName: string | null;
+  collateralPolicy: string | null;
 };
 
 export type HistoryAggregateBody = {
@@ -189,6 +191,8 @@ function historyToJson(e: HistoryEvent): HistoryJsonEvent {
     rateBps: bigintToJson(e.rateBps),
     durationMs: bigintToJson(e.durationMs),
     collateral: bigintToJson(e.collateral),
+    collateralName: e.collateralName,
+    collateralPolicy: e.collateralPolicy,
   };
 }
 
@@ -694,47 +698,57 @@ export async function handleHistoryAggregate(
     return jsonResponse(parsed, { cacheStatus: "HIT" });
   }
 
-  const budget = { count: 0, max: MAX_UPSTREAM_CALLS_PER_BUILD };
-  try {
-    const get = createUpstreamGetter(upstream, options, budget);
-    const built = await buildHistory(
-      get,
-      scripts.loanAddress,
-      scripts.loanScriptHash,
-      limit,
-      options,
-      budget,
-    );
-    const body: HistoryAggregateBody = {
-      ...built,
-      fetchedAt: now,
-      stale: false,
-      upstreamCalls: budget.count,
-    };
-    const text = JSON.stringify(body);
-    await storeAggregate(
-      options.cache,
-      defaultListCache,
-      keyUrl,
-      text,
-      now,
-      options.waitUntil,
-    );
-    return jsonResponse(body, { cacheStatus: "MISS" });
-  } catch {
-    if (cached) {
-      const parsed = JSON.parse(cached.body) as HistoryAggregateBody;
-      parsed.stale = true;
-      return jsonResponse(parsed, { stale: true, cacheStatus: "STALE" });
+  const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const budget = { count: 0, max: MAX_UPSTREAM_CALLS_PER_BUILD };
+    try {
+      const get = createUpstreamGetter(upstream, options, budget);
+      const built = await buildHistory(
+        get,
+        scripts.loanAddress,
+        scripts.loanScriptHash,
+        limit,
+        options,
+        budget,
+      );
+      const body: HistoryAggregateBody = {
+        ...built,
+        fetchedAt: now,
+        stale: false,
+        upstreamCalls: budget.count,
+      };
+      const text = JSON.stringify(body);
+      await storeAggregate(
+        options.cache,
+        defaultListCache,
+        keyUrl,
+        text,
+        now,
+        options.waitUntil,
+      );
+      return jsonResponse(body, { cacheStatus: attempt === 0 ? "MISS" : "RETRY" });
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) {
+        await sleep(150 * (attempt + 1));
+      }
     }
-    const last = readLastGood(keyUrl);
-    if (last) {
-      const parsed = JSON.parse(last) as HistoryAggregateBody;
-      parsed.stale = true;
-      return jsonResponse(parsed, { stale: true, cacheStatus: "LAST_GOOD" });
-    }
-    return friendlyAggregateError("history");
   }
+
+  if (cached) {
+    const parsed = JSON.parse(cached.body) as HistoryAggregateBody;
+    parsed.stale = true;
+    return jsonResponse(parsed, { stale: true, cacheStatus: "STALE" });
+  }
+  const last = readLastGood(keyUrl);
+  if (last) {
+    const parsed = JSON.parse(last) as HistoryAggregateBody;
+    parsed.stale = true;
+    return jsonResponse(parsed, { stale: true, cacheStatus: "LAST_GOOD" });
+  }
+  void lastErr;
+  return friendlyAggregateError("history");
 }
 
 /**

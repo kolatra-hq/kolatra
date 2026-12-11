@@ -104,7 +104,7 @@ export function termsFromLoanDatum(data: unknown): LoanTerms {
         priceDen: null,
         collateralPolicy: null,
         collateralName: null,
-      };
+      } as const;
     }
   }
   return termsFromLoanDatumJson(data);
