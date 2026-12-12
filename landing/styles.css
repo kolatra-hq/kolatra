@@ -271,13 +271,13 @@ main section h2 {
   max-width: 40rem;
 }
 
-/* How it works: three cards on desktop */
+/* How it works: four screenshot steps (2×2 on desktop) */
 .steps {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--k-space-5);
 }
 
@@ -285,7 +285,7 @@ main section h2 {
   display: flex;
   flex-direction: column;
   gap: var(--k-space-3);
-  padding: var(--k-space-6);
+  padding: var(--k-space-5);
   background: var(--k-surface);
   border: 1px solid var(--k-border);
   border-radius: var(--k-radius-lg);
@@ -297,6 +297,20 @@ main section h2 {
   font-size: var(--k-text-sm);
   letter-spacing: 0.08em;
   color: var(--k-accent-text);
+}
+
+.steps__shot {
+  margin: 0;
+  border-radius: var(--k-radius-md);
+  overflow: hidden;
+  border: 1px solid var(--k-border);
+  background: var(--k-surface-2);
+}
+
+.steps__shot img {
+  width: 100%;
+  height: auto;
+  vertical-align: middle;
 }
 
 .steps strong {
@@ -490,6 +504,9 @@ code {
   }
   .steps {
     grid-template-columns: 1fr;
+  }
+  .steps li {
+    padding: var(--k-space-4);
   }
 }
 

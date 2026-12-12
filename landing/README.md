@@ -79,6 +79,7 @@ npx wrangler pages secret put GA_MEASUREMENT_ID --project-name=kolatra-landing
 - Required files including `robots.txt`, `sitemap.xml`, analytics scripts
 - OG/Twitter meta points at `og.png` (1200×630)
 - Critical hrefs (`app.kolatra.com`, History CTA, GitHub, faucet, Cardanoscan)
-- Hero / Offer·Borrow·Repay or Claim / Lace copy / BUSL-1.1 footer
+- Hero / How it works (mint → review → My loans → Repay or Claim screenshots) /
+  Cardano only · Preprod live · Mainnet Coming soon / Lace copy / BUSL-1.1 footer
 - No hardcoded `G-…` ids; no Mesh; no Google Fonts CDNs
 - gtag host only referenced from `analytics.js` (dynamic inject after Accept)
