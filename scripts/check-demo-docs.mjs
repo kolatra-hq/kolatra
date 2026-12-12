@@ -177,7 +177,13 @@ if (!existsSync(readmePath)) {
     fail("README.md must link deployments/preprod.json");
   }
   if (!readme.includes("brand/logo/lockup-horizontal-light.svg")) {
-    fail("README.md missing centred brand lockup image");
+    fail("README.md missing light brand lockup image");
+  }
+  if (!readme.includes("brand/logo/lockup-horizontal-dark.svg")) {
+    fail("README.md missing dark brand lockup image");
+  }
+  if (!readme.includes("<picture>")) {
+    fail("README.md missing theme-aware <picture> lockup");
   }
   if (/QA:\s*4 runs passed/i.test(readme)) {
     fail(
@@ -186,18 +192,60 @@ if (!existsSync(readmePath)) {
   }
   for (const heading of [
     "## Overview",
-    "## Live",
-    "## Features",
-    "## Architecture",
+    "### Components / documents",
+    "## Preprod deployment",
     "## Quickstart",
     "## Tests",
     "## QA",
     "## Security",
+    "## Team",
     "## Roadmap",
     "## Licence",
   ]) {
     if (!readme.includes(heading)) {
       fail(`README.md missing section ${heading}`);
+    }
+  }
+
+  // Governance docs linked from README / contribution path.
+  for (const [label, rel] of [
+    ["SECURITY.md", "SECURITY.md"],
+    ["CONTRIBUTING.md", "CONTRIBUTING.md"],
+    ["CODE_OF_CONDUCT.md", "CODE_OF_CONDUCT.md"],
+  ]) {
+    const abs = join(root, rel);
+    if (!existsSync(abs)) {
+      fail(`missing ${label}`);
+      continue;
+    }
+  }
+  if (!readme.includes("SECURITY.md")) {
+    fail("README.md must link SECURITY.md");
+  }
+
+  // Components table: only real paths (cheap existence checks).
+  for (const rel of [
+    "spec/loan.md",
+    "spec/threat-model.md",
+    "on-chain/validators/loan.ak",
+    "off-chain/src/contract.ts",
+    "off-chain/src/settings.ts",
+    "off-chain/src/contract.test.ts",
+    "off-chain/src/contract.integration.test.ts",
+    "devnet/README.md",
+    "frontend/README.md",
+    "workers/kolatra-keeper",
+    "docs/keeper.md",
+    "docs/demo.md",
+    "docs/local-dev.md",
+    "qa/README.md",
+  ]) {
+    const abs = join(root, rel);
+    if (!existsSync(abs)) {
+      fail(`components/docs path missing: ${rel}`);
+    }
+    if (!readme.includes(rel.replace(/\\/g, "/"))) {
+      fail(`README.md components table must reference ${rel}`);
     }
   }
 
