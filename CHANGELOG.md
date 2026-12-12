@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- QA run 5 + docs cleanup (2026-12-12): add `qa/run5.md` (23/23 PASS on loan
+  v3 @ `3929b2c`); update `qa/README.md` summary, final status, and Run 5
+  on-chain evidence; retitle `qa/QA.md` as the v3 plan (historical
+  `run1.md`–`run5.md`). Remove stale root `QA.md`; README QA section and
+  `docs/local-dev.md` tree point to `qa/`. Security wording: two independent
+  external audits required before mainnet (v3 external-review note unchanged).
+
 - QA seed set (2026-12-12): `qa/QA.md` KOL-QA-03 / KOL-QA-23 expect exactly
   **8** Open offers when fully seeded (4 KOL + 4 NFT), listing the 2-minute KOL
   and the 2-minute single-fill Nft2 offer; Open count may drop by fills/cancels

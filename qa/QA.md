@@ -1,11 +1,11 @@
-# Kolatra — blind QA test plan (v3 rerun)
+# Kolatra — blind QA test plan (v3)
 
 **Tested build:** `main` @ `3929b2cd99606363ee1e9ed0ae113b33ec4e0714` · **Date:** 2026-12-12 · Target: https://kolatra.com and https://app.kolatra.com (Cardano Preprod)
 
 **Protocol.** Loan script **v3** (Offer/Loan thread NFTs). Address `addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq` · script hash `7511a991830498eacc05c0927a998f7c55ae7fb6678ebe7549534a68`. The previous **v2** loan script (`addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy`) is **retired** — its offers must not appear in Market.
 
 **What the product is.** Kolatra is a peer-to-peer lending dApp on the Cardano **Preprod** test network. Lenders post offers of ADA, borrowers lock a native token (KOL test token or a demo NFT) as collateral at a fixed price, repay with interest, or the lender claims the collateral after the deadline.
-**What you test.** A landing page (https://kolatra.com) and a web app (https://app.kolatra.com), using the **Lace** browser wallet on **Preprod** with **test ADA only** (no real money). This plan is self-contained for a full v3 lifecycle with Lace: create offer, partial borrow, repay, claim on a 2-minute NFT offer, cancel, plus a check that retired v2 offers no longer appear. Historical run reports remain in `run1.md`–`run4.md` and are not re-executed here.
+**What you test.** A landing page (https://kolatra.com) and a web app (https://app.kolatra.com), using the **Lace** browser wallet on **Preprod** with **test ADA only** (no real money). This plan is self-contained for a full v3 lifecycle with Lace: create offer, partial borrow, repay, claim on a 2-minute NFT offer, cancel, plus a check that retired v2 offers no longer appear. Historical reports are `run1.md`–`run5.md`; run 5 executed this plan with 23/23 PASS.
 
 You need no other knowledge. Follow every step literally, in order. Report **PASS** or **FAIL** per case with the named screenshot (take a screenshot for PASS **and** FAIL).
 
