@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- QA plan for v3 blind rerun (2026-12-12): `qa/QA.md` targets `main` @
+  `3929b2c`, documents loan script v3 address/hash with v2 retired, and adds
+  create-offer / cancel / no-v2-offers cases (KOL-QA-21–23) beside the existing
+  lifecycle. Historical `run1.md`–`run4.md` unchanged.
+
 ### Added
 
 - Loan protocol **v3** (2026-12-12): Offer/Loan thread NFTs under the loan

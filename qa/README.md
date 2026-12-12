@@ -10,11 +10,11 @@ Each run is followed by a fix for the problems it found, and the next run re-che
 
 | File | Content |
 |---|---|
-| [QA.md](QA.md) | Test plan, cases KOL-QA-01 to KOL-QA-20 |
-| [run1.md](run1.md) | Run 1 results |
-| [run2.md](run2.md) | Run 2 results |
-| [run3.md](run3.md) | Run 3 results |
-| [run4.md](run4.md) | Run 4 results (KOL-QA-20, NFT default) |
+| [QA.md](QA.md) | Current blind plan for **v3** rerun (cases KOL-QA-01 to KOL-QA-23; build `3929b2c`) |
+| [run1.md](run1.md) | Run 1 results (history) |
+| [run2.md](run2.md) | Run 2 results (history) |
+| [run3.md](run3.md) | Run 3 results (history) |
+| [run4.md](run4.md) | Run 4 results (KOL-QA-20, NFT default; history) |
 
 ## Summary
 

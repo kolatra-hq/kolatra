@@ -1,9 +1,11 @@
-# Kolatra — blind QA test plan
+# Kolatra — blind QA test plan (v3 rerun)
 
-**Tested build:** `main` @ `1e54a8b` · **Date:** 2026-12-12 · Target: https://kolatra.com and https://app.kolatra.com (Cardano Preprod)
+**Tested build:** `main` @ `3929b2cd99606363ee1e9ed0ae113b33ec4e0714` · **Date:** 2026-12-12 · Target: https://kolatra.com and https://app.kolatra.com (Cardano Preprod)
+
+**Protocol.** Loan script **v3** (Offer/Loan thread NFTs). Address `addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq` · script hash `7511a991830498eacc05c0927a998f7c55ae7fb6678ebe7549534a68`. The previous **v2** loan script (`addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy`) is **retired** — its offers must not appear in Market.
 
 **What the product is.** Kolatra is a peer-to-peer lending dApp on the Cardano **Preprod** test network. Lenders post offers of ADA, borrowers lock a native token (KOL test token or a demo NFT) as collateral at a fixed price, repay with interest, or the lender claims the collateral after the deadline.
-**What you test.** A landing page (https://kolatra.com) and a web app (https://app.kolatra.com), using the **Lace** browser wallet on **Preprod** with **test ADA only** (no real money).
+**What you test.** A landing page (https://kolatra.com) and a web app (https://app.kolatra.com), using the **Lace** browser wallet on **Preprod** with **test ADA only** (no real money). This plan is self-contained for a full v3 lifecycle with Lace: create offer, partial borrow, repay, claim on a 2-minute NFT offer, cancel, plus a check that retired v2 offers no longer appear. Historical run reports remain in `run1.md`–`run4.md` and are not re-executed here.
 
 You need no other knowledge. Follow every step literally, in order. Report **PASS** or **FAIL** per case with the named screenshot (take a screenshot for PASS **and** FAIL).
 
@@ -328,11 +330,11 @@ Screenshots: save as PNG in one folder using the **exact** names below (full bro
 **PASS** if mainnet is refused with that clear message. **FAIL** if the app connects on Mainnet or shows no message.
 **Screenshot:** `KOL-QA-19_mainnet_blocked.png`.
 
-### KOL-QA-20 — NFT default: unpaid NFT loan is claimed by the keeper
+### KOL-QA-20 — NFT default: unpaid 2-minute NFT loan is claimed by the keeper
 **Steps**
 1. Reload https://app.kolatra.com with Ctrl+F5 and open the **Market** tab.
-2. Find the offer whose collateral is `KolatraDemoNft2` and whose Duration is **2m** (10 ₳ @ 10%). If it is not listed yet, click **Refresh** every 5 minutes until it appears.
-3. Borrow against `KolatraDemoNft2` and sign in Lace. Screenshots: `KOL-QA-20a_nft2m_review.png` (review box), `KOL-QA-20b_active.png` (My loans).
+2. Find the **single-fill** offer whose collateral is `1 KolatraDemoNft2` (or `KolatraDemoNft2`) and whose Duration is **2m** (typically **10.00 ₳** @ **10.00%**). Do **not** use a 24h NFT row. If the 2m NFT row is not listed yet, click **Refresh** every 5 minutes for up to 30 minutes; if it never appears, mark **BLOCKED** and say so.
+3. Borrow against that 2m NFT offer and sign in Lace. Screenshots: `KOL-QA-20a_nft2m_review.png` (review box), `KOL-QA-20b_active.png` (My loans).
 4. Do **not** repay the loan. Wait until it becomes **Overdue** (screenshot `KOL-QA-20c_overdue.png`), then wait about 10 more minutes.
 5. Check **My loans**, **History** and the Lace token list.
 
@@ -344,6 +346,54 @@ Screenshots: save as PNG in one folder using the **exact** names below (full bro
 
 **PASS** if, after the deadline, the keeper claims the loan, the loan leaves My loans, History shows `claimed`, and the NFT is no longer in the borrower wallet. **FAIL** if 20 minutes after the deadline the loan is still in My loans or the NFT is still in the borrower wallet. Record the borrow and claim transaction hashes.
 **Screenshots:** `KOL-QA-20a_nft2m_review.png`, `KOL-QA-20b_active.png`, `KOL-QA-20c_overdue.png`, `KOL-QA-20d_history_claimed.png`, `KOL-QA-20e_lace_nfts.png`.
+
+### KOL-QA-21 — Create offer (lender, v3)
+**Steps**
+1. Still connected on Preprod with enough tADA (after KOL-QA-06 or with ≥ 10 tADA free). Open the **Create offer** tab.
+2. Leave defaults for a KOL offer, or set: Principal **5**, APR **10**, Duration (hours) **24**, Min fill **5**, Collateral asset **$KOL (curated test token)**.
+3. Click **Review offer**. Read the "Review before signing" box.
+4. Click **Sign in wallet**, approve in Lace.
+5. Wait for the banner, then open **My loans → As lender — open offers** and click **Refresh** (up to 3 min). Also check **Market** after Refresh.
+
+**Expected**
+- Review box: "Lock **5.00 ₳** at **10.00%** for **24h**. Min fill **5.00 ₳**." (or the values you typed).
+- Banner with an Open badge: "Offer submitted: View on Cardanoscan".
+- **My loans → As lender — open offers** shows your row: **5.00 ₳** @ **10.00%**, Duration **24h**, a **Cancel** button.
+- After Refresh, **Market** shows a matching Open row that you created (Remaining **5.00 ₳**, Duration **24h**, APR **10.00%**).
+
+**PASS** if the offer is submitted and listed under your open offers and in Market. **FAIL** otherwise (write the error text).
+**Screenshots:** `KOL-QA-21a_review.png`, `KOL-QA-21b_submitted.png`, `KOL-QA-21c_myloans_offer.png`.
+
+### KOL-QA-22 — Cancel open offer
+**Steps**
+1. Immediately after KOL-QA-21, stay on **My loans → As lender — open offers**.
+2. On the **5.00 ₳** offer you created, click **Cancel**.
+3. Read the "Review before signing" box, click **Sign in wallet**, approve in Lace.
+4. Wait for the banner; after ≤ 3 min click **Refresh** on My loans and Market. Check **History**.
+
+**Expected**
+- Review box: "Cancel open offer and withdraw **5.00 ₳** principal."
+- Banner: "Cancel submitted: View on Cardanoscan" (or the same wording with a Cancelled/Open badge).
+- The offer disappears from **As lender — open offers** and from **Market**.
+- ADA returns to your wallet minus fees (within ≈ 1 ₳ of the pre-offer balance after reclaiming the 5 ₳).
+- **History** shows a `cancelled` (or Cancelled) row for that offer; Collateral / detail may read **`Min fill 5.00 ₳`**.
+
+**PASS** if cancel submits, the offer is gone from My loans and Market, and History shows the cancel. **FAIL** otherwise.
+**Screenshots:** `KOL-QA-22a_cancel_review.png`, `KOL-QA-22b_cancelled.png`, `KOL-QA-22c_history.png`.
+
+### KOL-QA-23 — Retired v2 offers do not appear
+**Steps**
+1. Open https://kolatra.com and scroll to **Preprod references**. Note the **Loan script (v3)** address.
+2. Open https://app.kolatra.com **Market** (wallet optional). Click **Refresh**. Count the Open rows and compare them to the seed table in KOL-QA-03 (plus any offer you still have open from this run — after KOL-QA-22 you should have none of your own).
+3. For every Market row, check Duration / Price / Lock for full against that table (Remaining may differ after partial borrows).
+
+**Expected**
+- Landing **Loan script (v3)** is `addr_test1wp63r2…5zfq` (not retired v2 `addr_test1wpz6rt…3fcy`, not v1 `addr_test1wz6az…`).
+- Market Open rows match the current v3 seed set from KOL-QA-03 (about **7** rows when fully seeded: 4 KOL + 3 NFT). There are **no** unexplained extra Open offers that look like leftover retired-v2 market rows.
+- You never see a Market state that still points testers at the old v2 script address.
+
+**PASS** if landing shows the v3 script and Market only shows the current v3 offers (seed table ± known borrows). **FAIL** if the landing still shows a v2/v1 loan address, or Market is flooded with offers that cannot be matched to the v3 seed table.
+**Screenshots:** `KOL-QA-23a_landing_v3.png`, `KOL-QA-23b_market_v3_only.png`.
 
 ---
 
@@ -370,7 +420,10 @@ Screenshots: save as PNG in one folder using the **exact** names below (full bro
 | KOL-QA-17 | Explorer links | | | |
 | KOL-QA-18 | Mobile viewport | | | |
 | KOL-QA-19 | Mainnet blocked | | | |
-| KOL-QA-20 | NFT default: unpaid NFT loan is claimed by the keeper | | | |
+| KOL-QA-20 | NFT default: unpaid 2m NFT loan claimed by keeper | | | |
+| KOL-QA-21 | Create offer (lender, v3) | | | |
+| KOL-QA-22 | Cancel open offer | | | |
+| KOL-QA-23 | Retired v2 offers do not appear | | | |
 
 **Tester:** ____________  **Date/time (with timezone):** ____________  **Chrome version:** ____________  **Lace version:** ____________
 
