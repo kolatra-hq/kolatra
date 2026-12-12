@@ -49,6 +49,32 @@ describe("formatWalletError", () => {
     );
   });
 
+  it("maps known faucet asset shortfalls to KOL / demo NFT names", () => {
+    const kolUnit =
+      "b91c4c695bb153c64f89faee2d6f4eed160f2790afb773fd3f96bd914b4f4c";
+    expect(
+      formatWalletError(
+        new Error(`5000 of ${kolUnit} are missing: coin selection failed`),
+      ),
+    ).toBe(
+      "Not enough KOL: this needs 5000 KOL and your wallet has 0.",
+    );
+    expect(
+      formatWalletError("5000 of b91c4c...914b4f4c are missing: insufficient"),
+    ).toBe(
+      "Not enough KOL: this needs 5000 KOL and your wallet has 0.",
+    );
+    const nft1NameHex = Array.from(
+      new TextEncoder().encode("KolatraDemoNft1"),
+      (b) => b.toString(16).padStart(2, "0"),
+    ).join("");
+    const nft1 =
+      "b91c4c695bb153c64f89faee2d6f4eed160f2790afb773fd3f96bd91" + nft1NameHex;
+    expect(formatWalletError(`1 of ${nft1} are missing`)).toBe(
+      "Not enough KolatraDemoNft1: this needs 1 KolatraDemoNft1 and your wallet has 0.",
+    );
+  });
+
   it("maps Borrow paused / pause_protocol", () => {
     expect(isBorrowPausedError("pause_protocol is true")).toBe(true);
     expect(formatWalletError(new Error("Borrow is paused by Settings"))).toBe(

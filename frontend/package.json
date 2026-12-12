@@ -18,6 +18,11 @@
   },
   "dependencies": {
     "@meshsdk/core": "2.0.1",
+    "@noble/ed25519": "^3.3.0",
+    "@noble/hashes": "^2.5.0",
+    "@scure/base": "^2.5.1",
+    "@scure/bip39": "^2.5.0",
+    "@stricahq/bip32ed25519": "^2.0.0",
     "buffer": "^6.0.3",
     "crypto-browserify": "^3.12.1",
     "kolatra-off-chain": "file:../off-chain",

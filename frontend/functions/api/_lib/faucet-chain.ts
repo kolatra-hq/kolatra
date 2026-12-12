@@ -1,5 +1,6 @@
 /**
  * Blockfrost helpers for faucet eligibility (address assets + key hashes).
+ * Address decoding is pure JS (no WASM) so Pages Functions stay Workers-safe.
  */
 
 import {
@@ -7,7 +8,11 @@ import {
   type ProxyEnv,
   type UpstreamConfig,
 } from "../blockfrost/proxy-logic";
+import { InvalidFaucetAddressError } from "./faucet-chain-errors";
+import { addressKeyHashes } from "./faucet-keys";
 import { kolUnit, nftUnit, TEST_ASSETS_PUBLIC } from "./test-assets-public";
+
+export { InvalidFaucetAddressError } from "./faucet-chain-errors";
 
 export type AddressKeys = {
   paymentKeyHash: string;
@@ -24,15 +29,7 @@ export function isScriptPaymentAddress(address: string): boolean {
   );
 }
 
-export class InvalidFaucetAddressError extends Error {
-  readonly status = 400;
-  constructor(message: string) {
-    super(message);
-    this.name = "InvalidFaucetAddressError";
-  }
-}
-
-/** Bech32 addr → payment (+ optional stake) key hashes via Mesh. */
+/** Bech32 addr → payment (+ optional stake) key hashes (pure JS, no WASM). */
 export async function addressKeys(address: string): Promise<AddressKeys> {
   if (isScriptPaymentAddress(address)) {
     throw new InvalidFaucetAddressError(
@@ -40,17 +37,18 @@ export async function addressKeys(address: string): Promise<AddressKeys> {
     );
   }
   try {
-    const { deserializeAddress } = await import("@meshsdk/core");
-    const d = deserializeAddress(address);
-    const paymentKeyHash = (d.pubKeyHash ?? "").trim();
-    if (!/^[0-9a-f]{56}$/i.test(paymentKeyHash)) {
+    const keys = addressKeyHashes(address);
+    if (!/^[0-9a-f]{56}$/i.test(keys.paymentKeyHash)) {
       throw new InvalidFaucetAddressError(
         "Address has no payment key hash (use a wallet address)",
       );
     }
-    const stakeRaw = (d.stakeCredentialHash ?? "").trim();
-    const stakeKeyHash = /^[0-9a-f]{56}$/i.test(stakeRaw) ? stakeRaw : null;
-    return { paymentKeyHash: paymentKeyHash.toLowerCase(), stakeKeyHash };
+    return {
+      paymentKeyHash: keys.paymentKeyHash.toLowerCase(),
+      stakeKeyHash: keys.stakeKeyHash
+        ? keys.stakeKeyHash.toLowerCase()
+        : null,
+    };
   } catch (err) {
     if (err instanceof InvalidFaucetAddressError) throw err;
     throw new InvalidFaucetAddressError("Missing or invalid address");

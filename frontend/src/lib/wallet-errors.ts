@@ -3,6 +3,8 @@
  * Falls back to the original message when nothing matches.
  */
 
+import { PREPROD_DEPLOYMENT } from "./preprod-deployment";
+
 export const ERR_WALLET_REJECTED =
   "You rejected the request in the wallet. Nothing was submitted.";
 
@@ -29,6 +31,63 @@ function rawMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
   return String(err ?? "Unknown error");
+}
+
+function utf8Hex(value: string): string {
+  return Array.from(new TextEncoder().encode(value))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Known preprod faucet asset unit (full or truncated) → display name. */
+function knownAssetName(unitOrFragment: string): string | null {
+  const raw = unitOrFragment.trim().toLowerCase();
+  const policy = PREPROD_DEPLOYMENT.testAssets.policyId.toLowerCase();
+  const names = [
+    PREPROD_DEPLOYMENT.testAssets.kolAssetName,
+    ...PREPROD_DEPLOYMENT.testAssets.demoNftNames,
+  ];
+  const compact = raw.replace(/[^0-9a-f]/g, "");
+  const ellipsisParts = raw.split(/…|\.{2,}/).map((p) => p.replace(/[^0-9a-f]/g, ""));
+  const head = (ellipsisParts[0] || compact).slice(0, 12);
+  const tail = (ellipsisParts[ellipsisParts.length - 1] || compact).slice(-12);
+
+  for (const name of names) {
+    const assetHex = utf8Hex(name);
+    const unit = `${policy}${assetHex}`;
+    if (compact === unit) return name;
+    // Truncated forms like b91c4c…914b4f4c (policy prefix + … + …||asset hex).
+    const prefixHit = policy.startsWith(head) || head.length >= 6 && policy.startsWith(head.slice(0, 6));
+    const suffixHit =
+      unit.endsWith(tail) ||
+      assetHex.endsWith(tail) ||
+      tail.endsWith(assetHex);
+    if (prefixHit && suffixHit) return name;
+  }
+  return null;
+}
+
+/**
+ * Map Mesh-style "N of <unit> are missing" into a named balance message.
+ * Example: Not enough KOL: this needs 5000 KOL and your wallet has 0.
+ */
+export function formatInsufficientAssetBalance(text: string): string | null {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  // "5000 of b91c4c…914b4f4c are missing" (ellipsis or full hex)
+  const missing = cleaned.match(
+    /(\d+)\s+of\s+([0-9a-fA-F.…\.]{8,})\s+are\s+missing/i,
+  );
+  if (!missing) return null;
+  const qty = missing[1]!;
+  const unitRaw = missing[2]!.replace(/[.…]/g, "");
+  const name = knownAssetName(unitRaw);
+  if (!name) return null;
+  // Prefer explicit held amount when present; else assume shortfall == need → 0 held.
+  const heldMatch = cleaned.match(
+    /(?:has|have|balance|available|held)\s+(\d+)/i,
+  );
+  const held = heldMatch?.[1] ?? "0";
+  return `Not enough ${name}: this needs ${qty} ${name} and your wallet has ${held}.`;
 }
 
 /** True when the message indicates Settings pause_protocol blocked Borrow. */
@@ -136,6 +195,10 @@ export function formatWalletError(err: unknown): string {
       return ERR_INSUFFICIENT_COLLATERAL;
     }
   }
+
+  // Named native-asset shortfall (KOL / demo NFTs) before generic ADA balance
+  const namedAsset = formatInsufficientAssetBalance(text);
+  if (namedAsset) return namedAsset;
 
   // Insufficient wallet balance / fees
   if (
