@@ -142,7 +142,7 @@ Joel Domenech, founder, solo builder (on-chain, off-chain, dApp, infra).
 
 ## Roadmap
 
-Preprod is live for evaluation and the Cardano DevEx Hackathon 2026. Mainnet is
+Preprod is live for evaluation and the Cardano DevX Hackathon 2026. Mainnet is
 **Coming soon** and remains blocked until the audit bar above is met. Track
 changes in [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -152,6 +152,6 @@ changes in [`CHANGELOG.md`](CHANGELOG.md).
 **Joel Domenech**. Licensed Work: **Kolatra** (c) 2026 Joel Domenech.
 
 Non-production use is allowed (evaluation, testing, education, and
-judging/promotion for the Cardano DevEx Hackathon 2026). **No production or
+judging/promotion for the Cardano DevX Hackathon 2026). **No production or
 commercial use** under this grant. On **2028-01-01** the Change License becomes
 **Apache License, Version 2.0**. Full terms: [`LICENSE`](LICENSE).

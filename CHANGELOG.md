@@ -79,6 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Official event name (2026-12-12): Cardano DevX Hackathon (was DevEx) in root
+  README, LICENSE Additional Use Grant text, and prior CHANGELOG event-name
+  strings only.
+
 - Market pricing copy (2026-12-11): show ADA per 1000 collateral units; rename
   collateral column to “Lock for full” (qty for remaining principal).
 
@@ -256,7 +260,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Root [`LICENSE`](LICENSE) (2026-12-11): Business Source License 1.1
   (mariadb.com/bsl11). Licensor Joel Domenech; Licensed Work Kolatra (c) 2026;
   Additional Use Grant for non-production (evaluation, testing, education,
-  Cardano DevEx Hackathon 2026 judging/promotion — no production/commercial);
+  Cardano DevX Hackathon 2026 judging/promotion — no production/commercial);
   Change Date 2028-01-01; Change License Apache License, Version 2.0.
   README licence summary + `frontend`/`off-chain` `package.json` `"license":
   "BUSL-1.1"`. README layout tree marks cardano-init scaffold folders vs
