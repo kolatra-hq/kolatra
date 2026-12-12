@@ -32,6 +32,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BUSL--1.1-6f42c1?style=flat&labelColor=555" alt="License BUSL-1.1" /></a>
 </p>
 
+Pitch deck: [pitch/kolatra-pitch.pdf](pitch/kolatra-pitch.pdf)
+
 ## Overview
 
 Kolatra is a **v3** lending protocol on Cardano **preprod**: lenders post Offers
