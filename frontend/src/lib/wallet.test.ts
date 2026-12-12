@@ -3,14 +3,19 @@ import { describe, expect, it } from "vitest";
 import {
   addressNetworkKind,
   assertWalletMatchesAppNetwork,
+  clearRememberedWalletId,
   dedupeWalletsById,
   ERR_WALLET_ON_MAINNET_FOR_PREPROD,
   expectedWalletNetworkId,
   isRecommendedWallet,
+  isWalletAuthorized,
   isWalletNetworkCompatible,
+  readRememberedWalletId,
+  REMEMBERED_WALLET_KEY,
   sortWalletsForPicker,
   unwrapEnableError,
   walletNetworkMismatchMessage,
+  writeRememberedWalletId,
   type InstalledWallet,
 } from "./wallet";
 
@@ -93,6 +98,51 @@ describe("wallet picker ordering and recommended badge", () => {
       "Lace",
       "Eternl",
     ]);
+  });
+});
+
+describe("remembered wallet + silent isEnabled", () => {
+  it("reads and clears the remembered wallet id", () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+    expect(readRememberedWalletId(storage)).toBeNull();
+    writeRememberedWalletId("lace", storage);
+    expect(store.get(REMEMBERED_WALLET_KEY)).toBe("lace");
+    expect(readRememberedWalletId(storage)).toBe("lace");
+    clearRememberedWalletId(storage);
+    expect(readRememberedWalletId(storage)).toBeNull();
+  });
+
+  it("isWalletAuthorized is false when CIP-30 isEnabled is false", async () => {
+    const prev = (globalThis as { cardano?: unknown }).cardano;
+    (globalThis as { cardano?: unknown }).cardano = {
+      lace: { isEnabled: async () => false },
+    };
+    try {
+      expect(await isWalletAuthorized("lace")).toBe(false);
+    } finally {
+      (globalThis as { cardano?: unknown }).cardano = prev;
+    }
+  });
+
+  it("isWalletAuthorized is true when CIP-30 isEnabled is true", async () => {
+    const prev = (globalThis as { cardano?: unknown }).cardano;
+    (globalThis as { cardano?: unknown }).cardano = {
+      lace: { isEnabled: async () => true },
+    };
+    try {
+      expect(await isWalletAuthorized("lace")).toBe(true);
+    } finally {
+      (globalThis as { cardano?: unknown }).cardano = prev;
+    }
   });
 });
 

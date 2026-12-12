@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- QA3 minor UX (2026-12-12): friendly settle copy when lovelace/inputs are still
+  confirming after submit; My loans shows decoded collateral names (KOL /
+  KolatraDemoNft*); History reloads on every tab entry; silent CIP-30 Lace
+  reconnect via `isEnabled` + remembered wallet id; My loans Refresh throttles /
+  dedupes in-flight Blockfrost reads and keeps last-good rows on 429; confirm
+  insufficient-balance messages use `KOL` / decoded names (no raw asset hex).
+
 - Repay / claim / cancel / borrow UTxO lookup (2026-12-12): never call
   Blockfrost as `GET /txs/{hash}:{index}` (invalid; 400/404). Resolve live loan
   UTxOs from the script-address unspent set (and `txs/{hash}/utxos` + index for

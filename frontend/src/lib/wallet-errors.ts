@@ -27,6 +27,10 @@ export const ERR_BORROW_PAUSED =
 export const ERR_PROVIDER_RATE_LIMITED =
   "Chain provider rate-limited this request (HTTP 429). Wait a moment and try again.";
 
+/** Coin selection / UTxO lag right after a confirmed submit. */
+export const ERR_TX_SETTLING =
+  "Your previous transaction is still settling. Try again in a minute.";
+
 function rawMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
@@ -71,8 +75,32 @@ function knownAssetName(unitOrFragment: string): string | null {
  * Map Mesh-style "N of <unit> are missing" into a named balance message.
  * Example: Not enough KOL: this needs 5000 KOL and your wallet has 0.
  */
+/** True when Mesh/CIP-30 reports inputs that are still settling after submit. */
+export function isTxSettlingError(text: string): boolean {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (cleaned === ERR_TX_SETTLING) return true;
+  const lower = cleaned.toLowerCase();
+  if (lower.includes("still settling")) return true;
+  if (/\bof\s+lovelace\s+are\s+missing\b/.test(lower)) return true;
+  if (/\blovelace\s+are\s+missing\b/.test(lower)) return true;
+  if (lower.includes("valuenotconserved") || lower.includes("value not conserved")) {
+    return true;
+  }
+  // ADA coin-selection lag only — native-asset shortfalls map to named balance copy.
+  if (
+    lower.includes("coin selection") &&
+    lower.includes("missing") &&
+    lower.includes("lovelace")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function formatInsufficientAssetBalance(text: string): string | null {
   const cleaned = text.replace(/\s+/g, " ").trim();
+  // Lovelace shortfall is handled as settle/ADA balance elsewhere — never here.
+  if (/\bof\s+lovelace\s+are\s+missing\b/i.test(cleaned)) return null;
   // "5000 of b91c4c…914b4f4c are missing" (ellipsis or full hex)
   const missing = cleaned.match(
     /(\d+)\s+of\s+([0-9a-fA-F.…\.]{8,})\s+are\s+missing/i,
@@ -81,12 +109,15 @@ export function formatInsufficientAssetBalance(text: string): string | null {
   const qty = missing[1]!;
   const unitRaw = missing[2]!.replace(/[.…]/g, "");
   const name = knownAssetName(unitRaw);
-  if (!name) return null;
   // Prefer explicit held amount when present; else assume shortfall == need → 0 held.
   const heldMatch = cleaned.match(
     /(?:has|have|balance|available|held)\s+(\d+)/i,
   );
   const held = heldMatch?.[1] ?? "0";
+  if (!name) {
+    // Never surface raw policy+asset hex to the user.
+    return `Not enough collateral asset: this needs ${qty} units and your wallet has ${held}.`;
+  }
   return `Not enough ${name}: this needs ${qty} ${name} and your wallet has ${held}.`;
 }
 
@@ -171,6 +202,11 @@ export function formatWalletError(err: unknown): string {
   // Borrow paused (before generic script failure)
   if (isBorrowPausedError(text)) {
     return ERR_BORROW_PAUSED;
+  }
+
+  // Post-submit settle race (borrowed ADA / inputs not visible yet)
+  if (isTxSettlingError(text)) {
+    return ERR_TX_SETTLING;
   }
 
   // Insufficient collateral (min) — before generic balance

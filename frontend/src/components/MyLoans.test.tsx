@@ -2,10 +2,24 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { clearMyLoansCacheForTests } from "../lib/my-loans-cache";
+
 const tip = 1_700_050_000_000;
 const fetchLoanUtxos = vi.fn();
-const appState = {
+const appState: {
+  keyHash: string;
+  optimistic: {
+    removedOfferKeys: string[];
+    pendingLoanKeys: string[];
+    pending: Array<{ txHash: string; kind: string; startedAt: number }>;
+  };
+} = {
   keyHash: "lenderpkh",
+  optimistic: {
+    removedOfferKeys: [],
+    pendingLoanKeys: [],
+    pending: [],
+  },
 };
 
 vi.mock("../hooks/useAppContext", () => ({
@@ -28,10 +42,8 @@ vi.mock("../hooks/useAppContext", () => ({
     canTransact: true,
     refreshBalance: vi.fn(),
     listRefreshKey: 0,
-    optimistic: {
-      removedOfferKeys: [],
-      pendingLoanKeys: [],
-      pending: [],
+    get optimistic() {
+      return appState.optimistic;
     },
     afterSubmit: vi.fn(),
   }),
@@ -104,10 +116,17 @@ const openOffer = {
 describe("MyLoans", () => {
   afterEach(() => {
     cleanup();
+    clearMyLoansCacheForTests();
   });
 
   beforeEach(() => {
+    clearMyLoansCacheForTests();
     appState.keyHash = "lenderpkh";
+    appState.optimistic = {
+      removedOfferKeys: [],
+      pendingLoanKeys: [],
+      pending: [],
+    };
     fetchLoanUtxos.mockResolvedValue([openOffer, activeLoan]);
   });
 
@@ -141,6 +160,64 @@ describe("MyLoans", () => {
     expect(
       within(loan).getByTestId("borrower-interest-deadline"),
     ).toHaveTextContent(/Interest at deadline ≈.*full term/i);
+  });
+
+  it("shows decoded collateral name on borrower and lender rows", async () => {
+    const nftNameHex = Array.from(
+      new TextEncoder().encode("KolatraDemoNft1"),
+      (b) => b.toString(16).padStart(2, "0"),
+    ).join("");
+    const nftLoan = {
+      ...activeLoan,
+      datum: {
+        ...activeLoan.datum,
+        collateral: {
+          policyId: "dd".repeat(28),
+          assetName: nftNameHex,
+        },
+        collateralQty: 1n,
+      },
+    };
+    appState.keyHash = "borrowerpkh";
+    fetchLoanUtxos.mockResolvedValue([nftLoan]);
+    const { unmount } = render(<MyLoans />);
+    const borrower = await screen.findByTestId("borrower-loan");
+    expect(within(borrower).getByTestId("borrower-collateral")).toHaveTextContent(
+      /1\s+KolatraDemoNft1/,
+    );
+    unmount();
+
+    appState.keyHash = "lenderpkh";
+    fetchLoanUtxos.mockResolvedValue([nftLoan]);
+    render(<MyLoans />);
+    const lender = await screen.findByTestId("lender-active");
+    expect(within(lender).getByTestId("lender-collateral")).toHaveTextContent(
+      /1\s+KolatraDemoNft1/,
+    );
+  });
+
+  it("disables Repay while a borrow tx is still settling", async () => {
+    appState.keyHash = "borrowerpkh";
+    appState.optimistic = {
+      removedOfferKeys: [],
+      pendingLoanKeys: [],
+      pending: [
+        {
+          txHash: "cc".repeat(32),
+          kind: "borrow",
+          startedAt: Date.now(),
+        },
+      ],
+    };
+    fetchLoanUtxos.mockResolvedValue([activeLoan]);
+    render(<MyLoans />);
+    const loan = await screen.findByTestId("borrower-loan");
+    const repay = within(loan).getByRole("button", { name: /^repay$/i });
+    expect(repay).toBeDisabled();
+    expect(repay).toHaveAttribute(
+      "title",
+      expect.stringMatching(/still settling/i),
+    );
   });
 
   it("shows interest and deadline before repay sign", async () => {

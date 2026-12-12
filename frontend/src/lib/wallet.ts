@@ -180,15 +180,88 @@ export function unwrapEnableError(err: unknown, walletId: string): Error {
     : new Error(raw || `Could not connect to ${walletId}.`);
 }
 
+/** localStorage key for the last successfully connected CIP-30 wallet id. */
+export const REMEMBERED_WALLET_KEY = "kolatra.walletId";
+
+type CardanoWalletApi = {
+  enable?: () => Promise<unknown>;
+  isEnabled?: () => Promise<boolean>;
+};
+
+function cardanoNamespace(): Record<string, CardanoWalletApi> | undefined {
+  return (
+    globalThis as unknown as {
+      cardano?: Record<string, CardanoWalletApi>;
+    }
+  ).cardano;
+}
+
+export function readRememberedWalletId(
+  storage: Pick<Storage, "getItem"> | null | undefined = typeof localStorage !==
+  "undefined"
+    ? localStorage
+    : null,
+): string | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(REMEMBERED_WALLET_KEY);
+    const id = (raw ?? "").trim();
+    return id || null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeRememberedWalletId(
+  walletId: string,
+  storage: Pick<Storage, "setItem"> | null | undefined = typeof localStorage !==
+  "undefined"
+    ? localStorage
+    : null,
+): void {
+  if (!storage) return;
+  const id = walletId.trim();
+  if (!id) return;
+  try {
+    storage.setItem(REMEMBERED_WALLET_KEY, id);
+  } catch {
+    // Private mode / quota — silent reconnect simply will not run.
+  }
+}
+
+export function clearRememberedWalletId(
+  storage: Pick<Storage, "removeItem"> | null | undefined = typeof localStorage !==
+  "undefined"
+    ? localStorage
+    : null,
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(REMEMBERED_WALLET_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * CIP-30 `isEnabled()` — true only when this origin was previously authorized.
+ * Never prompts; false on missing wallet / errors.
+ */
+export async function isWalletAuthorized(walletId: string): Promise<boolean> {
+  const api = cardanoNamespace()?.[walletId];
+  if (!api?.isEnabled) return false;
+  try {
+    return Boolean(await api.isEnabled());
+  } catch {
+    return false;
+  }
+}
+
 /** Enable a CIP-30 wallet by Mesh id (e.g. `lace`, `eternl`). */
 export async function connectWallet(
   walletId: string,
 ): Promise<BrowserWalletType> {
-  const cardano = (
-    globalThis as unknown as {
-      cardano?: Record<string, { enable?: () => Promise<unknown> }>;
-    }
-  ).cardano;
+  const cardano = cardanoNamespace();
   if (!cardano?.[walletId]?.enable) {
     throw new Error(
       `Wallet "${walletId}" is not available. Unlock it and click Retry.`,
@@ -199,6 +272,17 @@ export async function connectWallet(
   } catch (err) {
     throw unwrapEnableError(err, walletId);
   }
+}
+
+/**
+ * Silent reconnect: only when CIP-30 reports prior authorization (`isEnabled`).
+ * Returns null without calling `enable` when not authorized (no popup).
+ */
+export async function trySilentReconnect(
+  walletId: string,
+): Promise<BrowserWalletType | null> {
+  if (!(await isWalletAuthorized(walletId))) return null;
+  return connectWallet(walletId);
 }
 
 type AccountChangeApi = {
