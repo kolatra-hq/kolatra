@@ -2,7 +2,11 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearClientAggregateMemoForTests } from "../lib/aggregate-api";
-import { clearHistoryCacheForTests, saveHistoryCache } from "../lib/history-cache";
+import {
+  HISTORY_CACHE_SCRIPT_HASH,
+  clearHistoryCacheForTests,
+  saveHistoryCache,
+} from "../lib/history-cache";
 import { formatHistoryCollateral, HistoryList } from "./HistoryList";
 
 const fetchMock = vi.fn();
@@ -86,7 +90,7 @@ describe("HistoryList", () => {
       contract: {
         getScripts: () => ({
           address: "addr_test1wz_loan",
-          scriptHash: "b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936",
+          scriptHash: HISTORY_CACHE_SCRIPT_HASH,
         }),
       },
       provider: { get: vi.fn() },
@@ -98,32 +102,40 @@ describe("HistoryList", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows empty state", async () => {
-    fetchMock.mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          events: [],
-          exhausted: true,
-          fetchedAt: Date.now(),
-          stale: false,
-          loanAddress: "addr_test1wz_loan",
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
+  it("shows empty state only after empty 200 retries exhaust", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            events: [],
+            exhausted: true,
+            fetchedAt: Date.now(),
+            stale: true,
+            loanAddress: "addr_test1wz_loan",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
       ),
     );
     render(<HistoryList />);
-    await waitFor(() => {
-      expect(screen.getByTestId("history-empty")).toBeInTheDocument();
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("history-loading")).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("history-empty")).toBeInTheDocument();
+      },
+      { timeout: 8_000 },
+    );
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/history/);
   });
 
   it("silent-retries on 503 then settles without error/notice banners", async () => {
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ error: "proxy down", retry: true }), {
-        status: 503,
-      }),
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: "proxy down", retry: true }), {
+          status: 503,
+        }),
+      ),
     );
     render(<HistoryList />);
     expect(screen.getByTestId("history-loading")).toBeInTheDocument();
@@ -209,7 +221,7 @@ describe("HistoryList", () => {
   });
 
   it("keeps cached rows silently when rate-limited (no error banner)", async () => {
-    saveHistoryCache("b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936", {
+    saveHistoryCache(HISTORY_CACHE_SCRIPT_HASH, {
       events: [
         {
           type: "Offer",
@@ -245,68 +257,133 @@ describe("HistoryList", () => {
     );
   });
 
-  it("Refresh shows rows after a prior empty response (no stale empty cache)", async () => {
-    const emptyBody = {
-      events: [],
-      exhausted: true,
-      fetchedAt: Date.now(),
-      stale: false,
-      loanAddress: "addr_test1wz_loan",
-    };
-    const claimedBody = {
-      events: [
-        {
-          type: "Claimed",
-          txHash: "cc".repeat(32),
-          blockTime: 1_700_000_200,
-          principal: "5000000",
-          rateBps: "1000",
-          durationMs: "3600000",
-          collateral: "1",
-          collateralName: "4b4f4c",
-          collateralPolicy: "dd".repeat(28),
-        },
-      ],
-      exhausted: true,
-      fetchedAt: Date.now(),
-      stale: false,
-      loanAddress: "addr_test1wz_loan",
-    };
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(emptyBody), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      )
-      .mockResolvedValue(
-        new Response(JSON.stringify(claimedBody), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
+  it(
+    "does not finalize on empty 200 when cache already has rows (stale-empty)",
+    async () => {
+      saveHistoryCache(HISTORY_CACHE_SCRIPT_HASH, {
+        events: [
+          {
+            type: "Claimed",
+            txHash: "cc".repeat(32),
+            blockTime: 1_700_000_200,
+            principal: 5_000_000n,
+            rateBps: 1_000n,
+            durationMs: 3_600_000n,
+            collateral: 1n,
+            collateralName: "4b4f4c",
+            collateralPolicy: "dd".repeat(28),
+          },
+        ],
+        fetchedAt: Date.now(),
+        exhausted: true,
+      });
+      // Every fresh fetch returns empty 200 (degraded EMPTY / poisoned HIT).
+      // New Response each call — body streams are single-use.
+      fetchMock.mockImplementation(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              events: [],
+              exhausted: true,
+              fetchedAt: Date.now(),
+              stale: true,
+              loanAddress: "addr_test1wz_loan",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        ),
       );
-
-    render(<HistoryList active />);
-    await waitFor(() => {
-      expect(screen.getByTestId("history-empty")).toBeInTheDocument();
-    });
-
-    // Empty must not poison sessionStorage / memory cache.
-    saveHistoryCache("b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936", {
-      events: [],
-      fetchedAt: Date.now(),
-      exhausted: true,
-    });
-
-    screen.getByRole("button", { name: "Refresh" }).click();
-    await waitFor(() => {
+      render(<HistoryList active />);
       expect(screen.getByTestId("history-table")).toBeInTheDocument();
-    });
-    expect(screen.getByTestId("history-type-Claimed")).toBeInTheDocument();
-    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(/fresh=1/);
-    const lastInit = fetchMock.mock.calls.at(-1)?.[1] as RequestInit | undefined;
-    expect(lastInit?.cache).toBe("no-store");
-  });
+      await waitFor(
+        () => {
+          expect(screen.getByTestId("history-notice")).toBeInTheDocument();
+          expect(
+            screen.getByRole("button", { name: "Refresh" }),
+          ).not.toBeDisabled();
+        },
+        { timeout: 8_000 },
+      );
+      // Must keep cached rows — never show empty as final over good cache.
+      expect(screen.queryByTestId("history-empty")).toBeNull();
+      expect(screen.getByTestId("history-table")).toBeInTheDocument();
+      expect(screen.getByTestId("history-type-Claimed")).toBeInTheDocument();
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+    },
+    12_000,
+  );
+
+  it(
+    "Refresh shows rows after a prior empty response (no stale empty cache)",
+    async () => {
+      const emptyBody = {
+        events: [],
+        exhausted: true,
+        fetchedAt: Date.now(),
+        stale: true,
+        loanAddress: "addr_test1wz_loan",
+      };
+      const claimedBody = {
+        events: [
+          {
+            type: "Claimed",
+            txHash: "cc".repeat(32),
+            blockTime: 1_700_000_200,
+            principal: "5000000",
+            rateBps: "1000",
+            durationMs: "3600000",
+            collateral: "1",
+            collateralName: "4b4f4c",
+            collateralPolicy: "dd".repeat(28),
+          },
+        ],
+        exhausted: true,
+        fetchedAt: Date.now(),
+        stale: false,
+        loanAddress: "addr_test1wz_loan",
+      };
+      let fetchCount = 0;
+      // First three fresh fetches empty; fourth returns Claimed within the same load.
+      fetchMock.mockImplementation(() => {
+        fetchCount += 1;
+        const body = fetchCount <= 3 ? emptyBody : claimedBody;
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      });
+
+      render(<HistoryList active />);
+      await waitFor(
+        () => {
+          expect(screen.getByTestId("history-table")).toBeInTheDocument();
+        },
+        { timeout: 8_000 },
+      );
+      expect(screen.getByTestId("history-type-Claimed")).toBeInTheDocument();
+
+      // Empty must not poison sessionStorage / memory cache.
+      saveHistoryCache(HISTORY_CACHE_SCRIPT_HASH, {
+        events: [],
+        fetchedAt: Date.now(),
+        exhausted: true,
+      });
+
+      screen.getByRole("button", { name: "Refresh" }).click();
+      await waitFor(() => {
+        expect(screen.getByTestId("history-table")).toBeInTheDocument();
+      });
+      expect(screen.getByTestId("history-type-Claimed")).toBeInTheDocument();
+      expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(/fresh=1/);
+      const lastInit = fetchMock.mock.calls.at(-1)?.[1] as
+        | RequestInit
+        | undefined;
+      expect(lastInit?.cache).toBe("no-store");
+    },
+    12_000,
+  );
 
   it("refetches with fresh=1 when becoming active (History tab entry)", async () => {
     fetchMock.mockResolvedValue(

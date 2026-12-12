@@ -1,8 +1,18 @@
 import type { HistoryEvent } from "./history";
+import { PREPROD_LOAN_DEFAULTS } from "./preprod-deployment";
 
-/** sessionStorage + in-memory cache for public History pages. */
+/**
+ * sessionStorage + in-memory cache for public History pages.
+ * v2: keyed only by the current loan script hash; empty snapshots never persist.
+ */
 const MEMORY = new Map<string, HistoryCacheEntry>();
-const STORAGE_PREFIX = "kolatra.history.v1:";
+const STORAGE_PREFIX = "kolatra.history.v2:";
+/** Drop any prior History cache prefixes (v1 and unversioned experiments). */
+const LEGACY_PREFIXES = ["kolatra.history.v1:", "kolatra.history:"] as const;
+
+/** Current preprod loan script — only this key may persist. */
+export const HISTORY_CACHE_SCRIPT_HASH =
+  PREPROD_LOAN_DEFAULTS.scriptHash.toLowerCase();
 
 export type HistoryCacheEntry = {
   events: HistoryEvent[];
@@ -14,10 +24,42 @@ function storageKey(scriptHash: string): string {
   return `${STORAGE_PREFIX}${scriptHash.toLowerCase()}`;
 }
 
+let legacyPurged = false;
+
+/** Remove legacy / mismatched History keys once per page session. */
+export function purgeStaleHistoryCacheKeys(
+  expectedHash: string = HISTORY_CACHE_SCRIPT_HASH,
+): void {
+  if (legacyPurged) return;
+  legacyPurged = true;
+  const expected = expectedHash.toLowerCase();
+  const keep = storageKey(expected);
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    const keys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const k = sessionStorage.key(i);
+      if (!k) continue;
+      const isLegacy = LEGACY_PREFIXES.some((p) => k.startsWith(p));
+      const isCurrentPrefix = k.startsWith(STORAGE_PREFIX);
+      if (isLegacy || (isCurrentPrefix && k !== keep)) {
+        keys.push(k);
+      }
+    }
+    for (const k of keys) sessionStorage.removeItem(k);
+  } catch {
+    // ignore
+  }
+  for (const k of [...MEMORY.keys()]) {
+    if (k !== keep) MEMORY.delete(k);
+  }
+}
+
 function revive(raw: unknown): HistoryCacheEntry | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
   if (!Array.isArray(o.events) || typeof o.fetchedAt !== "number") return null;
+  if (o.events.length === 0) return null;
   const events = o.events.map((e) => {
     const row = e as HistoryEvent;
     return {
@@ -64,15 +106,31 @@ function serialize(entry: HistoryCacheEntry): string {
 }
 
 export function loadHistoryCache(scriptHash: string): HistoryCacheEntry | null {
-  const key = storageKey(scriptHash);
+  purgeStaleHistoryCacheKeys();
+  const normalized = scriptHash.toLowerCase();
+  // Refuse foreign script hashes (v2 empty / wrong deployment keys).
+  if (normalized !== HISTORY_CACHE_SCRIPT_HASH) {
+    return null;
+  }
+  const key = storageKey(normalized);
   const mem = MEMORY.get(key);
-  if (mem) return mem;
+  if (mem) {
+    if (mem.events.length === 0) {
+      MEMORY.delete(key);
+      return null;
+    }
+    return mem;
+  }
   try {
     if (typeof sessionStorage === "undefined") return null;
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const entry = revive(JSON.parse(raw) as unknown);
-    if (entry) MEMORY.set(key, entry);
+    if (!entry) {
+      sessionStorage.removeItem(key);
+      return null;
+    }
+    MEMORY.set(key, entry);
     return entry;
   } catch {
     return null;
@@ -83,7 +141,12 @@ export function saveHistoryCache(
   scriptHash: string,
   entry: HistoryCacheEntry,
 ): void {
-  const key = storageKey(scriptHash);
+  purgeStaleHistoryCacheKeys();
+  const normalized = scriptHash.toLowerCase();
+  if (normalized !== HISTORY_CACHE_SCRIPT_HASH) {
+    return;
+  }
+  const key = storageKey(normalized);
   // Never persist an empty snapshot — it poisons Refresh after the first claim.
   if (!entry.events.length) {
     MEMORY.delete(key);
@@ -109,12 +172,19 @@ export function saveHistoryCache(
 /** Test helper. */
 export function clearHistoryCacheForTests(): void {
   MEMORY.clear();
+  legacyPurged = false;
   try {
     if (typeof sessionStorage === "undefined") return;
     const keys: string[] = [];
     for (let i = 0; i < sessionStorage.length; i += 1) {
       const k = sessionStorage.key(i);
-      if (k?.startsWith(STORAGE_PREFIX)) keys.push(k);
+      if (
+        k &&
+        (k.startsWith(STORAGE_PREFIX) ||
+          LEGACY_PREFIXES.some((p) => k.startsWith(p)))
+      ) {
+        keys.push(k);
+      }
     }
     for (const k of keys) sessionStorage.removeItem(k);
   } catch {

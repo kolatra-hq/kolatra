@@ -7,6 +7,7 @@ import {
   fetchFaucetEligibility,
   isTestAssetsAvailable,
   mintTestAssets,
+  sharedTestAssetsPolicyId,
   type FaucetEligibilityResponse,
 } from "../lib/mint-test-assets";
 import { formatWalletError } from "../lib/wallet-errors";
@@ -36,13 +37,19 @@ export function GetTestAssets() {
   const [okTx, setOkTx] = useState<string | null>(null);
   const [eligibility, setEligibility] =
     useState<FaucetEligibilityResponse | null>(null);
-  const [lastPolicy, setLastPolicy] = useState<string | null>(() => {
+  // Always the live faucet policy — never a stale localStorage id (e.g. def683…).
+  const faucetPolicy = sharedTestAssetsPolicyId();
+
+  useEffect(() => {
     try {
-      return localStorage.getItem(LAST_POLICY_KEY);
+      const stored = localStorage.getItem(LAST_POLICY_KEY);
+      if (stored && stored.toLowerCase() !== faucetPolicy.toLowerCase()) {
+        localStorage.setItem(LAST_POLICY_KEY, faucetPolicy);
+      }
     } catch {
-      return null;
+      // ignore
     }
-  });
+  }, [faucetPolicy]);
 
   useEffect(() => {
     if (!address || !isTestAssetsAvailable(network)) {
@@ -110,7 +117,6 @@ export function GetTestAssets() {
         network,
       });
       setOkTx(result.txHash);
-      setLastPolicy(result.policyId);
       setEligibility({
         eligible: false,
         reason: "cooldown",
@@ -119,7 +125,8 @@ export function GetTestAssets() {
         kolBalance: result.kolQty.toString(),
       });
       try {
-        localStorage.setItem(LAST_POLICY_KEY, result.policyId);
+        // Always persist the canonical faucet policy (never a one-off mint id).
+        localStorage.setItem(LAST_POLICY_KEY, faucetPolicy);
         localStorage.setItem(
           "kolatra.preprodTestKolHex",
           stringToHex(result.kolAssetName),
@@ -161,11 +168,9 @@ export function GetTestAssets() {
           {busy ? "Waiting for Lace…" : "Get test assets"}
         </button>
       </div>
-      {lastPolicy ? (
-        <p className="muted tip" data-testid="mint-policy-hint">
-          Last test policy: {lastPolicy.slice(0, 12)}…
-        </p>
-      ) : null}
+      <p className="muted tip" data-testid="mint-policy-hint">
+        Test assets policy: {faucetPolicy.slice(0, 12)}…
+      </p>
       {ineligibleMessage ? (
         <p className="banner error" role="status" data-testid="mint-ineligible">
           {ineligibleMessage}
