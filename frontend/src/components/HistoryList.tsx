@@ -13,6 +13,7 @@ import {
   formatDuration,
 } from "../lib/format";
 import {
+  HISTORY_CACHE_SCRIPT_HASH,
   loadHistoryCache,
   saveHistoryCache,
 } from "../lib/history-cache";
@@ -55,15 +56,19 @@ type Props = {
  * No wallet required. Silent client retries while loading — never an error banner.
  */
 export function HistoryList({ refreshKey = 0, active = true }: Props) {
-  const { config, contract } = useApp();
+  const { config } = useApp();
   const network = config?.network ?? "preprod";
   const [events, setEvents] = useState<HistoryEvent[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Start loading when the tab is visible so an empty cache is never the first paint.
+  const [loading, setLoading] = useState(active);
   const [notice, setNotice] = useState<string | null>(null);
   const lastRefreshKey = useRef(refreshKey);
   const loadGen = useRef(0);
+  const eventsRef = useRef<HistoryEvent[]>([]);
+  eventsRef.current = events;
 
-  const scriptHash = contract?.getScripts().scriptHash ?? "aggregate";
+  // Always the current loan script hash — never "aggregate" or a stale contract key.
+  const scriptHash = HISTORY_CACHE_SCRIPT_HASH;
 
   const applyCache = useCallback(() => {
     const cached = loadHistoryCache(scriptHash);
@@ -79,18 +84,48 @@ export function HistoryList({ refreshKey = 0, active = true }: Props) {
       setNotice(null);
       applyCache();
       const maxRounds = 4;
+      let sawEmptyOk = false;
       for (let round = 0; round < maxRounds; round += 1) {
         try {
           const body = await fetchHistoryAggregate(12, { bust, fresh: bust });
           if (gen !== loadGen.current) return;
           const next = historyEventsFromAggregate(body);
+
+          // Empty 200 must never finalize History: degraded EMPTY / transient
+          // MISS would wipe rows while GET /api/history still has events.
+          if (next.length === 0) {
+            sawEmptyOk = true;
+            if (round < maxRounds - 1) {
+              await new Promise<void>((r) =>
+                setTimeout(r, 250 * (round + 1)),
+              );
+              continue;
+            }
+            const cached = loadHistoryCache(scriptHash);
+            if (cached && cached.events.length > 0) {
+              setEvents(cached.events);
+              setNotice(
+                "Showing cached history while the network settles. Try again shortly.",
+              );
+            } else if (eventsRef.current.length > 0) {
+              setNotice(
+                "Showing cached history while the network settles. Try again shortly.",
+              );
+            } else {
+              setEvents([]);
+              setNotice(null);
+            }
+            setLoading(false);
+            return;
+          }
+
           setEvents(next);
           saveHistoryCache(scriptHash, {
             events: next,
             fetchedAt: body.fetchedAt,
             exhausted: body.exhausted,
           });
-          if (body.stale && next.length > 0) {
+          if (body.stale) {
             setNotice(
               "Showing cached history while the network settles. Try again shortly.",
             );
@@ -110,6 +145,7 @@ export function HistoryList({ refreshKey = 0, active = true }: Props) {
           applyCache();
           // Silent: keep whatever we have (cache or empty) — no error banner.
           setNotice(null);
+          void sawEmptyOk;
         }
       }
       if (gen === loadGen.current) setLoading(false);

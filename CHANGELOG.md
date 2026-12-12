@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- History empty + stale faucet policy (2026-12-12): never treat an empty
+  `/api/history` 200 as final (retry; keep non-empty cache). Persist History
+  only under loan script hash `7511a991…` (`kolatra.history.v2`), drop legacy
+  keys / mismatches. Show canonical faucet policy `b91c4c69…` (never stale
+  `localStorage` `def683…`).
+
 ### Changed
 
 - QA run 5 + docs cleanup (2026-12-12): add `qa/run5.md` (23/23 PASS on loan
