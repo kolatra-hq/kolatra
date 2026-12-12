@@ -390,12 +390,38 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
   });
 
   it("serves HIT within fresh window without re-fetching upstream", async () => {
+    const offerTx = "77".repeat(32);
+    const datumHash = "ab".repeat(32);
     let upstreamCalls = 0;
     const fetchImpl = vi.fn(async (url: string) => {
       upstreamCalls += 1;
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
       if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
-        return new Response(JSON.stringify([]), {
+        return new Response(
+          JSON.stringify([{ tx_hash: offerTx, block_time: 1 }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${offerTx}/utxos`) {
+        return new Response(
+          JSON.stringify({
+            inputs: [],
+            outputs: [
+              {
+                address: LOAN_ADDR,
+                data_hash: datumHash,
+                amount: [{ unit: "lovelace", quantity: "1" }],
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${offerTx}/redeemers`) {
+        return new Response("[]", { status: 404 });
+      }
+      if (path === `scripts/datum/${datumHash}`) {
+        return new Response(JSON.stringify(OFFER_DATUM), {
           status: 200,
           headers: { "content-type": "application/json" },
         });
@@ -420,6 +446,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
       opts,
     );
     expect(first.headers.get("X-Kolatra-Aggregate")).toBe("MISS");
+    const firstBody = (await first.json()) as { events: unknown[] };
+    expect(firstBody.events.length).toBeGreaterThan(0);
     const callsAfterMiss = upstreamCalls;
 
     now += AGGREGATE_FRESH_MS - 1_000;
@@ -440,7 +468,52 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
     expect(third.headers.get("X-Kolatra-Aggregate")).toBe("MISS");
   });
 
+  it("does not cache empty History as HIT", async () => {
+    let upstreamCalls = 0;
+    const fetchImpl = vi.fn(async (url: string) => {
+      upstreamCalls += 1;
+      const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
+      if (path.startsWith(`addresses/${LOAN_ADDR}/transactions`)) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("[]", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    let now = 5_500_000;
+    const opts = {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      upstreamBucket: { tokens: 100, lastRefillMs: 0 },
+      sleep: async () => {},
+      nowMs: () => now,
+    };
+
+    const first = await handleHistoryAggregate(
+      new Request("https://app.example/api/history"),
+      baseEnv(),
+      opts,
+    );
+    expect(first.headers.get("X-Kolatra-Aggregate")).toBe("MISS");
+
+    now += 1_000;
+    const second = await handleHistoryAggregate(
+      new Request("https://app.example/api/history"),
+      baseEnv(),
+      opts,
+    );
+    // Empty snapshots are never stored — second call must rebuild (MISS), not HIT.
+    expect(second.headers.get("X-Kolatra-Aggregate")).toBe("MISS");
+    expect(upstreamCalls).toBeGreaterThan(0);
+  });
+
   it("serves STALE / LAST_GOOD on upstream error; EMPTY 200 with no last-good", async () => {
+    const offerTx = "88".repeat(32);
+    const datumHash = "cd".repeat(32);
     let phase: "ok" | "fail" = "ok";
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
@@ -448,7 +521,31 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
         if (phase === "fail") {
           return new Response("rate limited", { status: 429 });
         }
-        return new Response(JSON.stringify([]), {
+        return new Response(
+          JSON.stringify([{ tx_hash: offerTx, block_time: 1 }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${offerTx}/utxos`) {
+        return new Response(
+          JSON.stringify({
+            inputs: [],
+            outputs: [
+              {
+                address: LOAN_ADDR,
+                data_hash: datumHash,
+                amount: [{ unit: "lovelace", quantity: "1" }],
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (path === `txs/${offerTx}/redeemers`) {
+        return new Response("[]", { status: 404 });
+      }
+      if (path === `scripts/datum/${datumHash}`) {
+        return new Response(JSON.stringify(OFFER_DATUM), {
           status: 200,
           headers: { "content-type": "application/json" },
         });
@@ -473,6 +570,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
       opts,
     );
     expect(warm.status).toBe(200);
+    const warmBody = (await warm.json()) as { events: unknown[] };
+    expect(warmBody.events.length).toBeGreaterThan(0);
 
     now += AGGREGATE_FRESH_MS + 1;
     phase = "fail";
@@ -516,6 +615,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
         store.set(new URL(req.url).href, res.clone());
       },
     };
+    const offerTx = "aa".repeat(32);
+    const datumHash = "ef".repeat(32);
     let phase: "ok" | "fail" = "ok";
     const fetchImpl = vi.fn(async (url: string) => {
       const path = url.replace(/^https?:\/\/[^/]+\/api\/v0\//, "");
@@ -524,15 +625,33 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
           return new Response("upstream down", { status: 503 });
         }
         return new Response(
-          JSON.stringify([{ tx_hash: "aa".repeat(32), block_time: 1 }]),
+          JSON.stringify([{ tx_hash: offerTx, block_time: 1 }]),
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
-      if (path.startsWith("txs/")) {
+      if (path === `txs/${offerTx}/utxos`) {
         return new Response(
-          JSON.stringify({ inputs: [], outputs: [] }),
+          JSON.stringify({
+            inputs: [],
+            outputs: [
+              {
+                address: LOAN_ADDR,
+                data_hash: datumHash,
+                amount: [{ unit: "lovelace", quantity: "1" }],
+              },
+            ],
+          }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
+      }
+      if (path === `txs/${offerTx}/redeemers`) {
+        return new Response("[]", { status: 404 });
+      }
+      if (path === `scripts/datum/${datumHash}`) {
+        return new Response(JSON.stringify(OFFER_DATUM), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       }
       return new Response("[]", {
         status: 200,
@@ -555,6 +674,8 @@ describe("handleHistoryAggregate + cache/stale/budget", () => {
       opts,
     );
     expect(warm.status).toBe(200);
+    const warmBody = (await warm.json()) as { events: unknown[] };
+    expect(warmBody.events.length).toBeGreaterThan(0);
 
     // Cold isolate + SWR purge: wipe process memory and non-durable Cache API
     // entries; keep only `snap=last-good` (BF path hits must not resurrect).

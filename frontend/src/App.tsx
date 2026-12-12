@@ -135,9 +135,12 @@ export default function App() {
             </nav>
 
             {tab === "market" ? <MarketList /> : null}
-            {/* Keep History mounted so entry always has an in-flight/cached load (not only Refresh). */}
+            {/* Keep History mounted; `active` refetches on every tab entry (bypass caches). */}
             <div hidden={tab !== "history"}>
-              <HistoryList refreshKey={listRefreshKey} />
+              <HistoryList
+                refreshKey={listRefreshKey}
+                active={tab === "history"}
+              />
             </div>
             {address && tab === "create" ? <CreateOffer /> : null}
             {address && tab === "mine" ? (

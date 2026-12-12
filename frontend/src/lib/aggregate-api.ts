@@ -140,21 +140,26 @@ export function offerRowToLoanUtxo(
 /**
  * Coalesce StrictMode double-mount / rapid remount into one GET.
  * Keeps the promise memo for a short window after settle.
+ * Empty History responses are never memoized (stale-empty after claim).
  */
 const CLIENT_MEMO_MS = 2_500;
-/** Min gap between server `?fresh=1` rebuilds (rate-limit post-submit bursts). */
+/** Min gap between Market `?fresh=1` rebuilds (rate-limit post-submit bursts). */
 const FRESH_MIN_INTERVAL_MS = 5_000;
 type Memo<T> = { at: number; promise: Promise<T> };
 const historyMemo = new Map<number, Memo<HistoryAggregateResponse>>();
+/** In-flight History `?fresh=1` only — Refresh must not wait on a throttle. */
+const historyFreshInflight = new Map<
+  number,
+  Promise<HistoryAggregateResponse>
+>();
 let marketMemo: Memo<MarketAggregateResponse> | null = null;
-let lastFreshHistoryAt = 0;
 let lastFreshMarketAt = 0;
 
 /** Test helper — drop client-side coalesce memos. */
 export function clearClientAggregateMemoForTests(): void {
   historyMemo.clear();
+  historyFreshInflight.clear();
   marketMemo = null;
-  lastFreshHistoryAt = 0;
   lastFreshMarketAt = 0;
 }
 
@@ -209,9 +214,10 @@ export async function fetchHistoryAggregate(
     const existing = historyMemo.get(limit);
     if (alive(existing)) return existing.promise;
   } else {
-    await waitForFreshSlot(lastFreshHistoryAt);
-    lastFreshHistoryAt = Date.now();
+    // Refresh / post-submit: bypass memo + throttle immediately (no 5s wait).
     historyMemo.delete(limit);
+    const inflight = historyFreshInflight.get(limit);
+    if (inflight) return inflight;
   }
 
   const promise = (async () => {
@@ -229,7 +235,8 @@ export async function fetchHistoryAggregate(
       const res = await fetch(url, {
         method: "GET",
         headers,
-        cache: wantFresh ? "no-store" : "default",
+        // Always no-store for History — empty HTTP caches poison Refresh.
+        cache: "no-store",
       });
       if (res.ok) {
         return (await res.json()) as HistoryAggregateResponse;
@@ -247,15 +254,33 @@ export async function fetchHistoryAggregate(
     );
   })();
 
+  if (wantFresh) {
+    historyFreshInflight.set(limit, promise);
+  }
+
   const memo: Memo<HistoryAggregateResponse> = { at: Date.now(), promise };
-  historyMemo.set(limit, memo);
+  // Tentatively memoize non-fresh only; empty bodies are dropped below.
+  if (!wantFresh) {
+    historyMemo.set(limit, memo);
+  }
   try {
     const body = await promise;
-    memo.at = Date.now();
+    if (body.events.length === 0) {
+      historyMemo.delete(limit);
+    } else if (!wantFresh) {
+      memo.at = Date.now();
+    } else {
+      // Fresh non-empty: short coalesce window for StrictMode double-bust.
+      historyMemo.set(limit, { at: Date.now(), promise: Promise.resolve(body) });
+    }
     return body;
   } catch (err) {
     historyMemo.delete(limit);
     throw err;
+  } finally {
+    if (wantFresh) {
+      historyFreshInflight.delete(limit);
+    }
   }
 }
 

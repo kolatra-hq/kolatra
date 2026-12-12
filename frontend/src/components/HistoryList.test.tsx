@@ -244,4 +244,89 @@ describe("HistoryList", () => {
       /Min fill/,
     );
   });
+
+  it("Refresh shows rows after a prior empty response (no stale empty cache)", async () => {
+    const emptyBody = {
+      events: [],
+      exhausted: true,
+      fetchedAt: Date.now(),
+      stale: false,
+      loanAddress: "addr_test1wz_loan",
+    };
+    const claimedBody = {
+      events: [
+        {
+          type: "Claimed",
+          txHash: "cc".repeat(32),
+          blockTime: 1_700_000_200,
+          principal: "5000000",
+          rateBps: "1000",
+          durationMs: "3600000",
+          collateral: "1",
+          collateralName: "4b4f4c",
+          collateralPolicy: "dd".repeat(28),
+        },
+      ],
+      exhausted: true,
+      fetchedAt: Date.now(),
+      stale: false,
+      loanAddress: "addr_test1wz_loan",
+    };
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(emptyBody), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValue(
+        new Response(JSON.stringify(claimedBody), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+
+    render(<HistoryList active />);
+    await waitFor(() => {
+      expect(screen.getByTestId("history-empty")).toBeInTheDocument();
+    });
+
+    // Empty must not poison sessionStorage / memory cache.
+    saveHistoryCache("b5d14d10c14377fdf4badf2df71da5dedeb3cef3cd799467c7a10936", {
+      events: [],
+      fetchedAt: Date.now(),
+      exhausted: true,
+    });
+
+    screen.getByRole("button", { name: "Refresh" }).click();
+    await waitFor(() => {
+      expect(screen.getByTestId("history-table")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("history-type-Claimed")).toBeInTheDocument();
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(/fresh=1/);
+    const lastInit = fetchMock.mock.calls.at(-1)?.[1] as RequestInit | undefined;
+    expect(lastInit?.cache).toBe("no-store");
+  });
+
+  it("refetches with fresh=1 when becoming active (History tab entry)", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          events: [],
+          exhausted: true,
+          fetchedAt: Date.now(),
+          stale: false,
+          loanAddress: "addr_test1wz_loan",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    const { rerender } = render(<HistoryList active={false} />);
+    expect(fetchMock).not.toHaveBeenCalled();
+    rerender(<HistoryList active />);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/fresh=1/);
+  });
 });

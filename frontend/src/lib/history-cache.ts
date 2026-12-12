@@ -84,6 +84,18 @@ export function saveHistoryCache(
   entry: HistoryCacheEntry,
 ): void {
   const key = storageKey(scriptHash);
+  // Never persist an empty snapshot — it poisons Refresh after the first claim.
+  if (!entry.events.length) {
+    MEMORY.delete(key);
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.removeItem(key);
+      }
+    } catch {
+      // ignore
+    }
+    return;
+  }
   MEMORY.set(key, entry);
   try {
     if (typeof sessionStorage !== "undefined") {
