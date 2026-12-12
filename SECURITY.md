@@ -3,12 +3,13 @@
 ## Supported versions
 
 Kolatra is deployed on **Cardano preprod only**. There is no mainnet deployment.
-The protocol and Settings integration are **not audited**.
+The protocol and Settings integration have not had an independent security
+review.
 
 | Environment | Supported |
 |-------------|-----------|
 | Preprod (app.kolatra.com) | Yes — current evaluation surface |
-| Mainnet | No — blocked until two independent external audits complete |
+| Mainnet | No — blocked until two independent external reviews complete |
 
 ## Reporting a vulnerability
 

@@ -33,12 +33,12 @@ Machine-readable source of truth:
 
 | Field | Value |
 |-------|-------|
-| Protocol | v2 (native-asset collateral, partial fills) |
+| Protocol | v3 (Offer/Loan thread NFTs, native-asset collateral, partial fills) |
 | Settings policy id | `7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0` |
 | Settings token name | `73657474696e6773` (`settings`) |
 | Settings script address | `addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es` |
-| Loan script hash | `45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e` |
-| Loan script address | `addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy` |
+| Loan script hash | `7511a991830498eacc05c0927a998f7c55ae7fb6678ebe7549534a68` |
+| Loan script address | `addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq` |
 | Settings NFT UTxO | `3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536#0` |
 | Lifecycle offer (partial) | [`a0a290df…7434`](https://preprod.cardanoscan.io/transaction/a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434) |
 | Lifecycle borrow fill 1 | [`6e38bba9…53f9`](https://preprod.cardanoscan.io/transaction/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9) |
@@ -118,8 +118,8 @@ kolatra/
   payment credential is this script (double-satisfaction guard).
 - **Bounded validity:** Borrow / Repay need a Finite upper bound with width ≤ 1 h.
 - **Pause:** Settings `pause_protocol` blocks **Borrow** only.
-- **Settings:** IOG contracts-library (beta, **not audited**).
-- **Known limitation:** no thread / auth token — see [`spec/loan.md`](../spec/loan.md).
+- **Settings:** IOG contracts-library (beta; no independent security review yet).
+- **v3:** Offer/Loan thread NFTs authenticate protocol UTxOs — see [`spec/loan.md`](../spec/loan.md).
 - **Threat model:** [`spec/threat-model.md`](../spec/threat-model.md).
 - **Proxy:** same-origin `/api/blockfrost` keeps keys server-side. Never put chain
   keys in `VITE_*` or committed `.env`.
@@ -131,7 +131,7 @@ kolatra/
 | **Reused** | [cardano-init](https://github.com/input-output-hk/cardano-init) scaffold | First commit; repo layout, `just`, Yaci. |
 | **Reused** | IOG [contracts-library](https://github.com/input-output-hk/contracts-library) Settings | Pause NFT for Borrow. |
 | **Reused** | [MeshJS](https://meshjs.dev) / [Aiken](https://aiken-lang.org) | Mesh 2.0.1; Aiken v1.1.24. |
-| **Original** | Loan validator + Mesh builders + dApp + landing | v2 native-asset collateral + partial fills. |
+| **Original** | Loan validator + Mesh builders + dApp + landing | v3 thread NFTs + native-asset collateral + partial fills. |
 
 ## Frontend & landing (Cloudflare Pages)
 

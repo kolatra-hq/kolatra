@@ -121,7 +121,7 @@ smoke-preprod: build-off-chain
     @just -f off-chain/Justfile smoke-preprod
 
 lifecycle-preprod: build-off-chain
-    @echo '{{BOLD + CYAN}}▶ preprod · v2 lifecycle (fills/repay/claim/cancel){{NORMAL}}'
+    @echo '{{BOLD + CYAN}}▶ preprod · v3 lifecycle (fills/repay/claim/cancel){{NORMAL}}'
     @just -f off-chain/Justfile lifecycle-preprod
 
 reseed-preprod: build-off-chain
@@ -135,6 +135,10 @@ keeper-preprod: build-off-chain
 cancel-v1-offers: build-off-chain
     @echo '{{BOLD + CYAN}}▶ preprod · cancel legacy v1 offers{{NORMAL}}'
     @just -f off-chain/Justfile cancel-v1-offers
+
+cancel-v2-offers: build-off-chain
+    @echo '{{BOLD + CYAN}}▶ preprod · cancel legacy v2 offers{{NORMAL}}'
+    @just -f off-chain/Justfile cancel-v2-offers
 
 # Read-only: Settings pause flag + loan script UTxOs (decoded states).
 # Needs DEMETER_API_KEY or BLOCKFROST_PROJECT_ID in .env.local / off-chain/.env;

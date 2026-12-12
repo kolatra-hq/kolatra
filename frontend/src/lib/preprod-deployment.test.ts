@@ -7,7 +7,7 @@ import {
 } from "./preprod-deployment";
 
 describe("preprod deployment single source", () => {
-  it("matches deployments/preprod.json v2 loan address (fails on drift)", () => {
+  it("matches deployments/preprod.json v3 loan address (fails on drift)", () => {
     expect(PREPROD_LOAN_DEFAULTS.address).toBe(deployment.loan.address);
     expect(PREPROD_LOAN_DEFAULTS.scriptHash).toBe(deployment.loan.scriptHash);
     expect(PREPROD_DEPLOYMENT.loan.address).toBe(deployment.loan.address);

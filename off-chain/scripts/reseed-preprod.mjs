@@ -345,7 +345,7 @@ for (const seed of seeds) {
 
 const reseed = {
   network: "preprod",
-  protocol: "v2",
+  protocol: "v3",
   at: new Date().toISOString(),
   sharedPolicyId: minted.policyId,
   mintTx: minted.txHash,

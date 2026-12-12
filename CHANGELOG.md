@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Loan protocol **v3** (2026-12-12): Offer/Loan thread NFTs under the loan
+  script minting policy (Plutus V3 spend+mint). An external review flagged
+  forged Offer/Active UTxOs at the script address; v3 authenticates protocol
+  UTxOs on-chain. Spec/threat-model updated; v2 loan script retired like v1.
+  Off-chain builders mint/burn thread tokens; market aggregate filters by
+  Offer NFT.
+
 - Intersect-style root README (2026-12-12): theme-aware `<picture>` lockup
   (dark + light SVGs), centred title, three badge rows (Quality / Stack /
   Project), Overview with components/documents table, mermaid dependency

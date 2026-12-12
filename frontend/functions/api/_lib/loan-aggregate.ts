@@ -159,7 +159,7 @@ export type HistoryAggregateBody = {
   exhausted: boolean;
   fetchedAt: number;
   stale: boolean;
-  /** v2 loan script address. */
+  /** Loan script address (v3). */
   loanAddress: string;
   upstreamCalls?: number;
 };
@@ -491,10 +491,23 @@ type BlockfrostAddrUtxo = {
   data_hash?: string | null;
 };
 
+/** Offer thread NFT under the loan policy (policy id == script hash). */
+function hasOfferThreadToken(
+  amount: { unit: string; quantity: string }[] | undefined,
+  loanScriptHash: string,
+): boolean {
+  if (!amount || !loanScriptHash) return false;
+  const prefix = `${loanScriptHash}4f`;
+  return amount.some(
+    (a) => a.unit.startsWith(prefix) && a.quantity === "1",
+  );
+}
+
 async function buildMarket(
   get: UpstreamGet,
   loanAddress: string,
   budget: { count: number; max: number },
+  loanScriptHash?: string,
 ): Promise<Omit<MarketAggregateBody, "fetchedAt" | "stale">> {
   const res = await get(`addresses/${loanAddress}/utxos`);
   const rows = Array.isArray(res.json)
@@ -503,6 +516,12 @@ async function buildMarket(
   const offers: MarketOfferJson[] = [];
   for (const row of rows) {
     if (!row.inline_datum && !row.data_hash) continue;
+    if (
+      loanScriptHash &&
+      !hasOfferThreadToken(row.amount, loanScriptHash)
+    ) {
+      continue;
+    }
     if (budget.count >= budget.max) break;
     let terms = termsFromLoanDatum(null);
     if (row.data_hash) {
@@ -886,7 +905,12 @@ export async function handleMarketAggregate(
   const budget = { count: 0, max: MAX_UPSTREAM_CALLS_PER_BUILD };
   try {
     const get = createUpstreamGetter(upstream, options, budget);
-    const built = await buildMarket(get, scripts.loanAddress, budget);
+    const built = await buildMarket(
+      get,
+      scripts.loanAddress,
+      budget,
+      scripts.loanScriptHash,
+    );
     const body: MarketAggregateBody = {
       ...built,
       fetchedAt: now,

@@ -56,12 +56,12 @@ Screenshots: save as PNG in one folder using the **exact** names below (full bro
 3. Click the **Loan script** link, then one **Smoke** transaction link (Cardanoscan may show a browser check first; complete it).
 
 **Expected**
-- The table has the rows **Settings policy**, **Settings address**, **Loan script (v2)**, **Settings launch**, **Lifecycle offer**, **Lifecycle borrow**, **Lifecycle repay**, **Lifecycle claim**, **Lifecycle cancel**.
-- The **Loan script (v2)** address is shown shortened as `addr_test1wpz6rt…3fcy` (full value `addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy`); the hash next to it is `45a1ad65…cf7e`.
+- The table has the rows **Settings policy**, **Settings address**, **Loan script (v3)**, **Settings launch**, **Lifecycle offer**, **Lifecycle borrow**, **Lifecycle repay**, **Lifecycle claim**, **Lifecycle cancel**.
+- The **Loan script (v3)** address is shown shortened as `addr_test1wp63r2…5zfq` (full value `addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq`); the hash next to it is `7511a991…4a68`.
 - Links open the correct Cardanoscan **preprod** pages (not 404).
 - On the landing page the **History** buttons/links (top navigation, hero, "Try it on preprod", footer) point to `https://app.kolatra.com/#history`. Hover one and check the target in the browser's status bar, or click it: the app must open **directly on the History tab** (address bar ends in `#history`, the **History** tab is highlighted).
 
-**PASS** if the loan script address is `addr_test1wpz6rt…3fcy`, the links open, and a landing **History** link opens the app on the History tab. **FAIL** if the address starts with anything else (e.g. `addr_test1wz6az…`), a link is 404, or History lands on the Market tab — write what you saw.
+**PASS** if the loan script address is `addr_test1wp63r2…5zfq`, the links open, and a landing **History** link opens the app on the History tab. **FAIL** if the address starts with anything else (e.g. `addr_test1wz6az…` or retired v2 `addr_test1wpz6rt…`), a link is 404, or History lands on the Market tab — write what you saw.
 **Screenshots:** `KOL-QA-02_landing_refs.png`, `KOL-QA-02_history_deeplink.png` (app opened from the landing History link).
 
 ### KOL-QA-03 — App loads without a wallet, Market shows offers

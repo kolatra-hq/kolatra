@@ -796,7 +796,13 @@ describe("handleMarketAggregate", () => {
             {
               tx_hash: txHash,
               output_index: 0,
-              amount: [{ unit: "lovelace", quantity: "5000000" }],
+              amount: [
+                { unit: "lovelace", quantity: "5000000" },
+                {
+                  unit: `${LOAN_HASH}4f${"ab".repeat(28)}`,
+                  quantity: "1",
+                },
+              ],
               data_hash: datumHash,
               inline_datum: "aabb",
             },

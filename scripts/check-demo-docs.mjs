@@ -302,6 +302,24 @@ if (!existsSync(readmePath)) {
       fail("README.md must mark legacyLoan.address as retired");
     }
   }
+  const retiredV2 = deployment?.legacyLoanV2?.address;
+  if (retiredV2) {
+    if (!readme.includes(retiredV2)) {
+      fail(`README.md missing legacyLoanV2.address from deployments/preprod.json`);
+    }
+    const href = `https://preprod.cardanoscan.io/address/${retiredV2}`;
+    if (!readme.includes(href)) {
+      fail(`README.md missing Cardanoscan link for legacyLoanV2.address`);
+    }
+    const retiredIdx = readme.indexOf(retiredV2);
+    const retiredWindow = readme.slice(
+      Math.max(0, retiredIdx - 40),
+      retiredIdx + retiredV2.length + 40,
+    );
+    if (!/retired/i.test(retiredWindow)) {
+      fail("README.md must mark legacyLoanV2.address as retired");
+    }
+  }
   for (const [label, policyId] of [
     ["settings.policyId", settingsPolicy],
     ["testAssets.policyId", demoPolicy],
