@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Landing How it works (2026-12-12): four cropped WebP product steps (faucet mint,
+  review before signing, My loans, History repay/claim) with lazy-load, alt text,
+  and responsive 2×2 grid. Keeps Cardano-only / Preprod live / Mainnet Coming soon
+  / Lace recommended wording.
+
 ### Fixed
 
 - QA3 minor UX (2026-12-12): friendly settle copy when lovelace/inputs are still

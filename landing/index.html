@@ -70,12 +70,12 @@
     <main id="main">
       <section class="hero wrap" aria-labelledby="hero-title">
         <div class="hero__copy">
-          <p class="hero__eyebrow">Cardano preprod</p>
+          <p class="hero__eyebrow">Cardano only · Preprod live · Mainnet Coming soon</p>
           <h1 id="hero-title">Fixed-rate collateralised lending on Cardano</h1>
           <p class="hero__lede">
             Lock a rate and term at offer. Borrowers lock a native-asset
             collateral (never ADA), then repay on time — or lenders claim after
-            the deadline.
+            the deadline. Lace is recommended and tested on Preprod.
           </p>
           <div class="cta-row">
             <a class="btn btn--primary" href="https://app.kolatra.com">Launch app</a>
@@ -92,37 +92,89 @@
       <section class="how wrap" id="how" aria-labelledby="how-title">
         <h2 id="how-title">How it works</h2>
         <p class="section__intro">
-          One scripted path on Cardano preprod: Offer, Borrow, then Repay or Claim.
+          Cardano Preprod only (Mainnet Coming soon). Mint demo assets, borrow
+          against an Offer, track the loan, then Repay or Claim — Lace recommended.
         </p>
         <ol class="steps">
           <li>
             <span class="steps__n">01</span>
+            <figure class="steps__shot">
+              <img
+                src="./assets/how/step-mint.webp"
+                width="1200"
+                height="248"
+                loading="lazy"
+                decoding="async"
+                alt="Kolatra Preprod faucet: Get test assets succeeds with Minted link to Cardanoscan"
+              />
+            </figure>
             <div>
-              <strong>Offer</strong>
+              <strong>Get demo tokens</strong>
               <p>
-                A lender locks ADA principal at a fixed rate (bps), duration,
-                native-asset collateral price, and minimum fill.
+                On Preprod, mint 1000 $KOL plus demo NFTs from the Market faucet
+                (API co-sign, cooldown). Use them as native-asset collateral — never ADA.
               </p>
             </div>
           </li>
           <li>
             <span class="steps__n">02</span>
+            <figure class="steps__shot">
+              <img
+                src="./assets/how/step-review.webp"
+                width="1200"
+                height="496"
+                loading="lazy"
+                decoding="async"
+                alt="Kolatra Market review before signing: borrow summary, collateral lock, Sign in wallet"
+              />
+            </figure>
             <div>
-              <strong>Borrow</strong>
+              <strong>Review before signing</strong>
               <p>
-                A borrower takes a partial or full fill, locks the required native
-                asset quantity, and starts the clock on a fixed deadline.
+                Pick an open Offer, set the pledge, then confirm rate, term, and
+                locked collateral in Review before signing — Offer and Borrow stay
+                on-chain with a fixed deadline.
               </p>
             </div>
           </li>
           <li>
             <span class="steps__n">03</span>
+            <figure class="steps__shot">
+              <img
+                src="./assets/how/step-my-loans.webp"
+                width="1200"
+                height="657"
+                loading="lazy"
+                decoding="async"
+                alt="Kolatra My loans: active borrower position with owed amount, deadline, and Repay"
+              />
+            </figure>
+            <div>
+              <strong>My loans</strong>
+              <p>
+                Active fills appear under My loans. Borrowers see owed interest to
+                the validity upper bound; lenders wait here to claim after the deadline.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="steps__n">04</span>
+            <figure class="steps__shot">
+              <img
+                src="./assets/how/step-history.webp"
+                width="1200"
+                height="937"
+                loading="lazy"
+                decoding="async"
+                alt="Kolatra History table with repaid and claimed loan-script activity on Preprod"
+              />
+            </figure>
             <div>
               <strong>Repay or Claim</strong>
               <p>
-                Repay before the deadline (interest to the validity upper bound), or
-                let the lender claim collateral after expiry. Unfilled Offers can
-                still be cancelled.
+                Repay before the deadline, or let the lender claim collateral after
+                expiry. History lists Offer, Borrowed, Repaid, Claimed, and Cancelled
+                publicly — no wallet required to browse.
               </p>
             </div>
           </li>
@@ -271,11 +323,11 @@
       <section class="final wrap" id="try" aria-labelledby="final-title">
         <h2 id="final-title">Try it on preprod</h2>
         <p class="section__intro">
-          Any CIP-30 wallet works. Lace is recommended and tested on Preprod.
-          Fund from the
+          Cardano only — Preprod is live; Mainnet Coming soon. Any CIP-30 wallet
+          works; Lace is recommended and tested on Preprod. Fund tADA from the
           <a href="https://docs.cardano.org/cardano-testnets/tools/faucet"
             >Cardano testnet faucet</a
-          >.
+          >, then mint demo collateral in the app.
         </p>
         <div class="cta-row">
           <a class="btn btn--primary" href="https://app.kolatra.com">Launch app</a>
