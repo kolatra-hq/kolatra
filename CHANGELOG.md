@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- QA folder (2026-12-12): root `qa/` with test plan and run 1–4 reports; summary
+  table links History fix [#72](https://github.com/kolatra-hq/kolatra/pull/72)
+  (`1e54a8b`); README points to `qa/README.md`.
+
 - Landing How it works (2026-12-12): four cropped WebP product steps (faucet mint,
   review before signing, My loans, History repay/claim) with lazy-load, alt text,
   and responsive 2×2 grid. Keeps Cardano-only / Preprod live / Mainnet Coming soon

@@ -49,6 +49,8 @@ Without `FAUCET_MNEMONIC`, local `/api/test-assets/*` proxies to
 
 CI: `unit` / `e2e` / `frontend` / `landing` / `pages-build` → `ci-ok`.
 
+Blind end-user QA runs (Lace / preprod): [`qa/README.md`](qa/README.md).
+
 ## Lifecycle (v2)
 
 | Step | Who | On-chain |
