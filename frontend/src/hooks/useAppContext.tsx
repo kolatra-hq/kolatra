@@ -30,11 +30,15 @@ import { formatWalletError } from "../lib/wallet-errors";
 import { waitUntilTxOnChain } from "../lib/wait-tx";
 import {
   assertWalletMatchesAppNetwork,
+  clearRememberedWalletId,
   connectWallet,
   listInstalledWallets,
+  readRememberedWalletId,
   subscribeWalletAccountChanges,
+  trySilentReconnect,
   WALLET_POLL_DURATION_MS,
   WALLET_POLL_INTERVAL_MS,
+  writeRememberedWalletId,
   type InstalledWallet,
 } from "../lib/wallet";
 
@@ -231,6 +235,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshWallets]);
 
+  // Full-page reload: silent CIP-30 reconnect when previously authorized (isEnabled).
+  useEffect(() => {
+    let cancelled = false;
+    const remembered = readRememberedWalletId();
+    if (!remembered) return;
+
+    const attempt = async () => {
+      if (cancelled || walletRef.current) return;
+      try {
+        const enabled = await trySilentReconnect(remembered);
+        if (cancelled || !enabled || walletRef.current) return;
+        const [change, networkId] = await Promise.all([
+          enabled.getChangeAddress(),
+          enabled.getNetworkId(),
+        ]);
+        const appNetwork = config?.network ?? "preprod";
+        assertWalletMatchesAppNetwork(appNetwork, networkId, change);
+        const filtered = wrapWalletChainUtxos(enabled, { fresh: true });
+        walletRef.current = filtered;
+        setWallet(filtered);
+        setAddress(change);
+        setKeyHash(paymentKeyHash(change));
+        setWalletNetworkId(networkId);
+        const lovelace = await readChainLovelace(filtered, { fresh: true });
+        setBalanceLovelace(lovelace !== null ? lovelace.toString() : null);
+        writeRememberedWalletId(remembered);
+      } catch {
+        // Not authorized, locked, or wrong network — stay disconnected (no popup).
+      }
+    };
+
+    void attempt();
+    const started = Date.now();
+    const intervalId = window.setInterval(() => {
+      if (Date.now() - started >= WALLET_POLL_DURATION_MS) {
+        window.clearInterval(intervalId);
+        return;
+      }
+      if (!walletRef.current) void attempt();
+    }, WALLET_POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [config?.network]);
+
   // Connected wallet must stay on the app network; refuse tx via canTransact=false.
   const networkMismatch = false; // mismatches never stay "connected"
   const networkMismatchMessage = null;
@@ -286,6 +337,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setWalletNetworkId(networkId);
         const lovelace = await readChainLovelace(filtered, { fresh: true });
         setBalanceLovelace(lovelace !== null ? lovelace.toString() : null);
+        writeRememberedWalletId(walletId);
         trackEvent(ANALYTICS_EVENTS.wallet_connected);
       } catch (err) {
         clearSession();
@@ -300,6 +352,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const disconnect = useCallback(() => {
     pollAbortRef.current?.abort();
     dispatchOptimistic({ type: "clear_all" });
+    clearRememberedWalletId();
     clearSession();
     setConnectError(null);
   }, [clearSession]);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActiveDatum, OfferDatum } from "kolatra-off-chain";
 
 import { useApp } from "../hooks/useAppContext";
@@ -21,15 +21,21 @@ import {
   formatAda,
   formatAdaPrecise,
   formatApr,
+  formatAssetName,
   formatDeadline,
   formatDuration,
 } from "../lib/format";
+import {
+  loadMyLoansCache,
+  myLoansCacheKey,
+  runMyLoansReload,
+} from "../lib/my-loans-cache";
 import {
   isLoanPending,
   offerKeyOf,
 } from "../lib/optimistic-ui";
 import { resolveLiveLoanUtxo } from "../lib/resolve-loan-utxo";
-import { formatWalletError } from "../lib/wallet-errors";
+import { ERR_TX_SETTLING, formatWalletError } from "../lib/wallet-errors";
 
 type Props = {
   refreshKey?: number;
@@ -88,36 +94,72 @@ export function MyLoans({ refreshKey = 0 }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [lastResult, setLastResult] = useState<LastResult | null>(null);
+  const lastRefreshKey = useRef(refreshKey);
 
-  const reload = useCallback(async () => {
-    if (!contract || !provider || !keyHash) {
-      setMyOffers([]);
-      setAsBorrower([]);
-      setAsLender([]);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const [loans, tip] = await Promise.all([
-        fetchLoanUtxos(contract, provider),
-        chainTipMs(provider),
-      ]);
-      setTipMs(tip);
-      const offers = filterOffers(loans);
-      const actives = filterActives(loans);
-      setMyOffers(ownedOffers(offers, keyHash));
-      setAsBorrower(borrowerLoans(actives, keyHash));
-      setAsLender(lenderLoans(actives, keyHash));
-    } catch (err) {
-      setError(formatWalletError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [contract, provider, keyHash]);
+  const borrowSettling = optimistic.pending.some((p) => p.kind === "borrow");
+
+  const applySnapshot = useCallback(
+    (snap: {
+      myOffers: LoanUtxo<OfferDatum>[];
+      asBorrower: LoanUtxo<ActiveDatum>[];
+      asLender: LoanUtxo<ActiveDatum>[];
+      tipMs: number;
+    }) => {
+      setMyOffers(snap.myOffers);
+      setAsBorrower(snap.asBorrower);
+      setAsLender(snap.asLender);
+      setTipMs(snap.tipMs);
+    },
+    [],
+  );
+
+  const reload = useCallback(
+    async (bust = false) => {
+      if (!contract || !provider || !keyHash) {
+        setMyOffers([]);
+        setAsBorrower([]);
+        setAsLender([]);
+        return;
+      }
+      const cacheKey = myLoansCacheKey(
+        contract.getScripts().address,
+        keyHash,
+      );
+      const cached = loadMyLoansCache(cacheKey);
+      if (cached) applySnapshot(cached);
+
+      setLoading(true);
+      setError(null);
+      try {
+        const snap = await runMyLoansReload(cacheKey, bust, async () => {
+          const [loans, tip] = await Promise.all([
+            fetchLoanUtxos(contract, provider),
+            chainTipMs(provider),
+          ]);
+          const offers = filterOffers(loans);
+          const actives = filterActives(loans);
+          return {
+            myOffers: ownedOffers(offers, keyHash),
+            asBorrower: borrowerLoans(actives, keyHash),
+            asLender: lenderLoans(actives, keyHash),
+            tipMs: tip,
+          };
+        });
+        applySnapshot(snap);
+      } catch (err) {
+        if (cached) applySnapshot(cached);
+        setError(formatWalletError(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applySnapshot, contract, provider, keyHash],
+  );
 
   useEffect(() => {
-    void reload();
+    const bust = refreshKey > lastRefreshKey.current;
+    lastRefreshKey.current = refreshKey;
+    void reload(bust);
   }, [reload, refreshKey]);
 
   useEffect(() => {
@@ -213,7 +255,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
           type="button"
           className="btn ghost"
           onClick={() => {
-            void reload();
+            void reload(true);
             void refreshBalance();
           }}
           disabled={loading}
@@ -267,7 +309,8 @@ export function MyLoans({ refreshKey = 0 }: Props) {
             <p>
               Claim collateral{" "}
               <span className="k-collateral">
-                {pending.item.datum.collateralQty.toString()} units
+                {pending.item.datum.collateralQty.toString()}{" "}
+                {formatAssetName(pending.item.datum.collateral.assetName)}
               </span>{" "}
               after deadline{" "}
               <span className="k-term">{formatDeadline(pending.item.datum.deadline)}</span>.
@@ -336,6 +379,13 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                         Interest at deadline ≈{" "}
                         {formatAdaPrecise(deadlineInterest)} (full term)
                       </div>
+                      <div className="muted" data-testid="borrower-collateral">
+                        Collateral{" "}
+                        <span className="k-collateral">
+                          {item.datum.collateralQty.toString()}{" "}
+                          {formatAssetName(item.datum.collateral.assetName)}
+                        </span>
+                      </div>
                       <div className="muted">
                         Deadline{" "}
                         <span className="k-term">{formatDeadline(item.datum.deadline)}</span>
@@ -344,7 +394,15 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                     <button
                       type="button"
                       className="btn primary"
-                      disabled={!canTransact || busy !== null || pending !== null}
+                      disabled={
+                        !canTransact ||
+                        busy !== null ||
+                        pending !== null ||
+                        borrowSettling
+                      }
+                      title={
+                        borrowSettling ? ERR_TX_SETTLING : "Repay this loan"
+                      }
                       onClick={() =>
                         setPending({ kind: "repay", id, item, quote })
                       }
@@ -384,10 +442,10 @@ export function MyLoans({ refreshKey = 0 }: Props) {
                     <div>
                       <div className="loan-row-meta">
                         <LoanStateBadge state={state} />
-                        <strong className="k-collateral">
-                          {item.datum.collateralQty.toString()}
-                        </strong>{" "}
-                        collateral units
+                        <strong className="k-collateral" data-testid="lender-collateral">
+                          {item.datum.collateralQty.toString()}{" "}
+                          {formatAssetName(item.datum.collateral.assetName)}
+                        </strong>
                       </div>
                       <div className="muted">
                         Principal {formatAda(item.datum.principal)} · deadline{" "}

@@ -5,10 +5,12 @@ import {
   ERR_INSUFFICIENT_BALANCE,
   ERR_INSUFFICIENT_COLLATERAL,
   ERR_PROVIDER_RATE_LIMITED,
+  ERR_TX_SETTLING,
   ERR_WALLET_REJECTED,
   ERR_WRONG_NETWORK,
   formatWalletError,
   isBorrowPausedError,
+  isTxSettlingError,
 } from "./wallet-errors";
 
 describe("formatWalletError", () => {
@@ -73,6 +75,31 @@ describe("formatWalletError", () => {
     expect(formatWalletError(`1 of ${nft1} are missing`)).toBe(
       "Not enough KolatraDemoNft1: this needs 1 KolatraDemoNft1 and your wallet has 0.",
     );
+  });
+
+  it("never surfaces raw lovelace / unknown asset-id missing errors", () => {
+    expect(isTxSettlingError("2000000 of lovelace are missing")).toBe(true);
+    expect(
+      formatWalletError(
+        new Error("2000000 of lovelace are missing: Incomplete"),
+      ),
+    ).toBe(ERR_TX_SETTLING);
+    expect(
+      formatWalletError("1500000 of lovelace are missing"),
+    ).toBe(ERR_TX_SETTLING);
+    expect(formatWalletError(ERR_TX_SETTLING)).toBe(ERR_TX_SETTLING);
+    expect(
+      formatWalletError(
+        "3 of deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefabcdef are missing",
+      ),
+    ).toBe(
+      "Not enough collateral asset: this needs 3 units and your wallet has 0.",
+    );
+    const raw = formatWalletError(
+      "5000 of b91c4c695bb153c64f89faee2d6f4eed160f2790afb773fd3f96bd914b4f4c are missing",
+    );
+    expect(raw).toContain("KOL");
+    expect(raw).not.toMatch(/b91c4c695bb153c64f89faee2d6f4eed/);
   });
 
   it("maps Borrow paused / pause_protocol", () => {

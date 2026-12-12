@@ -135,9 +135,10 @@ export default function App() {
             </nav>
 
             {tab === "market" ? <MarketList /> : null}
-            {tab === "history" ? (
+            {/* Keep History mounted so entry always has an in-flight/cached load (not only Refresh). */}
+            <div hidden={tab !== "history"}>
               <HistoryList refreshKey={listRefreshKey} />
-            ) : null}
+            </div>
             {address && tab === "create" ? <CreateOffer /> : null}
             {address && tab === "mine" ? (
               <MyLoans refreshKey={listRefreshKey} />

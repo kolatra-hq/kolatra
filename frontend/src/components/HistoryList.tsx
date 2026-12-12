@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useApp } from "../hooks/useAppContext";
 import {
@@ -58,6 +58,7 @@ export function HistoryList({ refreshKey = 0 }: Props) {
   const [events, setEvents] = useState<HistoryEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const lastRefreshKey = useRef(refreshKey);
 
   const scriptHash = contract?.getScripts().scriptHash ?? "aggregate";
 
@@ -110,9 +111,12 @@ export function HistoryList({ refreshKey = 0 }: Props) {
     [applyCache, scriptHash],
   );
 
+  // Load on every History tab entry/mount; bust only when refreshKey bumps.
   useEffect(() => {
+    const bumped = refreshKey > lastRefreshKey.current;
+    lastRefreshKey.current = refreshKey;
     applyCache();
-    void reload(refreshKey > 0);
+    void reload(bumped);
   }, [applyCache, reload, refreshKey]);
 
   return (
