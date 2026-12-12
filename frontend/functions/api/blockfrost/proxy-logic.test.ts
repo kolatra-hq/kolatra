@@ -52,6 +52,8 @@ describe("cacheTtlSecondsForGetPath", () => {
 describe("blockfrost proxy allowlist", () => {
   it("allows Mesh GET prefixes and rejects others", () => {
     expect(isPathAllowed("GET", "addresses/addr1/utxos")).toBe(true);
+    expect(isPathAllowed("GET", `txs/${"a".repeat(64)}/utxos`)).toBe(true);
+    expect(isPathAllowed("GET", `txs/${"a".repeat(64)}`)).toBe(true);
     expect(isPathAllowed("GET", "blocks/latest")).toBe(true);
     expect(isPathAllowed("GET", "epochs/latest/parameters")).toBe(true);
     expect(isPathAllowed("GET", "scripts/abc")).toBe(true);

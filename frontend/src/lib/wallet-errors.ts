@@ -234,14 +234,25 @@ export function formatWalletError(err: unknown): string {
     return "Wallet or network timed out. Check the connection and try again.";
   }
 
+  // Spent only on a positive spent signal — never on bare 404 / "not found"
+  // from a malformed outref lookup (e.g. txs/<hash>:<index>).
   if (
-    lower.includes("utxo") &&
-    (lower.includes("not found") ||
-      lower.includes("missing") ||
-      lower.includes("spent") ||
-      lower.includes("consumed"))
+    lower.includes("loan_utxo_spent") ||
+    lower.includes("already spent") ||
+    lower.includes("no longer available") ||
+    (lower.includes("utxo") &&
+      (lower.includes("consumed") ||
+        (lower.includes("spent") && !lower.includes("not found"))))
   ) {
     return "That loan UTxO is no longer available (already spent). Refresh the list.";
+  }
+
+  if (
+    lower.includes("loan_utxo_lookup") ||
+    (lower.includes("utxo") &&
+      (lower.includes("not found") || lower.includes("missing")))
+  ) {
+    return "Could not verify that loan UTxO on-chain. Check the network connection and try again.";
   }
 
   if (

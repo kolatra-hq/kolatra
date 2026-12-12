@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  decodeLoanDatum,
   maxBorrowableFromCollateral,
   requiredCollateral,
-  type OfferDatum,
 } from "kolatra-off-chain";
 
 import { useApp } from "../hooks/useAppContext";
@@ -11,11 +11,9 @@ import { LoanStateBadge } from "./LoanStateBadge";
 import {
   fetchMarketAggregate,
   marketOffersFromAggregate,
-  offerRowToLoanUtxo,
   type MarketOfferRow,
 } from "../lib/aggregate-api";
 import { cardanoscanTxUrl } from "../lib/explorer";
-import { fetchLoanUtxos, type LoanUtxo } from "../lib/loans";
 import {
   formatAda,
   formatApr,
@@ -27,6 +25,7 @@ import {
   applyOptimisticOffers,
   offerKeyOf,
 } from "../lib/optimistic-ui";
+import { resolveLiveLoanUtxo } from "../lib/resolve-loan-utxo";
 import { assertBorrowNotPaused } from "../lib/settings-pause";
 import { formatWalletError } from "../lib/wallet-errors";
 
@@ -156,31 +155,21 @@ export function MarketList() {
     setError(null);
     try {
       await assertBorrowNotPaused(provider, config.settings);
-      let item: LoanUtxo<OfferDatum> | null = null;
-      try {
-        const loans = await fetchLoanUtxos(contract, provider);
-        const hit = loans.find(
-          (l) =>
-            l.datum.kind === "Offer" &&
-            l.utxo.input.txHash === pending.row.txHash &&
-            l.utxo.input.outputIndex === pending.row.outputIndex,
-        );
-        if (hit && hit.datum.kind === "Offer") {
-          item = hit as LoanUtxo<OfferDatum>;
-        }
-      } catch {
-        // fall through to aggregate-built UTxO
+      const scriptAddress =
+        loanAddress || contract.getScripts().address;
+      // Live script-address UTxO only — never spend a stale aggregate row, and
+      // never treat a malformed txs/<hash>:<index> 404 as "already spent".
+      const liveUtxo = await resolveLiveLoanUtxo(provider, {
+        txHash: pending.row.txHash,
+        outputIndex: pending.row.outputIndex,
+        loanAddress: scriptAddress,
+      });
+      if (decodeLoanDatum(liveUtxo).kind !== "Offer") {
+        throw new Error("Selected market UTxO is not an open Offer");
       }
-      if (!item) {
-        item = offerRowToLoanUtxo(
-          pending.row,
-          loanAddress || contract.getScripts().address,
-        );
-      }
-      const offerItem = item;
       const builtTx = await contract.borrow(
         wallet,
-        offerItem.utxo,
+        liveUtxo,
         pending.amount,
       );
       await builtTx.sign();

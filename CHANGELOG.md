@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Repay / claim / cancel / borrow UTxO lookup (2026-12-12): never call
+  Blockfrost as `GET /txs/{hash}:{index}` (invalid; 400/404). Resolve live loan
+  UTxOs from the script-address unspent set (and `txs/{hash}/utxos` + index for
+  spent confirmation). Treat 404 / malformed outref errors as lookup failures,
+  not "already spent". Hardens Mesh BlockfrostProvider `get` / `fetchUTxOs`.
+
 - Faucet cosign on Cloudflare Pages (2026-12-12): replace Mesh/WASM signing with
   pure-JS CIP-3 + ed25519 + CBOR so `POST /api/test-assets/cosign` no longer
   500s with `Wasm code generation disallowed by embedder`. Keeps 24h cooldown,
