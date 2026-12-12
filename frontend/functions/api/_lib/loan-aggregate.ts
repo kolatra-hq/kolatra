@@ -46,7 +46,7 @@ export const HISTORY_TX_CAP = 12;
 /** Hard ceiling on real upstream fetches per aggregate build (excl. cache hits). */
 export const MAX_UPSTREAM_CALLS_PER_BUILD = 44;
 /** Bump to invalidate edge/list cache after History field / TTL changes. */
-export const AGGREGATE_CACHE_VERSION = 7;
+export const AGGREGATE_CACHE_VERSION = 8;
 
 export type AggregateEnv = ProxyEnv & {
   LOAN_SCRIPT_ADDRESS?: string;
@@ -770,10 +770,13 @@ export async function handleHistoryAggregate(
     now,
   );
   // `?fresh=1` / Cache-Control: no-cache bypasses edge HIT (post-submit refresh).
+  // Never treat an empty snapshot as a HIT (stale-empty after first claim).
   if (!fresh && cached && cached.ageMs < AGGREGATE_FRESH_MS) {
     const parsed = JSON.parse(cached.body) as HistoryAggregateBody;
-    parsed.stale = false;
-    return jsonResponse(parsed, { cacheStatus: "HIT" });
+    if (Array.isArray(parsed.events) && parsed.events.length > 0) {
+      parsed.stale = false;
+      return jsonResponse(parsed, { cacheStatus: "HIT" });
+    }
   }
 
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
@@ -796,16 +799,23 @@ export async function handleHistoryAggregate(
         stale: false,
         upstreamCalls: budget.count,
       };
-      const text = JSON.stringify(body);
-      await storeAggregate(
-        options.cache,
-        defaultListCache,
-        keyUrl,
-        text,
-        now,
-        options.waitUntil,
-      );
-      return jsonResponse(body, { cacheStatus: attempt === 0 ? "MISS" : "RETRY" });
+      // Never cache an empty History snapshot — it sticks after the first claim.
+      if (body.events.length > 0) {
+        const text = JSON.stringify(body);
+        await storeAggregate(
+          options.cache,
+          defaultListCache,
+          keyUrl,
+          text,
+          now,
+          options.waitUntil,
+        );
+      }
+      return jsonResponse(body, {
+        cacheStatus: attempt === 0 ? "MISS" : "RETRY",
+        // Empty bodies must not land in browser/CDN HTTP caches.
+        stale: body.events.length === 0 ? true : undefined,
+      });
     } catch (err) {
       lastErr = err;
       if (attempt < 2) {

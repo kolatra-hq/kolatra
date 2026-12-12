@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- History stale empty (2026-12-12): Refresh and History tab entry always bypass
+  client/HTTP caches (`?fresh=1`, `cache: no-store`); never persist or memoize an
+  empty History snapshot (client + aggregate); ignore empty edge HITs; generation
+  guard so older in-flight loads cannot overwrite a newer Refresh.
+
+- Landing How it works History shot (2026-12-12): re-crop `step-history.webp` to
+  start at the Kolatra header (no browser address bar).
+
 - QA3 minor UX (2026-12-12): friendly settle copy when lovelace/inputs are still
   confirming after submit; My loans shows decoded collateral names (KOL /
   KolatraDemoNft*); History reloads on every tab entry; silent CIP-30 Lace

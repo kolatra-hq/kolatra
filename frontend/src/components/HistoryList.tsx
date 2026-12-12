@@ -46,19 +46,22 @@ export function formatHistoryCollateral(e: HistoryEvent): string {
 type Props = {
   /** When bumped (post-submit), reload with `?fresh=1`. */
   refreshKey?: number;
+  /** True while the History tab is visible — entry always refetches. */
+  active?: boolean;
 };
 
 /**
  * Public read-only History via GET /api/history (one request; server-aggregated).
  * No wallet required. Silent client retries while loading — never an error banner.
  */
-export function HistoryList({ refreshKey = 0 }: Props) {
+export function HistoryList({ refreshKey = 0, active = true }: Props) {
   const { config, contract } = useApp();
   const network = config?.network ?? "preprod";
   const [events, setEvents] = useState<HistoryEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const lastRefreshKey = useRef(refreshKey);
+  const loadGen = useRef(0);
 
   const scriptHash = contract?.getScripts().scriptHash ?? "aggregate";
 
@@ -71,6 +74,7 @@ export function HistoryList({ refreshKey = 0 }: Props) {
 
   const reload = useCallback(
     async (bust = false) => {
+      const gen = ++loadGen.current;
       setLoading(true);
       setNotice(null);
       applyCache();
@@ -78,6 +82,7 @@ export function HistoryList({ refreshKey = 0 }: Props) {
       for (let round = 0; round < maxRounds; round += 1) {
         try {
           const body = await fetchHistoryAggregate(12, { bust, fresh: bust });
+          if (gen !== loadGen.current) return;
           const next = historyEventsFromAggregate(body);
           setEvents(next);
           saveHistoryCache(scriptHash, {
@@ -95,6 +100,7 @@ export function HistoryList({ refreshKey = 0 }: Props) {
           setLoading(false);
           return;
         } catch {
+          if (gen !== loadGen.current) return;
           if (round < maxRounds - 1) {
             await new Promise<void>((r) =>
               setTimeout(r, 250 * (round + 1)),
@@ -106,18 +112,24 @@ export function HistoryList({ refreshKey = 0 }: Props) {
           setNotice(null);
         }
       }
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     },
     [applyCache, scriptHash],
   );
 
-  // Load on every History tab entry/mount; bust only when refreshKey bumps.
+  // Visible History / tab entry / post-submit: always bypass caches (never stick on empty).
   useEffect(() => {
     const bumped = refreshKey > lastRefreshKey.current;
     lastRefreshKey.current = refreshKey;
+    if (!active) {
+      // Keep warm after claim even while another tab is open.
+      if (bumped) void reload(true);
+      return;
+    }
     applyCache();
-    void reload(bumped);
-  }, [applyCache, reload, refreshKey]);
+    // `active` rising (tab entry) re-runs this effect; always `?fresh=1`.
+    void reload(true);
+  }, [active, applyCache, reload, refreshKey]);
 
   return (
     <section className="panel" data-testid="history-list">
