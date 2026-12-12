@@ -4,6 +4,8 @@
  * 1) Every 64-hex tx hash in docs/demo.md appears in deployments/preprod.json
  *    and has a Cardanoscan preprod link.
  * 2) Relative markdown links in docs/judges.md resolve to existing paths.
+ * 3) Root README Team + Preprod deployment values match deployments/preprod.json
+ *    (addresses/policies linked to Cardanoscan preprod).
  */
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
@@ -12,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const demoPath = join(root, "docs", "demo.md");
 const judgesPath = join(root, "docs", "judges.md");
+const readmePath = join(root, "README.md");
 const deploymentPath = join(root, "deployments", "preprod.json");
 const errors = [];
 
@@ -154,6 +157,116 @@ if (!existsSync(judgesPath)) {
   }
 }
 
+// Root README must stay aligned with deployments/preprod.json (hackathon judges).
+if (!existsSync(readmePath)) {
+  fail("missing README.md");
+} else {
+  const readme = readFileSync(readmePath, "utf8");
+  if (!readme.includes("## Team")) fail("README.md missing ## Team");
+  if (
+    !readme.includes(
+      "Joel Domenech, founder, solo builder (on-chain, off-chain, dApp, infra).",
+    )
+  ) {
+    fail("README.md Team line missing expected founder wording");
+  }
+  if (!readme.includes("## Preprod deployment")) {
+    fail("README.md missing ## Preprod deployment");
+  }
+  if (!readme.includes("deployments/preprod.json")) {
+    fail("README.md must link deployments/preprod.json");
+  }
+  if (!readme.includes("brand/logo/lockup-horizontal-light.svg")) {
+    fail("README.md missing centred brand lockup image");
+  }
+  if (/QA:\s*4 runs passed/i.test(readme)) {
+    fail(
+      "README.md must not claim 'QA: 4 runs passed' (runs 1–2 failed; see qa/README.md)",
+    );
+  }
+  for (const heading of [
+    "## Overview",
+    "## Live",
+    "## Features",
+    "## Architecture",
+    "## Quickstart",
+    "## Tests",
+    "## QA",
+    "## Security",
+    "## Roadmap",
+    "## Licence",
+  ]) {
+    if (!readme.includes(heading)) {
+      fail(`README.md missing section ${heading}`);
+    }
+  }
+
+  const loanHash = deployment?.loan?.scriptHash;
+  const loanAddr = deployment?.loan?.address;
+  const settingsPolicy = deployment?.settings?.policyId;
+  const settingsAddr = deployment?.settings?.address;
+  const demoPolicy = deployment?.testAssets?.policyId;
+  const collateralPolicy = deployment?.lifecycle?.collateral?.policyId;
+  const retiredAddr = deployment?.legacyLoan?.address;
+
+  const required = [
+    ["loan.scriptHash", loanHash],
+    ["loan.address", loanAddr],
+    ["settings.policyId", settingsPolicy],
+    ["settings.address", settingsAddr],
+    ["testAssets.policyId", demoPolicy],
+    ["lifecycle.collateral.policyId", collateralPolicy],
+    ["legacyLoan.address", retiredAddr],
+  ];
+  for (const [label, value] of required) {
+    if (!value || typeof value !== "string") {
+      fail(`deployments/preprod.json missing ${label}`);
+      continue;
+    }
+    if (!readme.includes(value)) {
+      fail(`README.md missing ${label} value from deployments/preprod.json`);
+    }
+  }
+
+  if (loanAddr) {
+    const href = `https://preprod.cardanoscan.io/address/${loanAddr}`;
+    if (!readme.includes(href)) {
+      fail(`README.md missing Cardanoscan link for loan.address`);
+    }
+  }
+  if (settingsAddr) {
+    const href = `https://preprod.cardanoscan.io/address/${settingsAddr}`;
+    if (!readme.includes(href)) {
+      fail(`README.md missing Cardanoscan link for settings.address`);
+    }
+  }
+  if (retiredAddr) {
+    const href = `https://preprod.cardanoscan.io/address/${retiredAddr}`;
+    if (!readme.includes(href)) {
+      fail(`README.md missing Cardanoscan link for legacyLoan.address`);
+    }
+    const retiredIdx = readme.indexOf(retiredAddr);
+    const retiredWindow = readme.slice(
+      Math.max(0, retiredIdx - 40),
+      retiredIdx + retiredAddr.length + 40,
+    );
+    if (!/retired/i.test(retiredWindow)) {
+      fail("README.md must mark legacyLoan.address as retired");
+    }
+  }
+  for (const [label, policyId] of [
+    ["settings.policyId", settingsPolicy],
+    ["testAssets.policyId", demoPolicy],
+    ["lifecycle.collateral.policyId", collateralPolicy],
+  ]) {
+    if (!policyId) continue;
+    const href = `https://preprod.cardanoscan.io/tokenPolicy?policyId=${policyId}`;
+    if (!readme.includes(href)) {
+      fail(`README.md missing Cardanoscan policy link for ${label}`);
+    }
+  }
+}
+
 if (errors.length) {
   console.error("demo docs check failed:");
   for (const e of errors) console.error(`  - ${e}`);
@@ -161,5 +274,5 @@ if (errors.length) {
 }
 
 console.log(
-  `demo docs check ok (${demoHashes.length} tx hash(es) ⊆ deployments/preprod.json; judges.md links ok)`,
+  `demo docs check ok (${demoHashes.length} tx hash(es) ⊆ deployments/preprod.json; judges.md links ok; README preprod aligned)`,
 );
