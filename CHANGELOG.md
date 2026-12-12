@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Faucet cosign on Cloudflare Pages (2026-12-12): replace Mesh/WASM signing with
+  pure-JS CIP-3 + ed25519 + CBOR so `POST /api/test-assets/cosign` no longer
+  500s with `Wasm code generation disallowed by embedder`. Keeps 24h cooldown,
+  `<1000` KOL cap, and script-address 400. Adds Workers-like regression tests and
+  a live `scripts/cosign-prod-smoke.mjs` (CI on main) that fails on any 5xx.
+
+- Insufficient-balance UX (2026-12-12): map known faucet asset units to `KOL` /
+  `KolatraDemoNft1–3` (e.g. `Not enough KOL: this needs 5000 KOL and your wallet
+  has 0.`).
+
 - History Cancelled rows (2026-12-11): render Offer `min_fill` as ADA
   (`Min fill 1.00 ₳`), not lovelace as native units (`1000000 KOL`).
 

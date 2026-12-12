@@ -244,10 +244,30 @@ jobs:
       - name: Pages Functions bundle (nodejs_compat)
         run: node scripts/pages-functions-bundle.test.mjs
 
+  # After main deploy: live cosign must not 5xx (Wasm embedder / crash guard).
+  # Skipped on pull_request so PRs stay green before production rolls out.
+  cosign-smoke:
+    name: cosign-smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Live cosign no-5xx smoke
+        run: node scripts/cosign-prod-smoke.mjs
+
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
-    needs: [unit, e2e, frontend, landing, pages-build]
+    needs: [unit, e2e, frontend, landing, pages-build, cosign-smoke]
     if: always()
     steps:
       - name: Aggregate required checks
@@ -257,8 +277,13 @@ jobs:
           frontend="${{ needs.frontend.result }}"
           landing="${{ needs.landing.result }}"
           pages_build="${{ needs.pages-build.result }}"
-          echo "unit=${unit} e2e=${e2e} frontend=${frontend} landing=${landing} pages-build=${pages_build}"
-          if [ "$unit" = "success" ] && [ "$e2e" = "success" ] && [ "$frontend" = "success" ] && [ "$landing" = "success" ] && [ "$pages_build" = "success" ]; then
-            exit 0
+          cosign_smoke="${{ needs.cosign-smoke.result }}"
+          echo "unit=${unit} e2e=${e2e} frontend=${frontend} landing=${landing} pages-build=${pages_build} cosign-smoke=${cosign_smoke}"
+          if [ "$unit" != "success" ] || [ "$e2e" != "success" ] || [ "$frontend" != "success" ] || [ "$landing" != "success" ] || [ "$pages_build" != "success" ]; then
+            exit 1
           fi
-          exit 1
+          # cosign-smoke is required on main pushes; skipped on PRs counts as ok.
+          if [ "$cosign_smoke" != "success" ] && [ "$cosign_smoke" != "skipped" ]; then
+            exit 1
+          fi
+          exit 0

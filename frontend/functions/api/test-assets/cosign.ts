@@ -10,6 +10,8 @@ import {
   evaluateFaucetEligibility,
   latestMintMs,
 } from "../_lib/faucet-eligibility";
+import { paymentKeyFromMnemonic } from "../_lib/faucet-keys";
+import { partialSignTx } from "../_lib/faucet-sign";
 import {
   getCfDefaultCache,
   readLastMintMs,
@@ -42,6 +44,7 @@ type CosignBody = {
  * POST /api/test-assets/cosign
  * Body: { address, unsignedTx }
  * Co-signs a faucet-gated mint when eligibility passes.
+ * Uses pure-JS ed25519 + CBOR (no WASM) so Cloudflare Pages Functions work.
  * Never returns the faucet mnemonic.
  */
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -96,22 +99,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    const { MeshWallet } = await import("@meshsdk/core");
-    const words = mnemonic.split(/\s+/).filter(Boolean);
-    if (words.length < 12) {
+    let faucetKey;
+    try {
+      faucetKey = await paymentKeyFromMnemonic(mnemonic);
+    } catch {
       return json({ error: "Faucet cosign is misconfigured" }, 503);
     }
 
-    const wallet = new MeshWallet({
-      networkId: 0,
-      key: { type: "mnemonic", words },
-    });
-    await wallet.init();
-
-    const faucetAddr = await wallet.getChangeAddress();
-    const { resolvePaymentKeyHash } = await import("@meshsdk/core");
-    const faucetVkh = resolvePaymentKeyHash(faucetAddr).toLowerCase();
-    if (faucetVkh !== TEST_ASSETS_PUBLIC.faucetKeyHash) {
+    if (faucetKey.keyHashHex !== TEST_ASSETS_PUBLIC.faucetKeyHash) {
       return json(
         {
           error:
@@ -121,7 +116,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    const partialSigned = await wallet.signTx(unsignedTx, true);
+    const partialSigned = partialSignTx(unsignedTx, faucetKey);
 
     const mintedAt = Date.now();
     await writeLastMintMs(
@@ -153,7 +148,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (/mnemonic|private|seed/i.test(message)) {
       return json({ error: "Cosign failed" }, 500);
     }
-    if (/address|bech32|deserialize|payment key/i.test(message)) {
+    if (/address|bech32|deserialize|payment key|cbor|transaction/i.test(message)) {
       return json({ error: message }, 400);
     }
     return json({ error: message }, 500);
