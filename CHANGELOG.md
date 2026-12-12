@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Intersect-style root README (2026-12-12): theme-aware `<picture>` lockup
+  (dark + light SVGs), centred title, three badge rows (Quality / Stack /
+  Project), Overview with components/documents table, mermaid dependency
+  diagram, Preprod table + drift check, Quickstart, Tests, QA, Security &
+  known limitations, Team, Roadmap, Licence. Root `SECURITY.md`,
+  `CONTRIBUTING.md`, and Contributor Covenant 2.1 `CODE_OF_CONDUCT.md`.
+  `check-demo-docs` asserts lockups, governance files, and table paths.
+
 - Polished root README (2026-12-12): centred brand lockup, verifiable shields
   (CI, BUSL-1.1, preprod, Aiken, MeshJS, contracts-library, QA reports, live
   links), Team, Features, Architecture, Preprod table from

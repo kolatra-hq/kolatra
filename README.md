@@ -1,21 +1,35 @@
 <p align="center">
-  <img src="brand/logo/lockup-horizontal-light.svg" alt="Kolatra" width="360" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/lockup-horizontal-dark.svg" />
+    <img src="brand/logo/lockup-horizontal-light.svg" alt="Kolatra" width="360" />
+  </picture>
 </p>
 
-# Kolatra
+<h1 align="center">Kolatra</h1>
 
-Fixed-rate, fixed-term collateralised lending on Cardano.
+<p align="center">
+  Fixed-rate, fixed-term collateralised lending on Cardano preprod.
+</p>
 
 <p align="center">
   <a href="https://github.com/kolatra-hq/kolatra/actions/workflows/ci.yml"><img src="https://github.com/kolatra-hq/kolatra/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-BUSL--1.1-blue" alt="License BUSL-1.1" /></a>
-  <img src="https://img.shields.io/badge/network-Cardano%20preprod-0133AD" alt="Network Cardano preprod" />
-  <a href="https://aiken-lang.org"><img src="https://img.shields.io/badge/Aiken-v1.1.24-7C3AED" alt="Aiken v1.1.24" /></a>
-  <a href="https://meshjs.dev"><img src="https://img.shields.io/badge/MeshJS-2.0.1-00A9E0" alt="MeshJS 2.0.1" /></a>
-  <a href="https://github.com/input-output-hk/contracts-library"><img src="https://img.shields.io/badge/contracts--library-0.2.0-F59E0B" alt="contracts-library 0.2.0" /></a>
-  <a href="qa/README.md"><img src="https://img.shields.io/badge/QA-reports-0B6670" alt="QA reports" /></a>
-  <a href="https://app.kolatra.com"><img src="https://img.shields.io/badge/dApp-app.kolatra.com-0B6670" alt="Live dApp" /></a>
-  <a href="https://kolatra.com"><img src="https://img.shields.io/badge/website-kolatra.com-0B6670" alt="Website" /></a>
+  <a href="qa/README.md"><img src="https://img.shields.io/badge/QA-reports-2ea44f?style=flat&labelColor=555" alt="QA reports" /></a>
+  <a href="devnet/README.md"><img src="https://img.shields.io/badge/E2E-Yaci%20%C2%B7%20devnet-2ea44f?style=flat&labelColor=555" alt="E2E Yaci · devnet" /></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/network-Cardano%20preprod-0366d6?style=flat&labelColor=555" alt="Network Cardano preprod" />
+  <a href="https://aiken-lang.org"><img src="https://img.shields.io/badge/Aiken-v1.1.24-0366d6?style=flat&labelColor=555" alt="Aiken v1.1.24" /></a>
+  <a href="https://meshjs.dev"><img src="https://img.shields.io/badge/MeshJS-2.0.1-0366d6?style=flat&labelColor=555" alt="MeshJS 2.0.1" /></a>
+  <a href="https://github.com/input-output-hk/cardano-init"><img src="https://img.shields.io/badge/cardano--init-scaffold-0366d6?style=flat&labelColor=555" alt="cardano-init" /></a>
+  <a href="https://github.com/input-output-hk/contracts-library"><img src="https://img.shields.io/badge/contracts--library-0.2.0-0366d6?style=flat&labelColor=555" alt="contracts-library 0.2.0" /></a>
+  <a href="https://demeter.run"><img src="https://img.shields.io/badge/provider-Demeter-0366d6?style=flat&labelColor=555" alt="Demeter provider" /></a>
+</p>
+
+<p align="center">
+  <a href="https://app.kolatra.com"><img src="https://img.shields.io/badge/dApp-app.kolatra.com-6f42c1?style=flat&labelColor=555" alt="Live dApp" /></a>
+  <a href="https://kolatra.com"><img src="https://img.shields.io/badge/website-kolatra.com-6f42c1?style=flat&labelColor=555" alt="Website" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-BUSL--1.1-6f42c1?style=flat&labelColor=555" alt="License BUSL-1.1" /></a>
 </p>
 
 ## Overview
@@ -28,59 +42,43 @@ or **Cancel** an unlent remainder. Protocol pause (IOG
 [contracts-library](https://github.com/input-output-hk/contracts-library)
 Settings) gates **Borrow** only.
 
-Stack: Aiken on-chain · MeshJS off-chain · Vite + React dApp (CIP-30) ·
-Cloudflare Pages + keeper automation.
-
-## Live
-
-| URL | What |
-|-----|------|
-| **https://app.kolatra.com** | Hosted dApp (preprod) — Market / History public; wallet for actions |
-| **https://kolatra.com** | Marketing site |
-| Preprod addresses + lifecycle txs | [`deployments/preprod.json`](deployments/preprod.json) |
-
 **Wallet:** Any CIP-30 wallet. Lace is recommended and tested; other wallets
 should work but haven't been tested yet. Fund from the
 [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 
-## Team
+### Components / documents
 
-Joel Domenech, founder, solo builder (on-chain, off-chain, dApp, infra).
-
-## Features
-
-| Step | Who | On-chain |
-|------|-----|----------|
-| **Offer** | Lender | Lock ADA principal; fixed rate, duration, native collateral price, min fill |
-| **Borrow** | Borrower | Partial fill; lock required native-asset qty; Settings must not pause Borrow |
-| **Repay** | Borrower | Return principal + interest; collateral returned |
-| **Claim** | Lender | After deadline, take locked collateral |
-| **Cancel** | Lender | Withdraw unfilled Offer remainder |
-
-Walkthrough: [`docs/demo.md`](docs/demo.md). Spec: [`spec/loan.md`](spec/loan.md).
-
-## Architecture
-
-| Layer | Role |
-|-------|------|
-| **On-chain** | Aiken loan validator (Plutus v3) + contracts-library Settings NFT |
-| **Off-chain** | MeshJS builders, deploy / smoke / lifecycle / reseed scripts |
-| **dApp** | Vite + React CIP-30 UI; same-origin Blockfrost/Demeter proxy |
-| **Keeper** | Preprod market top-up + overdue claim automation ([`docs/keeper.md`](docs/keeper.md)) |
+| Component | Design / Spec | Code | Tests | Docs |
+|-----------|---------------|------|-------|------|
+| Loan validator (on-chain) | [loan.md](spec/loan.md) · [threat-model.md](spec/threat-model.md) | [loan.ak](on-chain/validators/loan.ak) | [loan.ak](on-chain/validators/loan.ak) (unit + property) | [local-dev.md](docs/local-dev.md) · [demo.md](docs/demo.md) |
+| Off-chain builders | [loan.md](spec/loan.md) | [contract.ts](off-chain/src/contract.ts) · [settings.ts](off-chain/src/settings.ts) | [contract.test.ts](off-chain/src/contract.test.ts) · [integration](off-chain/src/contract.integration.test.ts) · [devnet](devnet/README.md) | [local-dev.md](docs/local-dev.md) |
+| dApp | [demo.md](docs/demo.md) | [frontend/](frontend/) | [frontend/src/](frontend/src/) (Vitest) | [frontend/README.md](frontend/README.md) |
+| Keeper | | [workers/kolatra-keeper/](workers/kolatra-keeper/) | | [keeper.md](docs/keeper.md) |
 
 ```mermaid
-flowchart LR
-  Wallet[CIP-30 wallet] --> dApp[Vite React dApp]
-  dApp --> Proxy["/api proxy"]
-  Proxy --> Indexer[Demeter / Blockfrost]
-  Indexer --> Loan[Loan validator]
-  Indexer --> Settings[Settings NFT]
-  Loan -.->|pause Borrow| Settings
-  Keeper[Keeper] --> Loan
-```
+flowchart TB
+  Wallet["CIP-30 wallet"]
+  dApp["dApp"]
+  Offchain["Off-chain builders"]
+  Keeper["Keeper"]
+  Loan["Loan validator"]
+  Settings["contracts-library Settings"]
+  Stdlib["Aiken stdlib"]
+  Mesh["MeshJS"]
+  Provider["Demeter / Blockfrost"]
 
-More detail: [`docs/local-dev.md`](docs/local-dev.md),
-[`docs/judges.md`](docs/judges.md).
+  Wallet --> dApp
+  dApp --> Offchain
+  dApp --> Mesh
+  dApp --> Provider
+  Keeper --> Offchain
+  Keeper --> Provider
+  Offchain --> Mesh
+  Offchain --> Loan
+  Offchain --> Settings
+  Loan --> Settings
+  Loan --> Stdlib
+```
 
 ## Preprod deployment
 
@@ -130,12 +128,17 @@ Blind end-user QA (Lace / preprod): [`qa/README.md`](qa/README.md). Plan:
 
 - Protocol and Settings are **not audited**. Two independent external audits are
   required before any mainnet deployment.
+- Report vulnerabilities privately — see [`SECURITY.md`](SECURITY.md).
 - Threat model + fuzz coverage: [`spec/threat-model.md`](spec/threat-model.md).
 - Single script input (double-satisfaction guard); Borrow/Repay validity window
   ≤ 1 h; pause blocks **Borrow** only — see [`docs/local-dev.md`](docs/local-dev.md#security).
 - Known limitation: no thread / auth token — [`spec/loan.md`](spec/loan.md).
 - Same-origin `/api/blockfrost` keeps provider keys server-side. Never put chain
   keys in `VITE_*` or committed `.env`.
+
+## Team
+
+Joel Domenech, founder, solo builder (on-chain, off-chain, dApp, infra).
 
 ## Roadmap
 
