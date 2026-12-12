@@ -112,13 +112,15 @@ if (existsSync(outJson)) {
     if (prev.lifecycle) record.lifecycle = prev.lifecycle;
     if (prev.reseed) record.reseed = prev.reseed;
     if (prev.legacyLoan) record.legacyLoan = prev.legacyLoan;
-    // Keep the previous loan address as legacy when the script hash changes.
+    if (prev.legacyLoanV2) record.legacyLoanV2 = prev.legacyLoanV2;
+    // When the loan script hash changes (v2→v3), keep prior address as legacyLoanV2.
     if (
       prev.loan?.address &&
       prev.loan.address !== loanAddress &&
-      !record.legacyLoan
+      prev.loan.scriptHash !== loanScriptHash
     ) {
-      record.legacyLoan = {
+      record.legacyLoanV2 = {
+        ...(prev.legacyLoanV2 ?? {}),
         address: prev.loan.address,
         scriptHash: prev.loan.scriptHash ?? null,
         supersededAt: record.recordedAt,
@@ -155,7 +157,7 @@ Public identifiers for Cardano **preprod**. Safe to commit.
 | Field | Value |
 |-------|-------|
 | Network | \`preprod\` |
-| Protocol | v2 (native-asset collateral, partial fills) |
+| Protocol | v3 (Offer/Loan thread NFTs, native-asset collateral, partial fills) |
 | Settings policy id | \`${ref.policyId}\` |
 | Settings token name | \`${ref.tokenName}\` |
 | Settings script address | \`${ref.address}\` |
@@ -174,7 +176,7 @@ Public identifiers for Cardano **preprod**. Safe to commit.
 |------|-----|
 ${smokeRows}
 
-## Lifecycle (v2)
+## Lifecycle (v3)
 
 | Step | Tx |
 |------|-----|

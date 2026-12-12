@@ -34,7 +34,7 @@
 
 ## Overview
 
-Kolatra is a **v2** lending protocol on Cardano **preprod**: lenders post Offers
+Kolatra is a **v3** lending protocol on Cardano **preprod**: lenders post Offers
 with ADA principal, fixed rate (bps), duration, a **native-asset** collateral
 price (never ADA), and a min fill; borrowers take **partial fills**, lock the
 required asset quantity, then **Repay**, or lenders **Claim** after the deadline
@@ -87,10 +87,11 @@ Machine-readable source:
 
 | Field | Value |
 |-------|-------|
-| Loan validator v2 | script hash `45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e` · address [`addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy`](https://preprod.cardanoscan.io/address/addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy) |
+| Loan validator v3 | script hash `7511a991830498eacc05c0927a998f7c55ae7fb6678ebe7549534a68` · address [`addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq`](https://preprod.cardanoscan.io/address/addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq) |
 | Settings (contracts-library) | policy [`7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0`](https://preprod.cardanoscan.io/tokenPolicy?policyId=7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0) · address [`addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es`](https://preprod.cardanoscan.io/address/addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es) |
 | Demo test assets (KOL / DemoNft, key-gated faucet) | policy [`b91c4c695bb153c64f89faee2d6f4eed160f2790afb773fd3f96bd91`](https://preprod.cardanoscan.io/tokenPolicy?policyId=b91c4c695bb153c64f89faee2d6f4eed160f2790afb773fd3f96bd91) |
 | Lifecycle collateral policy | [`159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259`](https://preprod.cardanoscan.io/tokenPolicy?policyId=159a5605d287153aaa24d5df4d9cd5f50667481fa1a26f3712a6d259) |
+| Retired v2 loan | address [`addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy`](https://preprod.cardanoscan.io/address/addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy) (retired) |
 | Retired v1 loan | address [`addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0`](https://preprod.cardanoscan.io/address/addr_test1wz6azngsc9ph0l05ht0jmaca5h0dav7w70xhn9r8c7ssjdsrjk5w0) (retired) |
 
 ## Quickstart
@@ -126,13 +127,15 @@ Blind end-user QA (Lace / preprod): [`qa/README.md`](qa/README.md). Plan:
 
 ## Security & known limitations
 
-- Protocol and Settings are **not audited**. Two independent external audits are
-  required before any mainnet deployment.
+- Protocol and Settings have not had an independent security review. Two
+  independent external reviews are required before any mainnet deployment.
 - Report vulnerabilities privately — see [`SECURITY.md`](SECURITY.md).
 - Threat model + fuzz coverage: [`spec/threat-model.md`](spec/threat-model.md).
 - Single script input (double-satisfaction guard); Borrow/Repay validity window
   ≤ 1 h; pause blocks **Borrow** only — see [`docs/local-dev.md`](docs/local-dev.md#security).
-- Known limitation: no thread / auth token — [`spec/loan.md`](spec/loan.md).
+- An external review flagged forged Offer/Active UTxOs at the script address
+  (missing state token). **v3** adds Offer/Loan thread NFTs so authentic
+  protocol UTxOs are distinguishable on-chain — [`spec/loan.md`](spec/loan.md).
 - Same-origin `/api/blockfrost` keeps provider keys server-side. Never put chain
   keys in `VITE_*` or committed `.env`.
 
@@ -143,8 +146,9 @@ Joel Domenech, founder, solo builder (on-chain, off-chain, dApp, infra).
 ## Roadmap
 
 Preprod is live for evaluation and the Cardano DevX Hackathon 2026. Mainnet is
-**Coming soon** and remains blocked until the audit bar above is met. Track
-changes in [`CHANGELOG.md`](CHANGELOG.md).
+**Coming soon** and remains blocked until the external-review bar above is met.
+Loan **v3** (Offer/Loan thread NFTs) supersedes retired v2. Track changes in
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ## Licence
 

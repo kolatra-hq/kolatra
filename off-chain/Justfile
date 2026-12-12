@@ -70,11 +70,11 @@ deploy-preprod: _install
     npx tsx src/cli.ts settings-init
     @just record-preprod-deployment
 
-# offer → borrow → repay on preprod (v2 native collateral; never secrets).
+# offer → borrow → repay on preprod (v3 thread NFTs; never secrets).
 smoke-preprod: build
     node scripts/smoke-preprod.mjs
 
-# Full v2 lifecycle on preprod (two fills, repay, claim, cancel).
+# Full v3 lifecycle on preprod (two fills, repay, claim, cancel).
 lifecycle-preprod: build
     node scripts/lifecycle-preprod.mjs
 
@@ -91,6 +91,10 @@ keeper-preprod: build
 # Cancel remaining v1 Offer UTxOs at the legacy loan address.
 cancel-v1-offers: build
     node scripts/cancel-v1-offers.mjs
+
+# Cancel remaining v2 Offer UTxOs at legacyLoanV2 (pre-v3 script).
+cancel-v2-offers: build
+    node scripts/cancel-v2-offers.mjs
 
 # Read-only preprod status: Settings pause + decoded loan UTxOs.
 # Uses DEMETER_API_KEY or BLOCKFROST_PROJECT_ID from .env.local / off-chain/.env

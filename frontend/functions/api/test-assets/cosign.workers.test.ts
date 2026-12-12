@@ -138,7 +138,7 @@ describe("cosign handler under Wasm-deny embedder", () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          address: "addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy",
+          address: "addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq",
           unsignedTx: minimalTxHex(),
         }),
       }),

@@ -6,9 +6,11 @@ import {
   getBundledValidators,
   hasBundledBlueprint,
   interest,
+  loanTokenName,
   maxBorrowableFromCollateral,
   MAX_VALIDITY_WIDTH_MS,
   MS_PER_YEAR,
+  offerTokenName,
   requiredCollateral,
 } from "./contract.js";
 import { settingsRefFor } from "./settings.js";
@@ -89,6 +91,26 @@ describe("requiredCollateral / allowedFill", () => {
     );
     expect(amount).toBe(3_922_500n);
     expect(requiredCollateral(amount, 1n, 7500n)).toBe(523n);
+  });
+});
+
+describe("thread token names (match Aiken fixtures)", () => {
+  it("offerTokenName matches fixture seed", () => {
+    expect(
+      offerTokenName(
+        "1111111111111111111111111111111111111111111111111111111111111111",
+        7,
+      ),
+    ).toBe("4f4dfde3f64f7824bc7b0e32f547571220400a2dc9c7ee9dcee820d9a2");
+  });
+
+  it("loanTokenName matches fixture offer ref", () => {
+    expect(
+      loanTokenName(
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        0,
+      ),
+    ).toBe("4cc8e6190438a19f746cd5f54280afe11004c93806d2b87792201eb680");
   });
 });
 

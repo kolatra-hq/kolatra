@@ -5,20 +5,18 @@ Public identifiers for Cardano **preprod**. Safe to commit.
 | Field | Value |
 |-------|-------|
 | Network | `preprod` |
-| Protocol | v2 (native-asset collateral, partial fills) |
+| Protocol | v3 (Offer/Loan thread NFTs, native-asset collateral, partial fills) |
 | Settings policy id | `7c9c9d3f79dedd8d041ae6329fbfac0651bf9bb4b0acf2e8cdb5eee0` |
 | Settings token name | `73657474696e6773` |
 | Settings script address | `addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es` |
-| Loan script hash | `45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e` |
-| Loan script address | `addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy` |
+| Loan script hash | `7511a991830498eacc05c0927a998f7c55ae7fb6678ebe7549534a68` |
+| Loan script address | `addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq` |
 | Settings NFT UTxO | `3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536#0` |
 | Auth payment key hash | `8966589af168a533bbd5b66814afd67315f1884ee41c968331298aa6` |
 | Apply delay (ms) | `0` |
 | Seed UTxO | `d1144113a745a18b6c9f7f639e84c922fe556a5e404f923cf1d65fd3c65a1dc0#0` |
 | Settings launch tx | [`3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536`](https://preprod.cardanoscan.io/transaction/3e320bbb94172556c70a7302ed7af35a5ec4d4572589d5861611f3eddd7c2536) |
-| Recorded at (UTC) | 2026-12-11T16:52:07.608Z |
-| Shared test-assets policy (preprod only) | `b91c4c695bb153c64f89faee2d6f4eed160f2790afb773fd3f96bd91` — faucet-gated native `sig(faucetKeyHash)`; API co-signs Get test assets; mints `$KOL` + `KolatraDemoNft1–3`. **Never mainnet.** |
-| Keeper schedule | Every 10 minutes — `just keeper-preprod` (see `docs/keeper.md`) |
+| Recorded at (UTC) | 2026-12-12T18:10:20.511Z |
 
 ## Smoke
 
@@ -28,7 +26,7 @@ Public identifiers for Cardano **preprod**. Safe to commit.
 | Borrow | [`6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9`](https://preprod.cardanoscan.io/transaction/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9) |
 | Repay | [`4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190`](https://preprod.cardanoscan.io/transaction/4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190) |
 
-## Lifecycle (v2)
+## Lifecycle (v3)
 
 | Step | Tx |
 |------|-----|

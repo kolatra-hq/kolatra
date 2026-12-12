@@ -1,3 +1,5 @@
+import { blake2b } from "@noble/hashes/blake2b";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import {
   applyParamsToScript,
   BuiltTx,
@@ -10,6 +12,8 @@ import {
   mConStr1,
   mConStr2,
   mConStr3,
+  mint,
+  mOutputReference,
   NetworkInput,
   networkConfig,
   output,
@@ -17,7 +21,9 @@ import {
   referenceInput,
   resolveScriptHash,
   serializeAddressObj,
+  serializeData,
   spend,
+  toMeshUtxo,
   TxBuilder,
   TxWallet,
   UTxO,
@@ -26,6 +32,92 @@ import {
 } from "@meshsdk/core";
 
 import { bundledBlueprint } from "./blueprint.generated.js";
+
+/** ASCII 'O' — Offer thread token name prefix (hex). */
+export const OFFER_TOKEN_PREFIX = "4f";
+
+/** ASCII 'L' — Loan thread token name prefix (hex). */
+export const LOAN_TOKEN_PREFIX = "4c";
+
+/** Blake2b-224 digest as lowercase hex (28 bytes). */
+export function blake2b224Hex(bytes: Uint8Array): string {
+  return bytesToHex(blake2b(bytes, { dkLen: 28 }));
+}
+
+/** Plutus Data CBOR hex for an output reference (matches Aiken serialise_data). */
+export function outputRefCborHex(txHash: string, outputIndex: number): string {
+  return serializeData(mOutputReference(txHash, outputIndex));
+}
+
+/** Offer thread token asset name (hex) from the MintOffer seed ref. */
+export function offerTokenName(seedTxHash: string, seedIndex: number): string {
+  return (
+    OFFER_TOKEN_PREFIX +
+    blake2b224Hex(hexToBytes(outputRefCborHex(seedTxHash, seedIndex)))
+  );
+}
+
+/**
+ * Loan thread token asset name (hex) from the spent Offer ref alone (each
+ * Offer UTxO is spent at most once).
+ */
+export function loanTokenName(offerTxHash: string, offerIndex: number): string {
+  return (
+    LOAN_TOKEN_PREFIX +
+    blake2b224Hex(hexToBytes(outputRefCborHex(offerTxHash, offerIndex)))
+  );
+}
+
+/** Mesh mint assets map uses hex asset names (no policy id). */
+export type ThreadMintAssets = Record<string, bigint>;
+
+/** Find the Offer thread token name on a UTxO under the loan policy. */
+export function findOfferTokenName(
+  utxo: UTxO,
+  policyId: string,
+): string | undefined {
+  const amount = utxo.output.amount as unknown;
+  if (!Array.isArray(amount)) return undefined;
+  const prefix = `${policyId}${OFFER_TOKEN_PREFIX}`;
+  for (const row of amount as { unit?: string; quantity?: string }[]) {
+    if (
+      typeof row.unit === "string" &&
+      row.unit.startsWith(prefix) &&
+      row.quantity === "1"
+    ) {
+      return row.unit.slice(policyId.length);
+    }
+  }
+  return undefined;
+}
+
+/** Find the Loan thread token name on a UTxO under the loan policy. */
+export function findLoanTokenName(
+  utxo: UTxO,
+  policyId: string,
+): string | undefined {
+  const amount = utxo.output.amount as unknown;
+  if (!Array.isArray(amount)) return undefined;
+  const prefix = `${policyId}${LOAN_TOKEN_PREFIX}`;
+  for (const row of amount as { unit?: string; quantity?: string }[]) {
+    if (
+      typeof row.unit === "string" &&
+      row.unit.startsWith(prefix) &&
+      row.quantity === "1"
+    ) {
+      return row.unit.slice(policyId.length);
+    }
+  }
+  return undefined;
+}
+
+/** True if the UTxO carries an Offer or Loan thread NFT under `policyId`. */
+export function hasThreadToken(utxo: UTxO, policyId: string): boolean {
+  return (
+    findOfferTokenName(utxo, policyId) !== undefined ||
+    findLoanTokenName(utxo, policyId) !== undefined
+  );
+}
 
 // Framework-agnostic Mesh bindings for the Kolatra loan validator. No Node-only
 // imports — safe for browser and backend. The on-chain blueprint is bundled at
@@ -473,6 +565,14 @@ export const Redeemer = {
   Cancel: (): Data => mConStr3([]),
 } as const;
 
+/** Mint redeemers for Offer/Loan thread NFTs (loan.loan.mint). */
+export const MintRedeemer = {
+  MintOffer: (seedTxHash: string, seedIndex: number, outIx: number): Data =>
+    mConStr0([mOutputReference(seedTxHash, seedIndex), outIx]),
+  BorrowMint: (loanOutIx: number): Data => mConStr1([loanOutIx]),
+  Burn: (): Data => mConStr2([]),
+} as const;
+
 export type LoanContractInput = {
   /** Reads chain state and submits transactions. */
   provider: GiftCardProvider;
@@ -572,8 +672,8 @@ export class LoanContract {
   }
 
   /**
-   * Lock an Offer at the loan script: lender signs as payer; principal lovelace
-   * sit at the script with an Offer datum.
+   * Lock an Offer at the loan script and mint its Offer thread NFT: lender
+   * signs; a wallet UTxO is the one-shot seed for the token name.
    */
   offer = async (
     wallet: TxWallet,
@@ -591,13 +691,35 @@ export class LoanContract {
       throw new Error("collateral must be a native asset (not ADA)");
     }
 
-    const { changeAddress } = await this.builder.readPayer(wallet);
+    const { changeAddress, utxos } = await this.builder.readPayer(wallet);
+    const seed = utxos[0];
+    if (seed === undefined) throw new Error("No UTxOs found in wallet");
     const lender = paymentKeyHash(changeAddress);
+    const tokenName = offerTokenName(seed.txHash, seed.outputIndex);
+    const unit = `${this.scripts.scriptHash}${tokenName}`;
+
     return this.builder.build(
       [
+        guard.pubKey({ keyHash: lender }),
+        spend.pubKey({ utxo: toMeshUtxo(seed) }),
+        mint.plutus({
+          script: this.plutusScript(),
+          redeemer: {
+            data: (tx: { output: (label: string) => number }) =>
+              MintRedeemer.MintOffer(
+                seed.txHash,
+                seed.outputIndex,
+                tx.output("loanOffer"),
+              ),
+          },
+          assets: { [tokenName]: 1n },
+        }),
         output({
           address: this.scripts.address,
-          value: { lovelace: terms.principalTotal },
+          value: {
+            lovelace: terms.principalTotal,
+            [unit]: 1n,
+          },
           datum: {
             type: "inline",
             data: offerDatumToData({ lender, ...terms }),
@@ -646,6 +768,15 @@ export class LoanContract {
     const { changeAddress } = await this.builder.readPayer(wallet);
     const borrower = paymentKeyHash(changeAddress);
     const remaining = offer.principalTotal - amount;
+    const offerToken = findOfferTokenName(
+      offerUtxo,
+      this.scripts.scriptHash,
+    );
+    if (offerToken === undefined) {
+      throw new Error(
+        "Offer UTxO is missing its Offer thread NFT (not a v3 Offer)",
+      );
+    }
     const active = {
       lender: offer.lender,
       borrower,
@@ -657,6 +788,18 @@ export class LoanContract {
       collateralQty: qty,
     };
 
+    const policy = this.scripts.scriptHash;
+    const loanName = loanTokenName(
+      offerUtxo.input.txHash,
+      offerUtxo.input.outputIndex,
+    );
+    const mintAssets: ThreadMintAssets = { [loanName]: 1n };
+    if (remaining === 0n) mintAssets[offerToken] = -1n;
+
+    const inputLovelace = lovelaceOf(offerUtxo);
+    const leftover =
+      remaining === 0n && inputLovelace > amount ? inputLovelace - amount : 0n;
+
     const parts = [
       guard.pubKey({ keyHash: borrower }),
       spend.plutus({
@@ -666,9 +809,20 @@ export class LoanContract {
         label: "loanOffer",
       }),
       referenceInput({ utxo: settingsUtxo, label: "settings" }),
+      mint.plutus({
+        script: this.plutusScript(),
+        redeemer: {
+          data: (tx: { output: (label: string) => number }) =>
+            MintRedeemer.BorrowMint(tx.output("loanActive")),
+        },
+        assets: mintAssets,
+      }),
       output({
         address: offerUtxo.output.address,
-        value: tokenValue(MIN_TOKEN_LOVELACE, offer.collateral, qty),
+        value: {
+          ...tokenValue(MIN_TOKEN_LOVELACE, offer.collateral, qty),
+          [`${policy}${loanName}`]: 1n,
+        },
         datum: { type: "inline", data: activeDatumToData(active) },
         label: "loanActive",
       }),
@@ -682,11 +836,14 @@ export class LoanContract {
 
     if (remaining > 0n) {
       parts.splice(
-        4,
+        5,
         0,
         output({
           address: offerUtxo.output.address,
-          value: { lovelace: remaining },
+          value: {
+            lovelace: remaining,
+            [`${policy}${offerToken}`]: 1n,
+          },
           datum: {
             type: "inline",
             data: offerDatumToData({
@@ -701,6 +858,16 @@ export class LoanContract {
             }),
           },
           label: "loanOfferContinue",
+        }),
+      );
+    } else if (leftover > 0n) {
+      parts.splice(
+        5,
+        0,
+        output({
+          address: addressFromPaymentKeyHash(offer.lender, this.networkId),
+          value: { lovelace: leftover },
+          label: "lenderLeftover",
         }),
       );
     }
@@ -746,6 +913,12 @@ export class LoanContract {
     }
 
     const companion = lovelaceOf(activeUtxo);
+    const loanToken = findLoanTokenName(activeUtxo, this.scripts.scriptHash);
+    if (loanToken === undefined) {
+      throw new Error(
+        "Active UTxO is missing its Loan thread NFT (not a v3 Active)",
+      );
+    }
 
     return this.builder.build(
       [
@@ -755,6 +928,11 @@ export class LoanContract {
           script: this.plutusScript(),
           redeemer: { data: Redeemer.Repay() },
           label: "loanActive",
+        }),
+        mint.plutus({
+          script: this.plutusScript(),
+          redeemer: { data: MintRedeemer.Burn() },
+          assets: { [loanToken]: -1n },
         }),
         output({
           address: lenderAddress,
@@ -802,6 +980,12 @@ export class LoanContract {
     }
 
     const companion = lovelaceOf(activeUtxo);
+    const loanToken = findLoanTokenName(activeUtxo, this.scripts.scriptHash);
+    if (loanToken === undefined) {
+      throw new Error(
+        "Active UTxO is missing its Loan thread NFT (not a v3 Active)",
+      );
+    }
 
     return this.builder.build(
       [
@@ -811,6 +995,11 @@ export class LoanContract {
           script: this.plutusScript(),
           redeemer: { data: Redeemer.Claim() },
           label: "loanActive",
+        }),
+        mint.plutus({
+          script: this.plutusScript(),
+          redeemer: { data: MintRedeemer.Burn() },
+          assets: { [loanToken]: -1n },
         }),
         output({
           address: changeAddress,
@@ -839,6 +1028,13 @@ export class LoanContract {
       throw new Error("cancel wallet is not the Offer lender");
     }
 
+    const offerToken = findOfferTokenName(offerUtxo, this.scripts.scriptHash);
+    if (offerToken === undefined) {
+      throw new Error(
+        "Offer UTxO is missing its Offer thread NFT (not a v3 Offer)",
+      );
+    }
+
     return this.builder.build(
       [
         guard.pubKey({ keyHash: lender }),
@@ -847,6 +1043,11 @@ export class LoanContract {
           script: this.plutusScript(),
           redeemer: { data: Redeemer.Cancel() },
           label: "loanOffer",
+        }),
+        mint.plutus({
+          script: this.plutusScript(),
+          redeemer: { data: MintRedeemer.Burn() },
+          assets: { [offerToken]: -1n },
         }),
         output({
           address: changeAddress,

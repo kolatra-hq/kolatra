@@ -2,13 +2,14 @@ use aiken/collection/list
 use aiken/fuzz
 use aiken/interval.{Finite, after, between, is_entirely_after}
 use aiken/math/rational
+use aiken/primitive/bytearray
 use cardano/address.{
   Address, Script, VerificationKey, from_script, from_verification_key,
   with_delegation_key,
 }
 use cardano/assets.{
-  AssetName, PolicyId, ada_policy_id, add, from_lovelace, lovelace_of,
-  quantity_of,
+  AssetName, Assets, PolicyId, ada_policy_id, add, from_lovelace, has_nft,
+  lovelace_of, quantity_of, zero,
 }
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, find_input,
@@ -19,6 +20,11 @@ use helpers.{
   test_settings_token_name,
 }
 use protocol_settings
+use thread_token.{
+  burns_exactly, has_unique_loan_token, has_unique_offer_token, loan_token_name,
+  mint_qty, no_thread_tokens_off_script, offer_token_name, only_burns,
+  policy_mint_pairs, unique_token_name, with_thread,
+}
 
 /// Milliseconds in a 365-day year: interest accrues against this base.
 pub const ms_per_year: Int = 31_536_000_000
@@ -70,6 +76,16 @@ pub type Redeemer {
   Repay
   Claim
   Cancel
+}
+
+/// Mint / burn of Offer and Loan thread NFTs under the loan script policy.
+pub type MintRedeemer {
+  /// Create an Offer: spend `seed`, mint Offer token into output `out_ix`.
+  MintOffer { seed: OutputReference, out_ix: Int }
+  /// Borrow path: mint Loan token at `loan_out_ix`; burn Offer token on full fill.
+  BorrowMint { loan_out_ix: Int }
+  /// Authorize burns unlocked by Cancel / Repay / Claim spends.
+  Burn
 }
 
 /// Simple interest in lovelace, rounded up:
@@ -292,7 +308,7 @@ fn check_borrow(
 ) -> Bool {
   expect  
       Offer {
-        lender: _,
+        lender,
         principal_total,
         rate_bps: _,
         duration_ms: _,
@@ -302,6 +318,7 @@ fn check_borrow(
         min_fill,
       }
     = offer
+  let policy = script_hash
   let settings = protocol_settings.read(
     tx,
     settings_policy,
@@ -311,6 +328,7 @@ fn check_borrow(
   let remaining = principal_total - amount
   let (lower, _upper) = bounded_validity(tx, max_validity_width_ms)
   let continuing = continuing_to_script(tx, script_hash)
+  let input_lovelace = lovelace_of(own_input.output.value)
 
   // Split continuing outputs into Active loan + optional reduced Offer.
   let (active_out, offer_out) = when continuing is {
@@ -334,35 +352,66 @@ fn check_borrow(
   expect Some(active_datum) = inline_loan(active_out)
   expect Active { borrower, collateral_qty, collateral: active_asset, .. } = active_datum
 
-  and {
-    !settings.pause_protocol,
-    is_native_collateral(collateral),
-    allowed_fill(amount, principal_total, min_fill),
-    required_qty > 0,
-    collateral_qty == required_qty,
-    quantity_of(active_out.value, active_asset.policy, active_asset.name) == required_qty,
-    lovelace_of(own_input.output.value) >= principal_total,
-    active_out.address == own_input.output.address,
-    check_active_fill(offer, active_datum, amount, lower, required_qty),
-    lovelace_to(tx, borrower) >= amount,
-    signed_by(tx, borrower),
-    when offer_out is {
-      None -> remaining == 0
-      Some(cont) -> {
-        expect Some(cont_datum) = inline_loan(cont)
-        and {
-          remaining > 0,
-          cont.address == own_input.output.address,
-          same_offer_terms(offer, cont_datum, remaining),
-          lovelace_of(cont.value) >= remaining,
+  // Offer input must carry its Offer thread NFT (Bool, not expect — forged
+  // UTxOs without a token must reject cleanly for property tests).
+  if !has_unique_offer_token(own_input.output.value, policy) {
+    False
+  } else {
+    let offer_name = unique_token_name(own_input.output.value, policy)
+    let expected_loan = loan_token_name(own_input.output_reference)
+
+    and {
+      !settings.pause_protocol,
+      is_native_collateral(collateral),
+      allowed_fill(amount, principal_total, min_fill),
+      required_qty > 0,
+      collateral_qty == required_qty,
+      quantity_of(active_out.value, active_asset.policy, active_asset.name) == required_qty,
+      input_lovelace >= principal_total,
+      active_out.address == own_input.output.address,
+      check_active_fill(offer, active_datum, amount, lower, required_qty),
+      lovelace_to(tx, borrower) >= amount,
+      signed_by(tx, borrower),
+      // Active must hold the newly minted Loan thread NFT.
+      has_nft(active_out.value, policy, expected_loan),
+      mint_qty(tx.mint, policy, expected_loan) == 1,
+      no_thread_tokens_off_script(tx, policy, script_hash),
+      when offer_out is {
+        None -> and {
+            remaining == 0,
+            // Full consume: burn the Offer thread NFT.
+            mint_qty(tx.mint, policy, offer_name) == -1,
+            when policy_mint_pairs(tx.mint, policy) is {
+              [Pair(_, _), Pair(_, _)] -> True
+              _ -> False
+            },
+            // Return leftover Offer lovelace (e.g. min-UTxO companion) to lender.
+            lovelace_to(tx, lender) >= input_lovelace - principal_total,
+          }
+        Some(cont) -> {
+          expect Some(cont_datum) = inline_loan(cont)
+          and {
+            remaining > 0,
+            cont.address == own_input.output.address,
+            same_offer_terms(offer, cont_datum, remaining),
+            lovelace_of(cont.value) >= remaining,
+            // Partial fill: Offer token continues; only Loan is minted.
+            has_nft(cont.value, policy, offer_name),
+            mint_qty(tx.mint, policy, offer_name) == 0,
+            when policy_mint_pairs(tx.mint, policy) is {
+              [Pair(n, 1)] -> n == expected_loan
+              _ -> False
+            },
+          }
         }
-      }
-    },
+      },
+    }
   }
 }
 
 fn check_repay(
   active: LoanDatum,
+  own_input: Input,
   script_hash: ByteArray,
   tx: Transaction,
 ) -> Bool {
@@ -378,50 +427,198 @@ fn check_repay(
         collateral_qty,
       }
     = active
-  // Accrue to the Finite upper bound so the borrower cannot zero interest by
-  // setting invalid_before == start_time while the tx lands much later.
-  let (_lower, upper) = bounded_validity(tx, max_validity_width_ms)
-  let owed = principal + interest(principal, rate_bps, upper - start_time)
-  and {
-    upper >= start_time,
-    continuing_to_script(tx, script_hash) == [],
-    lovelace_to(tx, lender) >= owed,
-    asset_to(tx, borrower, collateral.policy, collateral.name) >= collateral_qty,
-    signed_by(tx, borrower),
+  let policy = script_hash
+  if !has_unique_loan_token(own_input.output.value, policy) {
+    False
+  } else {
+    let loan_name = unique_token_name(own_input.output.value, policy)
+    // Accrue to the Finite upper bound so the borrower cannot zero interest by
+    // setting invalid_before == start_time while the tx lands much later.
+    let (_lower, upper) = bounded_validity(tx, max_validity_width_ms)
+    let owed = principal + interest(principal, rate_bps, upper - start_time)
+    and {
+      upper >= start_time,
+      continuing_to_script(tx, script_hash) == [],
+      lovelace_to(tx, lender) >= owed,
+      asset_to(tx, borrower, collateral.policy, collateral.name) >= collateral_qty,
+      signed_by(tx, borrower),
+      burns_exactly(tx.mint, policy, loan_name),
+      no_thread_tokens_off_script(tx, policy, script_hash),
+    }
   }
 }
 
 fn check_claim(
   active: LoanDatum,
+  own_input: Input,
   script_hash: ByteArray,
   tx: Transaction,
 ) -> Bool {
   expect Active { lender, collateral, collateral_qty, deadline, .. } = active
-  and {
-    is_entirely_after(tx.validity_range, deadline),
-    continuing_to_script(tx, script_hash) == [],
-    asset_to(tx, lender, collateral.policy, collateral.name) >= collateral_qty,
-    signed_by(tx, lender),
+  let policy = script_hash
+  if !has_unique_loan_token(own_input.output.value, policy) {
+    False
+  } else {
+    let loan_name = unique_token_name(own_input.output.value, policy)
+    and {
+      is_entirely_after(tx.validity_range, deadline),
+      continuing_to_script(tx, script_hash) == [],
+      asset_to(tx, lender, collateral.policy, collateral.name) >= collateral_qty,
+      signed_by(tx, lender),
+      burns_exactly(tx.mint, policy, loan_name),
+      no_thread_tokens_off_script(tx, policy, script_hash),
+    }
   }
 }
 
 fn check_cancel(
   offer: LoanDatum,
+  own_input: Input,
   script_hash: ByteArray,
   tx: Transaction,
 ) -> Bool {
   expect Offer { lender, principal_total, .. } = offer
-  and {
-    continuing_to_script(tx, script_hash) == [],
-    lovelace_to(tx, lender) >= principal_total,
-    signed_by(tx, lender),
+  let policy = script_hash
+  if !has_unique_offer_token(own_input.output.value, policy) {
+    False
+  } else {
+    let offer_name = unique_token_name(own_input.output.value, policy)
+    and {
+      continuing_to_script(tx, script_hash) == [],
+      lovelace_to(tx, lender) >= principal_total,
+      signed_by(tx, lender),
+      burns_exactly(tx.mint, policy, offer_name),
+      no_thread_tokens_off_script(tx, policy, script_hash),
+    }
   }
 }
 
-/// Spending validator for Kolatra fixed-rate loans with native-asset collateral.
-/// Parameterised by the Settings NFT that gates `Borrow` while paused.
-/// Exactly one input whose payment credential is this script is allowed per
-/// transaction (double-satisfaction guard; stake credential ignored).
+fn well_formed_offer(datum: LoanDatum) -> Bool {
+  expect  
+      Offer {
+        lender,
+        principal_total,
+        rate_bps,
+        duration_ms,
+        collateral,
+        price_num,
+        price_den,
+        min_fill,
+      }
+    = datum
+  and {
+    bytearray.length(lender) == 28,
+    principal_total > 0,
+    rate_bps >= 0,
+    duration_ms > 0,
+    is_native_collateral(collateral),
+    price_num > 0,
+    price_den > 0,
+    min_fill > 0,
+    min_fill <= principal_total,
+  }
+}
+
+fn check_mint_offer(
+  seed: OutputReference,
+  out_ix: Int,
+  own_policy: PolicyId,
+  tx: Transaction,
+) -> Bool {
+  when find_input(tx.inputs, seed) is {
+    None -> False
+    Some(_) ->
+      when list.at(tx.outputs, out_ix) is {
+        None -> False
+        Some(offer_out) -> {
+          let name = offer_token_name(seed)
+          when inline_loan(offer_out) is {
+            Some(Offer { lender, principal_total, .. } as raw) -> and {
+                well_formed_offer(raw),
+                pays_to_script(offer_out.address, own_policy),
+                has_nft(offer_out.value, own_policy, name),
+                lovelace_of(offer_out.value) >= principal_total,
+                signed_by(tx, lender),
+                when policy_mint_pairs(tx.mint, own_policy) is {
+                  [Pair(n, 1)] -> n == name
+                  _ -> False
+                },
+                no_thread_tokens_off_script(tx, own_policy, own_policy),
+              }
+            _ -> False
+          }
+        }
+      }
+  }
+}
+
+fn check_borrow_mint(
+  loan_out_ix: Int,
+  own_policy: PolicyId,
+  tx: Transaction,
+) -> Bool {
+  // Exactly one script payment-credential input: the Offer being filled.
+  when script_inputs_for(tx, own_policy) is {
+    [offer_in] ->
+      when inline_loan(offer_in.output) is {
+        Some(Offer { .. }) ->
+          if !has_unique_offer_token(offer_in.output.value, own_policy) {
+            False
+          } else {
+            let offer_name = unique_token_name(
+              offer_in.output.value,
+              own_policy,
+            )
+            when list.at(tx.outputs, loan_out_ix) is {
+              Some(active_out) ->
+                when inline_loan(active_out) is {
+                  Some(Active { .. }) -> {
+                    let loan_name = loan_token_name(offer_in.output_reference)
+                    and {
+                      pays_to_script(active_out.address, own_policy),
+                      has_nft(active_out.value, own_policy, loan_name),
+                      mint_qty(tx.mint, own_policy, loan_name) == 1,
+                      no_thread_tokens_off_script(tx, own_policy, own_policy),
+                      when policy_mint_pairs(tx.mint, own_policy) is {
+                        [Pair(n, 1)] -> n == loan_name
+                        [Pair(a, qa), Pair(b, qb)] -> or {
+                            and {
+                              a == loan_name,
+                              qa == 1,
+                              b == offer_name,
+                              qb == -1,
+                            },
+                            and {
+                              b == loan_name,
+                              qb == 1,
+                              a == offer_name,
+                              qa == -1,
+                            },
+                          }
+                        _ -> False
+                      },
+                    }
+                  }
+                  _ -> False
+                }
+              None -> False
+            }
+          }
+        _ -> False
+      }
+    _ -> False
+  }
+}
+
+fn check_mint_burn(own_policy: PolicyId, tx: Transaction) -> Bool {
+  only_burns(tx.mint, own_policy)
+}
+
+/// Loan v3: spending + minting validator for fixed-rate loans with native-asset
+/// collateral and Offer/Loan thread NFTs. Parameterised by the Settings NFT that
+/// gates `Borrow` while paused. Policy id of thread tokens equals this script's
+/// hash. Exactly one input whose payment credential is this script is allowed
+/// per spend (double-satisfaction guard; stake credential ignored).
 validator loan(settings_policy: PolicyId, settings_token_name: AssetName) {
   spend(
     datum: Option<Data>,
@@ -446,10 +643,20 @@ validator loan(settings_policy: PolicyId, settings_token_name: AssetName) {
             settings_policy,
             settings_token_name,
           )
-        Repay -> check_repay(loan_datum, script_hash, tx)
-        Claim -> check_claim(loan_datum, script_hash, tx)
-        Cancel -> check_cancel(loan_datum, script_hash, tx)
+        Repay -> check_repay(loan_datum, own_input, script_hash, tx)
+        Claim -> check_claim(loan_datum, own_input, script_hash, tx)
+        Cancel -> check_cancel(loan_datum, own_input, script_hash, tx)
       },
+    }
+  }
+
+  mint(redeemer: MintRedeemer, policy_id: PolicyId, tx: Transaction) {
+    when redeemer is {
+      MintOffer { seed, out_ix } ->
+        check_mint_offer(seed, out_ix, policy_id, tx)
+      BorrowMint { loan_out_ix } ->
+        check_borrow_mint(loan_out_ix, policy_id, tx)
+      Burn -> check_mint_burn(policy_id, tx)
     }
   }
 
@@ -472,6 +679,21 @@ const test_collateral_policy =
 const test_collateral_name = #"4b4f4c"
 
 const other_policy = #"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+
+/// Seed ref used when minting the sample Offer thread NFT in unit tests.
+const test_offer_seed =
+  OutputReference {
+    transaction_id: #"1111111111111111111111111111111111111111111111111111111111111111",
+    output_index: 7,
+  }
+
+fn test_offer_name() -> AssetName {
+  offer_token_name(test_offer_seed)
+}
+
+fn test_loan_name(offer_ref: OutputReference) -> AssetName {
+  loan_token_name(offer_ref)
+}
 
 fn script_address() -> Address {
   from_script(script_hash)
@@ -530,6 +752,42 @@ fn active_datum(
 
 fn with_tokens(lovelace: Int, policy: PolicyId, name: AssetName, qty: Int) {
   from_lovelace(lovelace) |> add(policy, name, qty)
+}
+
+fn offer_value(lovelace: Int) -> Assets {
+  with_thread(lovelace, script_hash, test_offer_name())
+}
+
+fn active_value(
+  lovelace: Int,
+  collateral_qty: Int,
+  offer_ref: OutputReference,
+) -> Assets {
+  with_tokens(
+    lovelace,
+    test_collateral_policy,
+    test_collateral_name,
+    collateral_qty,
+  )
+    |> add(script_hash, test_loan_name(offer_ref), 1)
+}
+
+fn burn_offer_mint() -> Assets {
+  zero |> add(script_hash, test_offer_name(), -1)
+}
+
+fn burn_loan_mint(offer_ref: OutputReference) -> Assets {
+  zero |> add(script_hash, test_loan_name(offer_ref), -1)
+}
+
+fn borrow_full_mint(offer_ref: OutputReference) -> Assets {
+  zero
+    |> add(script_hash, test_offer_name(), -1)
+    |> add(script_hash, test_loan_name(offer_ref), 1)
+}
+
+fn borrow_partial_mint(offer_ref: OutputReference) -> Assets {
+  zero |> add(script_hash, test_loan_name(offer_ref), 1)
 }
 
 fn loan_input_at(
@@ -610,6 +868,16 @@ fn run_spend_at(
 
 fn run_spend(datum: LoanDatum, redeemer: Redeemer, tx: Transaction) -> Bool {
   run_spend_at(0, datum, redeemer, tx)
+}
+
+fn run_mint(redeemer: MintRedeemer, tx: Transaction) -> Bool {
+  loan.mint(
+    test_settings_policy,
+    test_settings_token_name,
+    redeemer,
+    script_hash,
+    tx,
+  )
 }
 
 // ----- interest / collateral math ---------------------------------------------
@@ -753,19 +1021,12 @@ fn borrow_full_tx(
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, offer, from_lovelace(amount))],
+    inputs: [loan_input(own_ref, offer, offer_value(amount))],
     outputs: [
-      lock(
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          collateral_qty,
-        ),
-      ),
+      lock(active, active_value(2_000_000, collateral_qty, own_ref)),
       pay(borrower_vkh, amount),
     ],
+    mint: borrow_full_mint(own_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
     reference_inputs: [mock_settings_input(paused)],
@@ -786,20 +1047,13 @@ fn borrow_partial_tx(
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, offer, from_lovelace(amount + remaining))],
+    inputs: [loan_input(own_ref, offer, offer_value(amount + remaining))],
     outputs: [
-      lock(
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          collateral_qty,
-        ),
-      ),
-      lock(continuing_offer, from_lovelace(remaining)),
+      lock(active, active_value(2_000_000, collateral_qty, own_ref)),
+      lock(continuing_offer, offer_value(remaining)),
       pay(borrower_vkh, amount),
     ],
+    mint: borrow_partial_mint(own_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
     reference_inputs: [mock_settings_input(paused)],
@@ -1090,24 +1344,18 @@ test fail_borrow_double_satisfaction_two_offers() fail {
   let offer = sample_offer(amount, 5_000_000)
   let now = 1_700_000_000_000
   let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let own_ref = mock_output_reference(0)
   let tx = Transaction {
     ..placeholder,
     inputs: [
-      loan_input(mock_output_reference(0), offer, from_lovelace(amount)),
-      loan_input(mock_output_reference(1), offer, from_lovelace(amount)),
+      loan_input(own_ref, offer, offer_value(amount)),
+      loan_input(mock_output_reference(1), offer, offer_value(amount)),
     ],
     outputs: [
-      lock(
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          qty,
-        ),
-      ),
+      lock(active, active_value(2_000_000, qty, own_ref)),
       pay(borrower_vkh, amount),
     ],
+    mint: borrow_full_mint(own_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(now, now + max_validity_width_ms),
     reference_inputs: [mock_settings_input(False)],
@@ -1130,22 +1378,15 @@ test fail_borrow_continuing_changes_stake() fail {
         script_address_staked(stake),
         own_ref,
         offer,
-        from_lovelace(amount),
+        offer_value(amount),
       ),
     ],
     outputs: [
       // Same script payment credential, different (no) stake → rejected.
-      lock(
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          qty,
-        ),
-      ),
+      lock(active, active_value(2_000_000, qty, own_ref)),
       pay(borrower_vkh, amount),
     ],
+    mint: borrow_full_mint(own_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(now, now + max_validity_width_ms),
     reference_inputs: [mock_settings_input(False)],
@@ -1164,20 +1405,12 @@ test success_borrow_preserves_stake_on_continuing() {
   let own_ref = mock_output_reference(0)
   let tx = Transaction {
     ..placeholder,
-    inputs: [loan_input_at(addr, own_ref, offer, from_lovelace(amount))],
+    inputs: [loan_input_at(addr, own_ref, offer, offer_value(amount))],
     outputs: [
-      lock_at(
-        addr,
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          qty,
-        ),
-      ),
+      lock_at(addr, active, active_value(2_000_000, qty, own_ref)),
       pay(borrower_vkh, amount),
     ],
+    mint: borrow_full_mint(own_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(now, now + max_validity_width_ms),
     reference_inputs: [mock_settings_input(False)],
@@ -1194,6 +1427,8 @@ fn repay_tx(
   lower: Int,
   upper: Int,
 ) -> Transaction {
+  // Active was created from offer ref 0 at output index 0 in borrow helpers.
+  let offer_ref = mock_output_reference(0)
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
@@ -1201,12 +1436,7 @@ fn repay_tx(
       loan_input(
         own_ref,
         active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          collateral_qty,
-        ),
+        active_value(2_000_000, collateral_qty, offer_ref),
       ),
     ],
     outputs: [
@@ -1219,6 +1449,7 @@ fn repay_tx(
         collateral_qty,
       ),
     ],
+    mint: burn_loan_mint(offer_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
@@ -1258,26 +1489,19 @@ test fail_repay_without_returning_collateral() fail {
   let qty = 20
   let active = active_datum(principal, rate, start, 86_400_000, qty)
   let owed = principal + interest(principal, rate, upper - start)
+  let offer_ref = mock_output_reference(0)
   let own_ref = mock_output_reference(0)
   let tx = Transaction {
     ..placeholder,
     inputs: [
-      loan_input(
-        own_ref,
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          qty,
-        ),
-      ),
+      loan_input(own_ref, active, active_value(2_000_000, qty, offer_ref)),
     ],
     outputs: [
       pay(lender_vkh, owed),
       // Borrower gets ADA only — missing collateral tokens.
       pay(borrower_vkh, 2_000_000),
     ],
+    mint: burn_loan_mint(offer_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
@@ -1336,29 +1560,13 @@ test fail_repay_double_satisfaction_two_actives() fail {
   let qty = 20
   let active = active_datum(principal, rate, start, 86_400_000, qty)
   let owed_one = principal + interest(principal, rate, upper - start)
+  let offer_ref = mock_output_reference(0)
+  let valued = active_value(2_000_000, qty, offer_ref)
   let tx = Transaction {
     ..placeholder,
     inputs: [
-      loan_input(
-        mock_output_reference(0),
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          qty,
-        ),
-      ),
-      loan_input(
-        mock_output_reference(1),
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          qty,
-        ),
-      ),
+      loan_input(mock_output_reference(0), active, valued),
+      loan_input(mock_output_reference(1), active, valued),
     ],
     outputs: [
       pay(lender_vkh, owed_one),
@@ -1370,6 +1578,7 @@ test fail_repay_double_satisfaction_two_actives() fail {
         qty * 2,
       ),
     ],
+    mint: burn_loan_mint(offer_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
@@ -1387,12 +1596,8 @@ test fail_repay_double_satisfaction_stake_variants() fail {
   let owed_one = principal + interest(principal, rate, upper - start)
   let stake_a = #"11111111111111111111111111111111111111111111111111111111"
   let stake_b = #"22222222222222222222222222222222222222222222222222222222"
-  let valued = with_tokens(
-    2_000_000,
-    test_collateral_policy,
-    test_collateral_name,
-    qty,
-  )
+  let offer_ref = mock_output_reference(0)
+  let valued = active_value(2_000_000, qty, offer_ref)
   let tx = Transaction {
     ..placeholder,
     inputs: [
@@ -1419,6 +1624,7 @@ test fail_repay_double_satisfaction_stake_variants() fail {
         qty * 2,
       ),
     ],
+    mint: burn_loan_mint(offer_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
@@ -1432,6 +1638,7 @@ fn claim_tx(
   collateral_qty: Int,
   after_deadline: Int,
 ) -> Transaction {
+  let offer_ref = mock_output_reference(0)
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
@@ -1439,12 +1646,7 @@ fn claim_tx(
       loan_input(
         own_ref,
         active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          collateral_qty,
-        ),
+        active_value(2_000_000, collateral_qty, offer_ref),
       ),
     ],
     outputs: [
@@ -1456,6 +1658,7 @@ fn claim_tx(
         collateral_qty,
       ),
     ],
+    mint: burn_loan_mint(offer_ref),
     extra_signatories: [lender_vkh],
     validity_range: after(after_deadline),
   }
@@ -1492,22 +1695,15 @@ test fail_claim_without_collateral_asset() fail {
   let duration = 86_400_000
   let qty = 10
   let active = active_datum(5_000_000, 1_000, start, duration, qty)
+  let offer_ref = mock_output_reference(0)
   let own_ref = mock_output_reference(0)
   let tx = Transaction {
     ..placeholder,
     inputs: [
-      loan_input(
-        own_ref,
-        active,
-        with_tokens(
-          2_000_000,
-          test_collateral_policy,
-          test_collateral_name,
-          qty,
-        ),
-      ),
+      loan_input(own_ref, active, active_value(2_000_000, qty, offer_ref)),
     ],
     outputs: [pay(lender_vkh, 2_000_000)],
+    mint: burn_loan_mint(offer_ref),
     extra_signatories: [lender_vkh],
     validity_range: after(start + duration + 1),
   }
@@ -1520,8 +1716,9 @@ fn cancel_tx(offer: LoanDatum, principal: Int) -> Transaction {
   let own_ref = mock_output_reference(0)
   Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, offer, from_lovelace(principal))],
+    inputs: [loan_input(own_ref, offer, offer_value(principal))],
     outputs: [pay(lender_vkh, principal)],
+    mint: burn_offer_mint(),
     extra_signatories: [lender_vkh],
   }
 }
@@ -1543,8 +1740,9 @@ test fail_cancel_underpaying_lender() fail {
   let own_ref = mock_output_reference(0)
   let tx = Transaction {
     ..placeholder,
-    inputs: [loan_input(own_ref, offer, from_lovelace(5_000_000))],
+    inputs: [loan_input(own_ref, offer, offer_value(5_000_000))],
     outputs: [pay(lender_vkh, 4_999_999)],
+    mint: burn_offer_mint(),
     extra_signatories: [lender_vkh],
   }
   run_spend(offer, Cancel, tx)
@@ -1653,12 +1851,8 @@ test prop_repay_rejects_double_script_input(
   let qty = 20
   let active = active_datum(principal, rate_bps, start, 86_400_000, qty)
   let owed_one = principal + interest(principal, rate_bps, upper - start)
-  let valued = with_tokens(
-    2_000_000,
-    test_collateral_policy,
-    test_collateral_name,
-    qty,
-  )
+  let offer_ref = mock_output_reference(0)
+  let valued = active_value(2_000_000, qty, offer_ref)
   let tx = Transaction {
     ..placeholder,
     inputs: [
@@ -1675,6 +1869,7 @@ test prop_repay_rejects_double_script_input(
         qty * 2,
       ),
     ],
+    mint: burn_loan_mint(offer_ref),
     extra_signatories: [borrower_vkh],
     validity_range: between(lower, upper),
   }
@@ -1850,4 +2045,685 @@ test prop_borrow_rejects_below_min_fill(
       False,
     ),
   )
+}
+
+// ----- Thread NFT authenticity ------------------------------------------------
+
+fn mint_offer_tx(offer: LoanDatum, principal: Int, _out_ix: Int) -> Transaction {
+  let seed_in = Input {
+    output_reference: test_offer_seed,
+    output: Output {
+      address: vk_address(lender_vkh),
+      value: from_lovelace(principal + 2_000_000),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+  Transaction {
+    ..placeholder,
+    inputs: [seed_in],
+    outputs: [lock(offer, offer_value(principal))],
+    mint: zero |> add(script_hash, test_offer_name(), 1),
+    extra_signatories: [lender_vkh],
+  }
+}
+
+test success_mint_offer() {
+  let principal = 5_000_000
+  let offer = sample_offer(principal, principal)
+  run_mint(
+    MintOffer { seed: test_offer_seed, out_ix: 0 },
+    mint_offer_tx(offer, principal, 0),
+  )
+}
+
+test fail_mint_offer_without_lender_signature() fail {
+  let principal = 5_000_000
+  let offer = sample_offer(principal, principal)
+  let tx = mint_offer_tx(offer, principal, 0)
+    |> fn(t) { Transaction { ..t, extra_signatories: [] } }
+  run_mint(MintOffer { seed: test_offer_seed, out_ix: 0 }, tx)
+}
+
+test fail_mint_offer_double_mint() fail {
+  let principal = 5_000_000
+  let offer = sample_offer(principal, principal)
+  let tx = mint_offer_tx(offer, principal, 0)
+    |> fn(t) {
+        Transaction {
+          ..t,
+          mint: zero |> add(script_hash, test_offer_name(), 2),
+        }
+      }
+  run_mint(MintOffer { seed: test_offer_seed, out_ix: 0 }, tx)
+}
+
+test fail_spend_forged_offer_without_token() fail {
+  let offer = sample_offer(5_000_000, 5_000_000)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, from_lovelace(5_000_000))],
+    outputs: [pay(lender_vkh, 5_000_000)],
+    mint: burn_offer_mint(),
+    extra_signatories: [lender_vkh],
+  }
+  run_spend(offer, Cancel, tx)
+}
+
+test fail_spend_forged_active_without_token() fail {
+  let start = 1_700_000_000_000
+  let principal = 5_000_000
+  let qty = 10
+  let active = active_datum(principal, 1_000, start, 86_400_000, qty)
+  let lower = start + 1_000
+  let upper = lower + max_validity_width_ms
+  let owed = principal + interest(principal, 1_000, upper - start)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      loan_input(
+        own_ref,
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+    ],
+    outputs: [
+      pay(lender_vkh, owed),
+      pay_tokens(
+        borrower_vkh,
+        2_000_000,
+        test_collateral_policy,
+        test_collateral_name,
+        qty,
+      ),
+    ],
+    mint: burn_loan_mint(mock_output_reference(0)),
+    extra_signatories: [borrower_vkh],
+    validity_range: between(lower, upper),
+  }
+  run_spend(active, Repay, tx)
+}
+
+test fail_cancel_missing_burn() fail {
+  let offer = sample_offer(5_000_000, 5_000_000)
+  let tx = cancel_tx(offer, 5_000_000)
+    |> fn(t) { Transaction { ..t, mint: zero } }
+  run_spend(offer, Cancel, tx)
+}
+
+test fail_repay_missing_burn() fail {
+  let start = 1_700_000_000_000
+  let principal = 10_000_000
+  let lower = start + 1_000
+  let upper = lower + max_validity_width_ms
+  let qty = 20
+  let active = active_datum(principal, 1_000, start, 86_400_000, qty)
+  let owed = principal + interest(principal, 1_000, upper - start)
+  let tx = repay_tx(active, qty, owed, lower, upper)
+    |> fn(t) { Transaction { ..t, mint: zero } }
+  run_spend(active, Repay, tx)
+}
+
+test fail_borrow_theft_offer_token_to_wallet() fail {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, offer_value(amount))],
+    outputs: [
+      lock(active, active_value(2_000_000, qty, own_ref)),
+      pay(borrower_vkh, amount),
+      // Steal the Offer thread NFT to a wallet (should be burned on full fill).
+      Output {
+        address: vk_address(borrower_vkh),
+        value: with_thread(2_000_000, script_hash, test_offer_name()),
+        datum: NoDatum,
+        reference_script: None,
+      },
+    ],
+    mint: borrow_partial_mint(own_ref),
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test success_borrow_mint_full_fill() {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let tx = borrow_full_tx(
+    offer,
+    active,
+    amount,
+    qty,
+    now,
+    now + max_validity_width_ms,
+    False,
+  )
+  run_mint(BorrowMint { loan_out_ix: 0 }, tx)
+}
+
+test success_burn_on_cancel() {
+  let offer = sample_offer(5_000_000, 5_000_000)
+  run_mint(Burn, cancel_tx(offer, 5_000_000))
+}
+
+test fail_burn_redeemer_with_mint() fail {
+  let principal = 5_000_000
+  let offer = sample_offer(principal, principal)
+  run_mint(Burn, mint_offer_tx(offer, principal, 0))
+}
+
+fn forged_offer_inputs() -> Fuzzer<Int> {
+  fuzz.int_between(1_000_000, 20_000_000)
+}
+
+test prop_cancel_rejects_forged_offer_without_token(
+  principal via forged_offer_inputs(),
+) {
+  let offer = sample_offer(principal, principal)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, from_lovelace(principal))],
+    outputs: [pay(lender_vkh, principal)],
+    mint: burn_offer_mint(),
+    extra_signatories: [lender_vkh],
+  }
+  !run_spend(offer, Cancel, tx)
+}
+
+fn forged_active_inputs() -> Fuzzer<(Int, Int)> {
+  fuzz.tuple(fuzz.int_between(1_000_000, 20_000_000), fuzz.int_between(1, 100))
+}
+
+test prop_repay_rejects_forged_active_without_token(
+  (principal, qty) via forged_active_inputs(),
+) {
+  let start = 1_700_000_000_000
+  let lower = start + 1_000
+  let upper = lower + max_validity_width_ms
+  let active = active_datum(principal, 1_000, start, 86_400_000, qty)
+  let owed = principal + interest(principal, 1_000, upper - start)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      loan_input(
+        own_ref,
+        active,
+        with_tokens(
+          2_000_000,
+          test_collateral_policy,
+          test_collateral_name,
+          qty,
+        ),
+      ),
+    ],
+    outputs: [
+      pay(lender_vkh, owed),
+      pay_tokens(
+        borrower_vkh,
+        2_000_000,
+        test_collateral_policy,
+        test_collateral_name,
+        qty,
+      ),
+    ],
+    mint: burn_loan_mint(mock_output_reference(0)),
+    extra_signatories: [borrower_vkh],
+    validity_range: between(lower, upper),
+  }
+  !run_spend(active, Repay, tx)
+}
+
+// ----- Review follow-ups: MintOffer / BorrowMint / leftover / well_formed -----
+
+test success_borrow_full_fill_returns_leftover_to_lender() {
+  let amount = 5_000_000
+  let leftover = 2_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, offer_value(amount + leftover))],
+    outputs: [
+      lock(active, active_value(2_000_000, qty, own_ref)),
+      pay(borrower_vkh, amount),
+      pay(lender_vkh, leftover),
+    ],
+    mint: borrow_full_mint(own_ref),
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test fail_borrow_full_fill_keeps_leftover() fail {
+  let amount = 5_000_000
+  let leftover = 2_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, offer_value(amount + leftover))],
+    outputs: [
+      lock(active, active_value(2_000_000, qty, own_ref)),
+      pay(borrower_vkh, amount),
+    ],
+    mint: borrow_full_mint(own_ref),
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test fail_mint_offer_seed_not_spent() fail {
+  let principal = 5_000_000
+  let offer = sample_offer(principal, principal)
+  let tx = mint_offer_tx(offer, principal, 0)
+    |> fn(t) { Transaction { ..t, inputs: [] } }
+  run_mint(MintOffer { seed: test_offer_seed, out_ix: 0 }, tx)
+}
+
+test fail_mint_offer_to_wallet() fail {
+  let principal = 5_000_000
+  let offer = sample_offer(principal, principal)
+  let name = test_offer_name()
+  let seed_in = Input {
+    output_reference: test_offer_seed,
+    output: Output {
+      address: vk_address(lender_vkh),
+      value: from_lovelace(principal + 2_000_000),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [seed_in],
+    outputs: [
+      Output {
+        address: vk_address(lender_vkh),
+        value: with_thread(principal, script_hash, name),
+        datum: InlineDatum(offer),
+        reference_script: None,
+      },
+    ],
+    mint: zero |> add(script_hash, name, 1),
+    extra_signatories: [lender_vkh],
+  }
+  run_mint(MintOffer { seed: test_offer_seed, out_ix: 0 }, tx)
+}
+
+test fail_mint_offer_active_datum() fail {
+  let principal = 5_000_000
+  let now = 1_700_000_000_000
+  let active = active_datum(principal, 1_000, now, 86_400_000, 10)
+  let name = test_offer_name()
+  let seed_in = Input {
+    output_reference: test_offer_seed,
+    output: Output {
+      address: vk_address(lender_vkh),
+      value: from_lovelace(principal + 2_000_000),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [seed_in],
+    outputs: [lock(active, with_thread(principal, script_hash, name))],
+    mint: zero |> add(script_hash, name, 1),
+    extra_signatories: [lender_vkh],
+  }
+  run_mint(MintOffer { seed: test_offer_seed, out_ix: 0 }, tx)
+}
+
+test fail_mint_offer_zero_principal() fail {
+  let offer = Offer {
+    lender: lender_vkh,
+    principal_total: 0,
+    rate_bps: 1_000,
+    duration_ms: 86_400_000,
+    collateral: kol_asset(),
+    price_num: 2,
+    price_den: 1_000_000,
+    min_fill: 1,
+  }
+  run_mint(
+    MintOffer { seed: test_offer_seed, out_ix: 0 },
+    mint_offer_tx(offer, 1_000_000, 0),
+  )
+}
+
+test fail_mint_offer_ada_collateral() fail {
+  let offer = Offer {
+    lender: lender_vkh,
+    principal_total: 5_000_000,
+    rate_bps: 1_000,
+    duration_ms: 86_400_000,
+    collateral: CollateralAsset { policy: ada_policy_id, name: #"" },
+    price_num: 2,
+    price_den: 1,
+    min_fill: 5_000_000,
+  }
+  run_mint(
+    MintOffer { seed: test_offer_seed, out_ix: 0 },
+    mint_offer_tx(offer, 5_000_000, 0),
+  )
+}
+
+test fail_mint_offer_zero_price() fail {
+  let offer = Offer {
+    lender: lender_vkh,
+    principal_total: 5_000_000,
+    rate_bps: 1_000,
+    duration_ms: 86_400_000,
+    collateral: kol_asset(),
+    price_num: 0,
+    price_den: 1_000_000,
+    min_fill: 5_000_000,
+  }
+  run_mint(
+    MintOffer { seed: test_offer_seed, out_ix: 0 },
+    mint_offer_tx(offer, 5_000_000, 0),
+  )
+}
+
+test fail_mint_offer_min_fill_above_principal() fail {
+  let offer = Offer {
+    lender: lender_vkh,
+    principal_total: 5_000_000,
+    rate_bps: 1_000,
+    duration_ms: 86_400_000,
+    collateral: kol_asset(),
+    price_num: 2,
+    price_den: 1_000_000,
+    min_fill: 6_000_000,
+  }
+  run_mint(
+    MintOffer { seed: test_offer_seed, out_ix: 0 },
+    mint_offer_tx(offer, 5_000_000, 0),
+  )
+}
+
+test fail_mint_offer_short_lender() fail {
+  let offer = Offer {
+    lender: #"aa",
+    principal_total: 5_000_000,
+    rate_bps: 1_000,
+    duration_ms: 86_400_000,
+    collateral: kol_asset(),
+    price_num: 2,
+    price_den: 1_000_000,
+    min_fill: 5_000_000,
+  }
+  run_mint(
+    MintOffer { seed: test_offer_seed, out_ix: 0 },
+    mint_offer_tx(offer, 5_000_000, 0),
+  )
+}
+
+test fail_mint_offer_wrong_token_name() fail {
+  let principal = 5_000_000
+  let offer = sample_offer(principal, principal)
+  let wrong = #"4f00000000000000000000000000000000000000000000000000000000"
+  let tx = mint_offer_tx(offer, principal, 0)
+    |> fn(t) {
+        Transaction {
+          ..t,
+          mint: zero |> add(script_hash, wrong, 1),
+          outputs: [lock(offer, with_thread(principal, script_hash, wrong))],
+        }
+      }
+  run_mint(MintOffer { seed: test_offer_seed, out_ix: 0 }, tx)
+}
+
+test fail_mint_offer_extra_name_minted() fail {
+  let principal = 5_000_000
+  let offer = sample_offer(principal, principal)
+  let extra = #"4fcccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  let tx = mint_offer_tx(offer, principal, 0)
+    |> fn(t) { Transaction { ..t, mint: t.mint |> add(script_hash, extra, 1) } }
+  run_mint(MintOffer { seed: test_offer_seed, out_ix: 0 }, tx)
+}
+
+test fail_partial_burns_offer_token() fail {
+  let principal_total = 20_000_000
+  let amount = 5_000_000
+  let remaining = 15_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(principal_total, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let continuing = offer_datum(
+    remaining,
+    1_000,
+    86_400_000,
+    2,
+    1_000_000,
+    5_000_000,
+  )
+  let own_ref = mock_output_reference(0)
+  let tx = borrow_partial_tx(
+    offer,
+    active,
+    continuing,
+    amount,
+    remaining,
+    qty,
+    now,
+    now + max_validity_width_ms,
+    False,
+  )
+    |> fn(t) { Transaction { ..t, mint: borrow_full_mint(own_ref) } }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test fail_partial_offer_token_into_active() fail {
+  let principal_total = 20_000_000
+  let amount = 5_000_000
+  let remaining = 15_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(principal_total, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let continuing = offer_datum(
+    remaining,
+    1_000,
+    86_400_000,
+    2,
+    1_000_000,
+    5_000_000,
+  )
+  let own_ref = mock_output_reference(0)
+  let loan_name = test_loan_name(own_ref)
+  let bad_active = with_tokens(
+    2_000_000,
+    test_collateral_policy,
+    test_collateral_name,
+    qty,
+  )
+    |> add(script_hash, loan_name, 1)
+    |> add(script_hash, test_offer_name(), 1)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, offer_value(amount + remaining))],
+    outputs: [
+      lock(active, bad_active),
+      lock(continuing, from_lovelace(remaining)),
+      pay(borrower_vkh, amount),
+    ],
+    mint: borrow_partial_mint(own_ref),
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test fail_partial_continuing_without_offer_token() fail {
+  let principal_total = 20_000_000
+  let amount = 5_000_000
+  let remaining = 15_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(principal_total, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let continuing = offer_datum(
+    remaining,
+    1_000,
+    86_400_000,
+    2,
+    1_000_000,
+    5_000_000,
+  )
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, offer, offer_value(amount + remaining))],
+    outputs: [
+      lock(active, active_value(2_000_000, qty, own_ref)),
+      lock(continuing, from_lovelace(remaining)),
+      pay(borrower_vkh, amount),
+    ],
+    mint: borrow_partial_mint(own_ref),
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test fail_partial_extra_token_minted() fail {
+  let principal_total = 20_000_000
+  let amount = 5_000_000
+  let remaining = 15_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(principal_total, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let continuing = offer_datum(
+    remaining,
+    1_000,
+    86_400_000,
+    2,
+    1_000_000,
+    5_000_000,
+  )
+  let extra = #"4cffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  let tx = borrow_partial_tx(
+    offer,
+    active,
+    continuing,
+    amount,
+    remaining,
+    qty,
+    now,
+    now + max_validity_width_ms,
+    False,
+  )
+    |> fn(t) { Transaction { ..t, mint: t.mint |> add(script_hash, extra, 1) } }
+  run_spend(offer, Borrow { amount }, tx)
+}
+
+test fail_borrow_mint_no_script_input() fail {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let tx = borrow_full_tx(
+    offer,
+    active,
+    amount,
+    qty,
+    now,
+    now + max_validity_width_ms,
+    False,
+  )
+    |> fn(t) { Transaction { ..t, inputs: [] } }
+  run_mint(BorrowMint { loan_out_ix: 0 }, tx)
+}
+
+test fail_borrow_mint_active_input() fail {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let own_ref = mock_output_reference(0)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [loan_input(own_ref, active, active_value(2_000_000, qty, own_ref))],
+    outputs: [lock(active, active_value(2_000_000, qty, own_ref))],
+    mint: borrow_partial_mint(own_ref),
+    extra_signatories: [borrower_vkh],
+    validity_range: between(now, now + max_validity_width_ms),
+    reference_inputs: [mock_settings_input(False)],
+  }
+  run_mint(BorrowMint { loan_out_ix: 0 }, tx)
+}
+
+test fail_borrow_mint_wrong_loan_out_ix() fail {
+  let amount = 5_000_000
+  let qty = required_collateral(amount, 2, 1_000_000)
+  let offer = sample_offer(amount, 5_000_000)
+  let now = 1_700_000_000_000
+  let active = active_datum(amount, 1_000, now, 86_400_000, qty)
+  let tx = borrow_full_tx(
+    offer,
+    active,
+    amount,
+    qty,
+    now,
+    now + max_validity_width_ms,
+    False,
+  )
+  run_mint(BorrowMint { loan_out_ix: 1 }, tx)
+}
+
+test fail_claim_missing_burn() fail {
+  let start = 1_700_000_000_000
+  let duration = 86_400_000
+  let qty = 10
+  let active = active_datum(5_000_000, 1_000, start, duration, qty)
+  let tx = claim_tx(active, qty, start + duration + 1)
+    |> fn(t) { Transaction { ..t, mint: zero } }
+  run_spend(active, Claim, tx)
+}
+
+test fail_burn_qty_two() fail {
+  let offer = sample_offer(5_000_000, 5_000_000)
+  let tx = cancel_tx(offer, 5_000_000)
+    |> fn(t) {
+        Transaction {
+          ..t,
+          mint: zero |> add(script_hash, test_offer_name(), -2),
+        }
+      }
+  run_spend(offer, Cancel, tx)
 }

@@ -1,6 +1,6 @@
 # Loan protocol
 
-Fixed-rate collateralised lending for Kolatra (**v2**). A lender locks an
+Fixed-rate collateralised lending for Kolatra (**v3**). A lender locks an
 **Offer**; borrowers take **partial fills** into independent **Active** loans;
 each Active may **Repay** (borrower) or **Claim** (lender after deadline); the
 lender may **Cancel** an unlent Offer remainder. Settings `pause_protocol`
@@ -10,6 +10,28 @@ Principal is always ADA (lovelace). **Collateral is never ADA** — it is one
 native asset (`policy_id` + `asset_name`) chosen by the lender. Min-UTxO ADA
 (~1.46 ₳) that travels with the token is not collateral: it returns with the
 asset on Repay / to the lender on Claim.
+
+## Thread NFTs (authenticity)
+
+An external review flagged that v2 allowed forged Offer/Active datums at the
+script address (spend rules alone do not prove provenance). **v3** mints
+**Offer** and **Loan** thread NFTs under the loan script's own minting policy
+(policy id = parameterized loan script hash; Plutus V3 mint handler on the
+same validator).
+
+| Token | When minted | Name | Lifecycle |
+|-------|-------------|------|-----------|
+| Offer | `MintOffer` at Offer create | `'O' \|\| blake2b_224(serialise(seed))` from the consumed seed input ref | Carried through partial fills; burned on Cancel and on full Offer consume |
+| Loan | `BorrowMint` on each Borrow into Active | `'L' \|\| blake2b_224(serialise(offer_ref))` (Offer UTxO spent once ⇒ unique) | Burned on Repay and Claim. `loan_out_ix` in the mint redeemer locates the Active output only. |
+
+Spend paths require the matching thread token on the spent UTxO and the
+expected mint/burn. Thread tokens never leave the script address except via
+burn. Off-chain indexers may treat a UTxO as authentic iff it holds the
+expected Offer/Loan NFT under the known policy — no dApp tx-history filter
+required.
+
+Mint redeemers: `MintOffer { seed, out_ix }`, `BorrowMint { loan_out_ix }`,
+`Burn` (Cancel / Repay / Claim burns only).
 
 ## Actors
 
@@ -53,10 +75,10 @@ Required collateral for a fill:
 
 | Redeemer | Input datum | Rules (summary) |
 |----------|-------------|-----------------|
-| `Borrow { amount }` | `Offer` | Protocol not paused; borrower signs; **exactly one** script payment-credential input; `amount` ≥ `min_fill` (or whole remainder); locks exact required collateral qty (reject lovelace-only / wrong asset / short qty); Active continuing output + optional continuing Offer with reduced `principal_total`; borrower receives ≥ amount; Finite validity upper bound with width ≤ 1 h. |
-| `Repay` | `Active` | Borrower signs; exactly one script payment-credential input; no continuing at that payment credential; lender receives ≥ principal + interest accrued to the Finite **upper** bound; borrower receives ≥ collateral qty (+ companion ADA); validity width ≤ 1 h. |
-| `Claim` | `Active` | Validity range entirely after `deadline`; lender signs; exactly one script payment-credential input; no continuing; lender receives ≥ collateral qty (+ companion ADA). |
-| `Cancel` | `Offer` | Lender signs; exactly one script payment-credential input; lender receives ≥ `principal_total`; no continuing at that payment credential. |
+| `Borrow { amount }` | `Offer` | Protocol not paused; borrower signs; **exactly one** script payment-credential input; Offer thread NFT present; `amount` ≥ `min_fill` (or whole remainder); locks exact required collateral qty; Active continuing output holds newly minted Loan NFT; optional continuing Offer carries Offer NFT with reduced `principal_total` (or Offer NFT burned on full consume); borrower receives ≥ amount; Finite validity upper bound with width ≤ 1 h. |
+| `Repay` | `Active` | Borrower signs; Loan NFT present and burned; exactly one script payment-credential input; no continuing at that payment credential; lender receives ≥ principal + interest accrued to the Finite **upper** bound; borrower receives ≥ collateral qty (+ companion ADA); validity width ≤ 1 h. |
+| `Claim` | `Active` | Validity range entirely after `deadline`; lender signs; Loan NFT present and burned; exactly one script payment-credential input; no continuing; lender receives ≥ collateral qty (+ companion ADA). |
+| `Cancel` | `Offer` | Lender signs; Offer NFT present and burned; exactly one script payment-credential input; lender receives ≥ `principal_total`; no continuing at that payment credential. |
 
 ## Interest
 
@@ -88,25 +110,23 @@ The `loan` validator is parameterised by the settings NFT
 
 ## Known limitations
 
-- **No state / auth token.** Anyone can lock an arbitrary `Active` (or `Offer`)
-  datum at the script address. The on-chain rules only constrain *spending*
-  those UTxOs. Off-chain wallets and indexers must treat a loan as authentic
-  only if it was created by a successful **Borrow** that spent a prior valid
-  **Offer** (and, for production, preferably mint a unique thread NFT in that
-  Borrow — deferred). Do not trust a lone Active UTxO found by address scan.
 - ADA principal only; collateral is a single native asset (no multi-asset
   baskets).
+- **NFT / qty-1 collateral:** a single non-fungible (or otherwise qty-1) asset
+  cannot be split across partial fills. Off-chain sets
+  `min_fill == principal_total` so Borrow must take the whole Offer.
 - Partial repayments or rate changes after borrow are not supported.
 - **Same-block eUTxO contention:** two borrowers racing the same Offer UTxO in
   one block — the second tx fails; the dApp refreshes and retries against the
   continuing Offer. Same-block atomic multi-fill is future work.
 
-## Legacy v1 (retired)
+## Legacy v2 / v1 (retired)
 
-v1 used ADA collateral and full-fill Borrow only. The preprod v1 loan script
-address is **retired**; the dApp and `/api/market` / `/api/history` read **v2
-only**. Any remaining v1 UTxOs are abandoned (no app support). See
-`deployments/preprod.json` `legacyLoan` for the historical address.
+v2 lacked thread NFTs; forged Offer/Active UTxOs at the script address were
+indistinguishable without tx-history filtering. The preprod v2 loan script is
+**retired** after the v3 cutover (address/hash kept in `deployments/preprod.json`
+`legacyLoanV2` / README retired section). v1 (ADA collateral, full-fill only) remains
+retired as `legacyLoan`. The dApp reads **v3 only**.
 
 ## Threat model
 

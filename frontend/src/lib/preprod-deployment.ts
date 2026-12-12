@@ -1,7 +1,7 @@
 /**
  * Public preprod script refs — single source mirrored from
  * `deployments/preprod.json`. Unit test fails if these drift.
- * App reads **v2 only** (native-asset collateral).
+ * App reads **v3 only** (Offer/Loan thread NFTs + native-asset collateral).
  */
 export const PREPROD_DEPLOYMENT = {
   network: "preprod",
@@ -10,10 +10,10 @@ export const PREPROD_DEPLOYMENT = {
     tokenName: "73657474696e6773",
     address: "addr_test1wp7fe8fl080dmrgyrtnr98al4sr9r0umkjc2euhgek67acqta84es",
   },
-  /** Current v2 loan script (native-asset collateral, partial fills). */
+  /** Current v3 loan script (Offer/Loan thread NFTs, native-asset collateral). */
   loan: {
-    scriptHash: "45a1ad6569f67da669d11abc14cd7499b74defd43d6b8b43b45ccf7e",
-    address: "addr_test1wpz6rtt9d8m8mfnf6ydtc9xdwjvmwn006s7khz6rk3wv7lsw33fcy",
+    scriptHash: "7511a991830498eacc05c0927a998f7c55ae7fb6678ebe7549534a68",
+    address: "addr_test1wp63r2v3svzf36kvqhqfy75e3a79ttnlkenca0n4f9f556qht5zfq",
   },
   /**
    * Faucet-gated minting policy for `$KOL` + `KolatraDemoNft*`.

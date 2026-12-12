@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Preprod v2 lifecycle: mint KOL, two partial fills from two wallets, repay,
+ * Preprod v3 lifecycle: mint KOL, two partial fills from two wallets, repay,
  * claim after short deadline, cancel remainder. Writes hashes into
  * deployments/preprod.json. Never prints secrets / mnemonics.
  */
@@ -293,7 +293,7 @@ console.log(`tx_cancel=${cancelHash}`);
 
 const lifecycle = {
   network: "preprod",
-  protocol: "v2",
+  protocol: "v3",
   at: new Date().toISOString(),
   loan: {
     scriptHash: scripts.scriptHash,
@@ -340,7 +340,7 @@ if (existsSync(deploymentJson)) {
   // Keep smoke aligned with core repay path from this run.
   record.smoke = {
     network: "preprod",
-    protocol: "v2",
+    protocol: "v3",
     at: lifecycle.at,
     txs: {
       offer: offerPartialHash,

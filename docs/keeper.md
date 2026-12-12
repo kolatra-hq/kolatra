@@ -12,7 +12,7 @@ Using the **seed wallet** (`MNEMONIC` / `KEEPER_MNEMONIC` secret only — never 
 2. **KOL offers:** if a seed-owned Offer’s remaining principal is **&lt; 100 ₳**, cancel it and recreate at the template target (from `deployments/preprod.json` reseed rows, default 500 ₳).
 3. **Demo NFT offers:** if any of `KolatraDemoNft1–3` is missing as an open seed Offer, recreate a single-fill NFT offer under the faucet-gated policy.
 
-Loan validator v2 is unchanged.
+Loan validator v3 (Offer/Loan thread NFTs) is unchanged by the keeper.
 
 ## Schedule
 

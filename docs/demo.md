@@ -1,6 +1,6 @@
 # Preprod demo walkthrough (~3 minutes)
 
-Judge path for the recorded Cardano **preprod** v2 lifecycle. Every transaction
+Judge path for the recorded Cardano **preprod** loan lifecycle. Every transaction
 hash below is taken from [`deployments/preprod.json`](../deployments/preprod.json)
 (never invent hashes).
 
@@ -35,13 +35,13 @@ Protocol Settings NFT (IOG contracts-library) on preprod — reference input for
 
 ## 2. Offer (partial-fill sized)
 
-Lender locks principal at the v2 loan script with an `Offer` datum (native-asset
+Lender locks principal at the loan script with an `Offer` datum (native-asset
 collateral price + `min_fill`).
 
 | | |
 |--|--|
-| **Tx** | `a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434` |
-| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/a0a290df5cca3c957bf5dedac26dcf7155209ebc3941e01108c8665aac7e7434) |
+| **Tx** | `409f50e729925cd54270ad263b8ccfe95daea61b292d08d3a6f475056b616cc2` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/409f50e729925cd54270ad263b8ccfe95daea61b292d08d3a6f475056b616cc2) |
 | **Action** | dApp: **Create offer** (native asset + price + min fill). CLI: `just lifecycle-preprod`. |
 | **Expected state** | New UTxO at loan script `addr_test1wpz6…3fcy` with datum `Offer` (`lender`, `principal_total`, `rate_bps`, `duration_ms`, collateral asset, `price_num`/`price_den`, `min_fill`) and lovelace = remaining principal. |
 
@@ -56,8 +56,8 @@ First borrower fills **5 ADA**; offer continues with reduced principal.
 
 | | |
 |--|--|
-| **Tx** | `6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9` |
-| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/6e38bba993ca03120aaa091e3e3e196a703fed5f2e625e4a4809311de40b53f9) |
+| **Tx** | `2771c2c89ed1f880fe4600e142fd0fd1157939aaacd0006a6f0064737d43fe45` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/2771c2c89ed1f880fe4600e142fd0fd1157939aaacd0006a6f0064737d43fe45) |
 | **Action** | dApp: **Borrow** amount on the open offer. CLI: first fill in `just lifecycle-preprod`. |
 | **Expected state** | Spent Offer; Active UTxO holds exact required `$KOL` qty (+ ~1.46 ₳ min-UTxO companion); continuing Offer with `principal_total` reduced by the fill. |
 
@@ -69,8 +69,8 @@ Second wallet fills another **5 ADA** against the continuing Offer.
 
 | | |
 |--|--|
-| **Tx** | `427a0d89395949ff3c0638f41ea7813114699974013b86e62b8e17aec27f28b5` |
-| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/427a0d89395949ff3c0638f41ea7813114699974013b86e62b8e17aec27f28b5) |
+| **Tx** | `2c3b6b438e15bf192aa9e331da08478543e9ec50d2a47b0e338df372fc320927` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/2c3b6b438e15bf192aa9e331da08478543e9ec50d2a47b0e338df372fc320927) |
 | **Expected state** | Second independent Active loan; Offer continues with remaining principal. |
 
 ---
@@ -81,8 +81,8 @@ Borrower 1 returns principal + interest; collateral asset unlocked.
 
 | | |
 |--|--|
-| **Tx** | `4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190` |
-| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/4c7b76f1731433eb66eb59a6a03a61ead6c74e8eb3cb8ea2cb38899eb6f14190) |
+| **Tx** | `32b1564100ee904d0e11ba7abfdbab7bf888aec688ffe7cff51dfc5b1f773efb` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/32b1564100ee904d0e11ba7abfdbab7bf888aec688ffe7cff51dfc5b1f773efb) |
 | **Action** | dApp: **Repay** on the active loan. CLI: repay step of lifecycle. |
 | **Expected state** | Active UTxO spent; lender received ≥ principal + interest (accrued to the Finite validity **upper** bound); borrower received collateral asset + companion ADA. |
 
@@ -98,12 +98,12 @@ Separate short-duration offer → borrow → wait → lender **Claim**.
 
 | | |
 |--|--|
-| **Offer tx** | `9ab297c884ee7f888c858af06e56e5b91e61b539b3e55757eb80729d331a820a` |
-| **Cardanoscan (offer)** | [preprod tx](https://preprod.cardanoscan.io/transaction/9ab297c884ee7f888c858af06e56e5b91e61b539b3e55757eb80729d331a820a) |
-| **Borrow tx** | `420c0331d242df108b8888e6ad142d96ebf79fcd6b63bffe7ce1cb6074ed8753` |
-| **Cardanoscan (borrow)** | [preprod tx](https://preprod.cardanoscan.io/transaction/420c0331d242df108b8888e6ad142d96ebf79fcd6b63bffe7ce1cb6074ed8753) |
-| **Claim tx** | `78f96c874177d81e086b1aa005c368d60a0730622e26e4b206c7a22119a17789` |
-| **Cardanoscan (claim)** | [preprod tx](https://preprod.cardanoscan.io/transaction/78f96c874177d81e086b1aa005c368d60a0730622e26e4b206c7a22119a17789) |
+| **Offer tx** | `0b872eddaa31a30828a0d81f3cb42366cbe6e6eb29333bce665c625a849e6ebe` |
+| **Cardanoscan (offer)** | [preprod tx](https://preprod.cardanoscan.io/transaction/0b872eddaa31a30828a0d81f3cb42366cbe6e6eb29333bce665c625a849e6ebe) |
+| **Borrow tx** | `200f083861ea72c14ee32643409fa566e253705e9e858c14bfbddfa2fc506861` |
+| **Cardanoscan (borrow)** | [preprod tx](https://preprod.cardanoscan.io/transaction/200f083861ea72c14ee32643409fa566e253705e9e858c14bfbddfa2fc506861) |
+| **Claim tx** | `c215210b702e438cbe479714f2fd3ec0c9b5ef3dd0421b564cc361a2016de3f8` |
+| **Cardanoscan (claim)** | [preprod tx](https://preprod.cardanoscan.io/transaction/c215210b702e438cbe479714f2fd3ec0c9b5ef3dd0421b564cc361a2016de3f8) |
 | **Expected state** | After deadline, lender receives collateral asset (+ companion ADA); Active UTxO spent. |
 
 ---
@@ -114,8 +114,8 @@ Lender cancels the unlent remainder of the partial-fill Offer.
 
 | | |
 |--|--|
-| **Tx** | `a70b83f87ed8357f7a51e7a0471f16bf09a06057581d841d89675cc0bc7b1bde` |
-| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/a70b83f87ed8357f7a51e7a0471f16bf09a06057581d841d89675cc0bc7b1bde) |
+| **Tx** | `3a8d699dd4526d198f8b3d75c7ae92efe599b9e3c04362f212952d1656ef8bef` |
+| **Cardanoscan** | [preprod tx](https://preprod.cardanoscan.io/transaction/3a8d699dd4526d198f8b3d75c7ae92efe599b9e3c04362f212952d1656ef8bef) |
 | **Expected state** | Remaining Offer UTxO spent; lender receives ≥ remaining `principal_total`. |
 
 ---
