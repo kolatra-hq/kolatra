@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Polished root README (2026-12-12): centred brand lockup, verifiable shields
+  (CI, BUSL-1.1, preprod, Aiken, MeshJS, contracts-library, QA reports, live
+  links), Team, Features, Architecture, Preprod table from
+  `deployments/preprod.json` (Cardanoscan links; `check-demo-docs` drift
+  assert), Quickstart, Tests, QA, Security (not audited; two external audits
+  before mainnet), Roadmap, Licence.
+
 - QA folder (2026-12-12): root `qa/` with test plan and run 1–4 reports; summary
   table links History fix [#72](https://github.com/kolatra-hq/kolatra/pull/72)
   (`1e54a8b`); README points to `qa/README.md`.
