@@ -75,7 +75,7 @@ Screenshots: save as PNG in one folder using the **exact** names below (full bro
 - Header: Kolatra logo, a **Preprod** pill, a blue **Connect wallet** button.
 - Tabs visible: **Market**, **History** (no *Create offer* / *My loans* yet).
 - Heading **Open offers**, the line "Loans in ADA against native-asset collateral. Price is ADA per 1000 units; “Lock for full” is the qty needed for the remaining principal. ~1.46 ₳ min-UTxO travels with the token and is not collateral." and a table with columns **State, APR, Remaining, Duration, Price, Lock for full, Borrow**.
-- At least **5** rows, all State = "Open". Typical rows (Remaining and "Lock for full" vary a bit after partial borrows):
+- Exactly **8** Open rows when the market is fully seeded (4 KOL + 4 NFT). Typical rows (Remaining and "Lock for full" vary a bit after partial borrows):
 
 | APR | Remaining | Duration | Price | Lock for full |
 |-----|-----------|----------|-------|---------------|
@@ -86,12 +86,13 @@ Screenshots: save as PNG in one folder using the **exact** names below (full bro
 | 10.00% | 10.00 ₳ | 24h | 10000.00 ₳ / 1000 KolatraDemoNft1 | 1 KolatraDemoNft1 |
 | 10.00% | 11.00 ₳ | 24h | 11000.00 ₳ / 1000 KolatraDemoNft2 | 1 KolatraDemoNft2 |
 | 10.00% | 12.00 ₳ | 24h | 12000.00 ₳ / 1000 KolatraDemoNft3 | 1 KolatraDemoNft3 |
+| 10.00% | 10.00 ₳ | **2m** | 10000.00 ₳ / 1000 KolatraDemoNft2 | 1 KolatraDemoNft2 |
 
-  An NFT row can be missing for a few minutes after someone borrows it (it is re-published automatically every ~10 min).
+  Seed set types: three long-term KOL offers (24h / 7d / 3d), one **2-minute KOL** offer, three 24h single-fill NFT offers (Nft1–3), and one **2-minute single-fill NFT** offer (Nft2). The Open count can drop by offers the tester fills or cancels during the run; an NFT row can also be missing for a few minutes after someone borrows it (re-published automatically every ~10 min).
 - Footer text under the table: "Browsing without a wallet. Connect Lace to borrow against an offer."
 - No red banner, no console errors.
 
-**PASS** if offers load within 10 s with the columns and Price / Lock for full values above (Lock for full may differ slightly; the Price must match). **FAIL** if empty table, error banner or infinite "Loading market…" (click **Refresh** once before failing).
+**PASS** if offers load within 10 s with the columns and Price / Lock for full values above (Lock for full may differ slightly; the Price must match; Open count may be below 8 if you already filled/cancelled seed rows in this run). **FAIL** if empty table, error banner or infinite "Loading market…" (click **Refresh** once before failing).
 **Screenshot:** `KOL-QA-03_market_nowallet.png`.
 
 ### KOL-QA-04 — Network selector: only Preprod is selectable
@@ -389,7 +390,7 @@ Screenshots: save as PNG in one folder using the **exact** names below (full bro
 
 **Expected**
 - Landing **Loan script (v3)** is `addr_test1wp63r2…5zfq` (not retired v2 `addr_test1wpz6rt…3fcy`, not v1 `addr_test1wz6az…`).
-- Market Open rows match the current v3 seed set from KOL-QA-03 (about **7** rows when fully seeded: 4 KOL + 3 NFT). There are **no** unexplained extra Open offers that look like leftover retired-v2 market rows.
+- Market Open rows match the current v3 seed set from KOL-QA-03 (**8** rows when fully seeded: 4 KOL + 4 NFT, including the 2-minute KOL and the 2-minute single-fill NFT). The count can be lower by offers the tester filled or cancelled during this run. There are **no** unexplained extra Open offers that look like leftover retired-v2 market rows.
 - You never see a Market state that still points testers at the old v2 script address.
 
 **PASS** if landing shows the v3 script and Market only shows the current v3 offers (seed table ± known borrows). **FAIL** if the landing still shows a v2/v1 loan address, or Market is flooded with offers that cannot be matched to the v3 seed table.

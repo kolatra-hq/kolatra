@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- QA seed set (2026-12-12): `qa/QA.md` KOL-QA-03 / KOL-QA-23 expect exactly
+  **8** Open offers when fully seeded (4 KOL + 4 NFT), listing the 2-minute KOL
+  and the 2-minute single-fill Nft2 offer; Open count may drop by fills/cancels
+  during the run.
+
 - QA plan for v3 blind rerun (2026-12-12): `qa/QA.md` targets `main` @
   `3929b2c`, documents loan script v3 address/hash with v2 retired, and adds
   create-offer / cancel / no-v2-offers cases (KOL-QA-21–23) beside the existing
