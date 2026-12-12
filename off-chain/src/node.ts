@@ -157,6 +157,36 @@ export function loadEnv(
   };
 }
 
+/**
+ * Avoid malformed Blockfrost paths `txs/<hash>:<index>` (400/404) used by some
+ * outref lookups. Prefer `txs/<hash>/utxos` + index; keep Yaci untouched.
+ */
+function hardenBlockfrostProvider(provider: BlockfrostProvider): BlockfrostProvider {
+  const originalGet = provider.get.bind(provider);
+  const originalFetchUTxOs = provider.fetchUTxOs.bind(provider);
+  const malformed = /^\/?txs\/([0-9a-fA-F]{64}):(\d+)(?:\/.*)?$/i;
+  const hashIndex = /^([0-9a-fA-F]{64}):(\d+)$/i;
+
+  provider.get = (async (url: string) => {
+    const m = malformed.exec(url.replace(/^\/+/, "").trim());
+    if (m) return originalGet(`txs/${m[1]!.toLowerCase()}/utxos`);
+    return originalGet(url);
+  }) as BlockfrostProvider["get"];
+
+  provider.fetchUTxOs = (async (hash: string, index?: number) => {
+    const embedded = hashIndex.exec(hash.trim());
+    if (embedded) {
+      return originalFetchUTxOs(
+        embedded[1]!.toLowerCase(),
+        index ?? Number(embedded[2]),
+      );
+    }
+    return originalFetchUTxOs(hash, index);
+  }) as BlockfrostProvider["fetchUTxOs"];
+
+  return provider;
+}
+
 /** Construct the chain provider described by the resolved environment. */
 export function createProvider(config: ProviderConfig): ChainProvider {
   if (config.kind === "yaci") {
@@ -166,7 +196,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       : new YaciProvider(config.url);
   }
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
-  return new BlockfrostProvider(config.url);
+  return hardenBlockfrostProvider(new BlockfrostProvider(config.url));
 }
 
 /**

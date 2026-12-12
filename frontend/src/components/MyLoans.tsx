@@ -28,6 +28,7 @@ import {
   isLoanPending,
   offerKeyOf,
 } from "../lib/optimistic-ui";
+import { resolveLiveLoanUtxo } from "../lib/resolve-loan-utxo";
 import { formatWalletError } from "../lib/wallet-errors";
 
 type Props = {
@@ -128,16 +129,23 @@ export function MyLoans({ refreshKey = 0 }: Props) {
   }, [provider]);
 
   const submitPending = async () => {
-    if (!pending || !contract || !wallet || !canTransact) return;
+    if (!pending || !contract || !wallet || !canTransact || !provider) return;
     const { id } = pending;
     setBusy(id);
     setError(null);
     try {
+      // Refresh from the script-address unspent set — never trust a stale row
+      // or a malformed txs/<hash>:<index> lookup as "already spent".
+      const liveUtxo = await resolveLiveLoanUtxo(provider, {
+        txHash: pending.item.utxo.input.txHash,
+        outputIndex: pending.item.utxo.input.outputIndex,
+        loanAddress: contract.getScripts().address,
+      });
       let txHash = "";
       let kind: "repay" | "claim" | "cancel" = pending.kind;
       let offerKey: string | undefined;
       if (pending.kind === "repay") {
-        const built = await contract.repay(wallet, pending.item.utxo);
+        const built = await contract.repay(wallet, liveUtxo);
         await built.sign();
         await built.submit();
         txHash = built.txHash;
@@ -148,7 +156,7 @@ export function MyLoans({ refreshKey = 0 }: Props) {
         });
         trackEvent(ANALYTICS_EVENTS.repay_submitted);
       } else if (pending.kind === "claim") {
-        const built = await contract.claim(wallet, pending.item.utxo);
+        const built = await contract.claim(wallet, liveUtxo);
         await built.sign();
         await built.submit();
         txHash = built.txHash;
@@ -158,13 +166,13 @@ export function MyLoans({ refreshKey = 0 }: Props) {
           label: "Claim submitted",
         });
       } else {
-        const built = await contract.cancel(wallet, pending.item.utxo);
+        const built = await contract.cancel(wallet, liveUtxo);
         await built.sign();
         await built.submit();
         txHash = built.txHash;
         offerKey = offerKeyOf(
-          pending.item.utxo.input.txHash,
-          pending.item.utxo.input.outputIndex,
+          liveUtxo.input.txHash,
+          liveUtxo.input.outputIndex,
         );
         setLastResult({
           state: "cancelled",

@@ -94,7 +94,27 @@ describe("formatWalletError", () => {
     );
   });
 
-  it("maps spent UTxO", () => {
+  it("maps spent UTxO only on positive spent signals", () => {
     expect(formatWalletError("UTxO already spent")).toMatch(/no longer available/i);
+    expect(formatWalletError("LOAN_UTXO_SPENT")).toMatch(/no longer available/i);
+    expect(
+      formatWalletError("output aa#0 does not exist or is already spent"),
+    ).toMatch(/no longer available/i);
+  });
+
+  it("does not treat 404 / UTxO not found lookup errors as spent", () => {
+    const lookup = formatWalletError("UTxO not found for input: abc:0");
+    expect(lookup).toMatch(/could not verify/i);
+    expect(lookup).not.toMatch(/already spent/i);
+    expect(formatWalletError("LOAN_UTXO_LOOKUP_FAILED")).toMatch(
+      /could not verify/i,
+    );
+    expect(
+      formatWalletError(
+        Object.assign(new Error("The requested component has not been found."), {
+          status: 404,
+        }),
+      ),
+    ).not.toMatch(/already spent/i);
   });
 });
