@@ -122,13 +122,13 @@ CI: `unit` / `e2e` / `frontend` / `landing` / `pages-build` → `ci-ok`.
 
 ## QA
 
-Blind end-user QA (Lace / preprod): [`qa/README.md`](qa/README.md). Plan:
-[`QA.md`](QA.md).
+Blind end-user QA (Lace / Preprod): [`qa/README.md`](qa/README.md), plan
+[`qa/QA.md`](qa/QA.md); latest run 5: 23/23 PASS on loan v3.
 
 ## Security & known limitations
 
 - Protocol and Settings have not had an independent security review. Two
-  independent external reviews are required before any mainnet deployment.
+  independent external audits are required before any mainnet deployment.
 - Report vulnerabilities privately — see [`SECURITY.md`](SECURITY.md).
 - Threat model + fuzz coverage: [`spec/threat-model.md`](spec/threat-model.md).
 - Single script input (double-satisfaction guard); Borrow/Repay validity window

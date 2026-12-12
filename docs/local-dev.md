@@ -109,7 +109,7 @@ kolatra/
 ├── landing/           # static kolatra.com
 ├── docs/              # demo, judges, keeper, local-dev
 ├── deployments/       # public preprod refs
-└── QA.md              # black-box QA guide
+└── qa/                # blind QA plan + run reports
 ```
 
 ## Security
