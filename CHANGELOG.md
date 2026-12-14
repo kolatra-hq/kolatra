@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added a copy of the pitch PDF at the repository root (2026-12-14), as requested by the organizers.
+
 - Added pitch deck PDF (2026-12-12).
 
 - Loan protocol **v3** (2026-12-12): Offer/Loan thread NFTs under the loan
